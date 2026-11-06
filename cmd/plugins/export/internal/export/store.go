@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -45,16 +46,19 @@ const (
 	lockedHash      = "locked"
 )
 
-var providerOptions = []metamodel.Option{{Value: providerLocal, Label: "Verzeichnis auf dem Server (z. B. Ablage des Testservers)"}}
+var providerOptions = []metamodel.Option{{Value: providerLocal, Label: "Verzeichnis auf dem Server (z. B. Ablage des Testservers)"},
+	{Value: providerR2, Label: "Cloudflare R2 (Bucket, gelesen über einen Worker)"}}
 
 type storeTgt struct {
 	cc, code, name, provider, path, publicURL, pwaURL, appPath, appSHA string
 	keepDays                                                           int
+	r2Account, r2Bucket, r2KeyID, r2Secret                             string // seit 0.7.0
 }
 
 func (m *Module) storeTarget(ctx context.Context, cc, code string) (*storeTgt, error) {
 	r, err := m.one(ctx, `SELECT name, kind, COALESCE(provider, ''), COALESCE(path, ''), COALESCE(public_url, ''), COALESCE(pwa_url, ''), keep_days,
-		COALESCE(app_path, ''), COALESCE(app_sha, '') FROM export__target WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
+		COALESCE(app_path, ''), COALESCE(app_sha, ''), COALESCE(r2_account, ''), COALESCE(r2_bucket, ''), COALESCE(r2_key_id, '')
+		FROM export__target WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -65,9 +69,14 @@ func (m *Module) storeTarget(ctx context.Context, cc, code string) (*storeTgt, e
 		return nil, crud.Invalid("Ziel %s ist kein Objektspeicher (Ablage für die App)", code)
 	}
 	t := &storeTgt{cc: cc, code: code, name: crud.Str(r[0]), provider: crud.Str(r[2]), path: crud.Str(r[3]), publicURL: crud.Str(r[4]), pwaURL: crud.Str(r[5]),
-		keepDays: defaultKeepDays, appPath: crud.Str(r[7]), appSHA: crud.Str(r[8])}
+		keepDays: defaultKeepDays, appPath: crud.Str(r[7]), appSHA: crud.Str(r[8]), r2Account: crud.Str(r[9]), r2Bucket: crud.Str(r[10]), r2KeyID: crud.Str(r[11])}
 	if r[6] != nil {
 		t.keepDays = toInt(r[6])
+	}
+	if t.provider == providerR2 {
+		if t.r2Secret, err = m.targetSecret(ctx, cc, code, secretR2); err != nil {
+			return nil, fmt.Errorf("Ablage %s: Secret für R2 nicht lesbar – %w", code, err)
+		}
 	}
 	return t, nil
 }
@@ -91,6 +100,12 @@ func (t *storeTgt) writer() (storeWriter, error) {
 			return nil, crud.Invalid("Ablage %s: Verzeichnis %s nicht anlegbar – %v", t.code, t.path, err)
 		}
 		return &localWriter{root: t.path}, nil
+	case providerR2:
+		if t.r2Account == "" || t.r2Bucket == "" || t.r2KeyID == "" || t.r2Secret == "" {
+			return nil, crud.Invalid("Ablage %s: für R2 fehlen Konto, Bucket, Access Key ID oder Secret", t.code)
+		}
+		return &r2Writer{endpoint: r2Endpoint(t.r2Account), bucket: t.r2Bucket, keyID: t.r2KeyID, secret: t.r2Secret,
+			client: &http.Client{Timeout: 60 * time.Second}, now: time.Now}, nil
 	}
 	return nil, crud.Invalid("Ablage %s: Anbieter %q wird noch nicht unterstützt", t.code, t.provider)
 }
@@ -799,7 +814,7 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 		msg += fmt.Sprintf(", %d Modulschlüssel erneuert", len(modRotate))
 	}
 	if appNew {
-		msg += ", App nach " + t.appPath + " entpackt"
+		msg += ", App nach " + firstNonEmpty(t.appPath, "R2 "+t.r2Bucket+"/"+appPrefix) + " bereitgestellt"
 	}
 	if noModule > 0 {
 		msg += fmt.Sprintf(" – Achtung: %d Datasets zeigen ein Modul, das der Teilnehmer nicht bekommt (Module der App → Rollen)", noModule)

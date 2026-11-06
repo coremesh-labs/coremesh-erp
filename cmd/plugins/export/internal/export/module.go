@@ -147,6 +147,7 @@ const (
 	tDate = metamodel.TypeDate
 	tBool = metamodel.TypeBoolean
 	tFile = metamodel.TypeFile
+	tPass = metamodel.TypePassword
 	tArea = metamodel.TypeTextarea
 	tSel  = metamodel.TypeSelect
 )

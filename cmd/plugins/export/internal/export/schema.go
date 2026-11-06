@@ -109,7 +109,9 @@ table "export__target" {
 	// seit 0.4.0: Objektspeicher (Ablage für die PWA): Anbieter, Adressen, Aufbewahrung
 	"provider", "public_url", "pwa_url",
 	// seit 0.5.0: Modulliste (Fassung, Inhalt) und App-Verzeichnis
-	"modules_hash", "app_path", "app_sha", "app_at") + intCols("keep_days", "warn_mb", "modules_version") + catalogTail + `
+	"modules_hash", "app_path", "app_sha", "app_at",
+	// seit 0.7.0: Cloudflare R2 (Konto, Bucket, Access Key ID; das Secret in export__secret)
+	"r2_account", "r2_bucket", "r2_key_id") + intCols("keep_days", "warn_mb", "modules_version") + catalogTail + `
 # Gespeicherte Sicht, z. B. „Steuerbüro 2025“.
 table "export__view" {
   schema = schema.main
@@ -255,6 +257,17 @@ table "export__grant" {
 	// seit 0.6.0: Regel BETEILIGTE – Rollen am Fachobjekt (Komma, leer = alle Beteiligten)
 	"process_roles") + dateCols("valid_to") + boolCol("is_active", true) + `
   primary_key { columns = [column.company_code, column.view_id, column.grant_no] }
+}
+
+# seit 0.7.0: Geheimnisse der Ziele (z. B. R2-Secret), mit dem Hauptschlüssel verschlüsselt (x1:).
+table "export__secret" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "target"       { type = text }
+  column "name"         { type = text }
+  column "value"        { type = text }
+  column "changed_at"   { type = text }
+  primary_key { columns = [column.company_code, column.target, column.name] }
 }
 
 # seit 0.6.0: Umfang der Objektdaten – was ein Abbild (z. B. Vorgang process/1) enthält.
