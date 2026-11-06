@@ -249,6 +249,8 @@
   "export.ExportParticipant.actions.lock.confirm": "Teilnehmer sperren? Die App löscht beim nächsten Öffnen alle Daten.",
   "export.ExportParticipant.actions.setup": "Einrichten …",
   "export.ExportParticipant.actions.setup.confirm": "Neuen Einrichtungslink erzeugen? Ein bisheriges Gerät dieses Teilnehmers sieht danach nichts mehr.",
+  "export.ExportParticipant.fields.app_context": "Zusammenhang in der App (unter dem Namen, z. B. Haus und Wohnung)",
+  "export.ExportParticipant.fields.app_context.short": "Zusammenhang",
   "export.ExportParticipant.fields.company_code": "Buchungskreis",
   "export.ExportParticipant.fields.company_code.short": "BuKr",
   "export.ExportParticipant.fields.created_at": "Angelegt am",

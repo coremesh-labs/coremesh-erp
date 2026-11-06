@@ -249,6 +249,8 @@
   "export.ExportParticipant.actions.lock.confirm": "Lock participant? The app deletes all data when next opened.",
   "export.ExportParticipant.actions.setup": "Set up …",
   "export.ExportParticipant.actions.setup.confirm": "Create a new setup link? A previous device of this participant will see nothing afterwards.",
+  "export.ExportParticipant.fields.app_context": "Context in the app (below the name, e.g. building and flat)",
+  "export.ExportParticipant.fields.app_context.short": "Context",
   "export.ExportParticipant.fields.company_code": "Company code",
   "export.ExportParticipant.fields.company_code.short": "CoCd",
   "export.ExportParticipant.fields.created_at": "Created at",

@@ -115,7 +115,16 @@ func TestAblage(t *testing.T) {
 		t.Fatalf("Lieferung: %v", r)
 	}
 	st := wagner.start()
-	if len(st.Datasets) != 1 || st.Fassung != 2 || st.Datasets[0]["name"] != "Steuerunterlagen 2025" || st.Datasets[0]["berechtigt_ueber"] != "STB" {
+	if _, ok := st.Teilnehmer["kontext"]; ok {
+		t.Fatalf("Zusammenhang ohne Angabe: %v", st.Teilnehmer)
+	}
+	// Zusammenhang in der App: neue Fassung der Startdatei
+	e.must(participantObject, "update", map[string]any{"id": "1000|TN-2026-0001", "data": map[string]any{"app_context": "VuV von Heinrich Faust"}})
+	e.must(targetObject, "publish", map[string]any{"id": "1000|APP"})
+	if st = wagner.start(); st.Teilnehmer["kontext"] != "VuV von Heinrich Faust" || st.Fassung != 3 {
+		t.Fatalf("Zusammenhang: %v Fassung %d", st.Teilnehmer, st.Fassung)
+	}
+	if len(st.Datasets) != 1 || st.Fassung != 3 || st.Datasets[0]["name"] != "Steuerunterlagen 2025" || st.Datasets[0]["berechtigt_ueber"] != "STB" {
 		t.Fatalf("Startdatei Wagner: %+v", st.Datasets)
 	}
 	var idx dsIndex
@@ -140,7 +149,7 @@ func TestAblage(t *testing.T) {
 	}
 	// ohne Änderung keine neue Startdatei
 	e.must(targetObject, "publish", map[string]any{"id": "1000|APP"})
-	if st := wagner.start(); st.Fassung != 2 {
+	if st := wagner.start(); st.Fassung != 3 {
 		t.Fatalf("ohne Änderung Fassung %d", st.Fassung)
 	}
 
