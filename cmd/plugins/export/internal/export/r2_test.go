@@ -87,6 +87,11 @@ func TestAblageR2(t *testing.T) {
 		"provider": "R2", "r2_account": "falsch", "r2_bucket": "vuv", "r2_key_id": "k1", "public_url": "https://vuv.camel-leipzig-14.workers.dev/"}}); err == nil {
 		t.Fatal("falsche Account-ID")
 	}
+	if _, err := e.call(targetObject, "create", map[string]any{"data": map[string]any{"company_code": "1000", "code": "R2", "name": "R2", "kind": targetStore,
+		"provider": "R2", "r2_account": acct, "r2_bucket": "vuv", "r2_key_id": "k1", "public_url": "https://vuv.camel-leipzig-14.workers.dev/"}}); err == nil ||
+		!strings.Contains(err.Error(), "Secret Access Key fehlt") {
+		t.Fatalf("ohne Secret: %v", err)
+	}
 	e.create(targetObject, map[string]any{"company_code": "1000", "code": "R2", "name": "Ablage R2", "kind": targetStore, "provider": "R2",
 		"r2_account": acct, "r2_bucket": "vuv", "r2_key_id": "k1", "r2_secret": "geheim-wagner",
 		"public_url": "https://vuv.camel-leipzig-14.workers.dev/", "pwa_url": "https://vuv.camel-leipzig-14.workers.dev/app/"})

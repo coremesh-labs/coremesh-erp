@@ -101,8 +101,14 @@ func (t *storeTgt) writer() (storeWriter, error) {
 		}
 		return &localWriter{root: t.path}, nil
 	case providerR2:
-		if t.r2Account == "" || t.r2Bucket == "" || t.r2KeyID == "" || t.r2Secret == "" {
-			return nil, crud.Invalid("Ablage %s: für R2 fehlen Konto, Bucket, Access Key ID oder Secret", t.code)
+		var miss []string
+		for _, f := range []struct{ v, name string }{{t.r2Account, "Account-ID"}, {t.r2Bucket, "Bucket"}, {t.r2KeyID, "Access Key ID"}, {t.r2Secret, "Secret Access Key"}} {
+			if f.v == "" {
+				miss = append(miss, f.name)
+			}
+		}
+		if len(miss) > 0 {
+			return nil, crud.Invalid("Ablage %s: für R2 fehlt %s – am Ziel unter „Cloudflare R2“ eintragen (Bearbeiten)", t.code, strings.Join(miss, ", "))
 		}
 		return &r2Writer{endpoint: r2Endpoint(t.r2Account), bucket: t.r2Bucket, keyID: t.r2KeyID, secret: t.r2Secret,
 			client: &http.Client{Timeout: 60 * time.Second}, now: time.Now}, nil
