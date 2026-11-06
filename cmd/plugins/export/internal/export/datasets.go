@@ -927,13 +927,13 @@ func (m *Module) refreshDataset(ctx context.Context, c *viewCfg, ds dsRow, o ref
 		}
 	}
 	now := m.today()
-	upd := func() error {
+	upd := func(ctx context.Context) error { // ctx der Transaktion bzw. des Aufrufs
 		_, err := m.db.Exec(ctx, "UPDATE export__dataset SET pointer = ?, refreshed_at = ?, next_due = ?, pending = ? WHERE company_code = ? AND dataset_id = ?",
 			start, start, nextDue(ds.rhythm, now), false, cc, ds.id)
 		return err
 	}
 	if len(fresh) == 0 && len(marks) == 0 && ds.states > 0 {
-		return out, upd()
+		return out, upd(ctx)
 	}
 	// Namen vor der Transaktion
 	sortDocs(fresh, c.typ.sortBy, nm)
@@ -1009,7 +1009,7 @@ func (m *Module) refreshDataset(ctx context.Context, c *viewCfg, ds dsRow, o ref
 			WHERE company_code = ? AND dataset_id = ?`, runID, states, cc, runID, cc, runID, cc, ds.id); err != nil {
 			return err
 		}
-		return upd()
+		return upd(ctx)
 	})
 	if err != nil {
 		return out, err

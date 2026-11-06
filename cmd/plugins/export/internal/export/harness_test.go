@@ -24,6 +24,7 @@ import (
 // "Object.action"; ohne Eintrag ist alles erlaubt) und ein DMS als Attrappe.
 type testHost struct {
 	db       *sql.DB
+	openTx   int // laufende Transaktionen (outsideTx)
 	rules    map[string][]sdk.GrantRule
 	partners map[string]string
 	docs     []map[string]any           // DmsDocument (abgelegt)
@@ -40,7 +41,19 @@ type testHost struct {
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
 
-func (h *testHost) Query(ctx context.Context, _ string, q string, args ...any) (*sdk.QueryResult, error) {
+// outsideTx: wie im Host (eine Verbindung je Transaktion) – ein Zugriff ohne den ctx der
+// laufenden Transaktion wartet dort auf sie und bricht mit SQLITE_BUSY ab.
+func (h *testHost) outsideTx(ctx context.Context, database, q string) error {
+	if h.openTx > 0 && !sdk.InTransaction(ctx, database) {
+		return fmt.Errorf("Zugriff außerhalb der laufenden Transaktion: %s", q)
+	}
+	return nil
+}
+
+func (h *testHost) Query(ctx context.Context, database string, q string, args ...any) (*sdk.QueryResult, error) {
+	if err := h.outsideTx(ctx, database, q); err != nil {
+		return nil, err
+	}
 	rows, err := h.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -62,7 +75,10 @@ func (h *testHost) Query(ctx context.Context, _ string, q string, args ...any) (
 	return out, rows.Err()
 }
 
-func (h *testHost) Exec(ctx context.Context, _ string, q string, args ...any) (sdk.ExecResult, error) {
+func (h *testHost) Exec(ctx context.Context, database string, q string, args ...any) (sdk.ExecResult, error) {
+	if err := h.outsideTx(ctx, database, q); err != nil {
+		return sdk.ExecResult{}, err
+	}
 	res, err := h.db.ExecContext(ctx, q, args...)
 	if err != nil {
 		return sdk.ExecResult{}, err
@@ -71,9 +87,12 @@ func (h *testHost) Exec(ctx context.Context, _ string, q string, args ...any) (s
 	return sdk.ExecResult{RowsAffected: n}, nil
 }
 
-func (h *testHost) BeginTx(context.Context, string, sql.TxOptions) (string, error) { return "tx", nil }
-func (h *testHost) CommitTx(context.Context, string) error                         { return nil }
-func (h *testHost) RollbackTx(context.Context, string) error                       { return nil }
+func (h *testHost) BeginTx(context.Context, string, sql.TxOptions) (string, error) {
+	h.openTx++
+	return "tx", nil
+}
+func (h *testHost) CommitTx(context.Context, string) error   { h.openTx--; return nil }
+func (h *testHost) RollbackTx(context.Context, string) error { h.openTx--; return nil }
 
 func (h *testHost) grants(object, action string) sdk.GrantSet {
 	if rules, ok := h.rules[object+"."+action]; ok {
