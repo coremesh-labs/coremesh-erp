@@ -392,6 +392,7 @@
   "export.ExportStoreFile.fields.written_at": "Geschrieben am",
   "export.ExportStoreFile.options.kind.data": "Datendatei",
   "export.ExportStoreFile.options.kind.dataset": "Index eines Datasets",
+  "export.ExportStoreFile.options.kind.module": "Modul der App",
   "export.ExportStoreFile.options.kind.modules": "Modulliste",
   "export.ExportStoreFile.options.kind.start": "Startdatei",
   "export.ExportStoreFile.title": "Dateien in der Ablage",
