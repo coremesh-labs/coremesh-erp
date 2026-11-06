@@ -293,6 +293,8 @@ func (m *Module) target() *crud.Entity {
 						if err := m.storeSecret(ctx, crud.Str(rec["company_code"]), crud.Str(rec["code"]), secretR2, sec); err != nil {
 							return err
 						}
+					} else if !m.hasSecret(ctx, crud.Str(rec["company_code"]), crud.Str(rec["code"]), secretR2) {
+						return crud.Invalid("R2: Secret Access Key fehlt (aus dem API-Token; nach einer Fehlermeldung bitte erneut eintragen – das Feld wird nie wieder angezeigt)")
 					}
 					if strings.TrimSpace(crud.Str(rec["public_url"])) == "" {
 						return crud.Invalid("R2: Adresse der Ablage fehlt (Worker, z. B. https://<worker>.<konto>.workers.dev/)")
