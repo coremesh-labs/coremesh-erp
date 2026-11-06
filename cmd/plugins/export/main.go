@@ -11,7 +11,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/export/internal/export"
 )
 
-const version = "0.7.6"
+const version = "0.7.7"
 
 func main() {
 	plugin.Main(module.NewPlugin(
