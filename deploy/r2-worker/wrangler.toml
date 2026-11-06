@@ -1,4 +1,4 @@
-# Worker der Ablage für den Buchungskreis 2000 (vuv): https://vuv.lehmann.workers.dev/
+# Worker der Ablage für den Buchungskreis 2000 (vuv): https://vuv.camel-leipzig-14.workers.dev/
 name = "vuv"
 main = "worker.js"
 compatibility_date = "2025-10-01"

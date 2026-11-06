@@ -295,7 +295,7 @@ func (m *Module) target() *crud.Entity {
 						}
 					}
 					if strings.TrimSpace(crud.Str(rec["public_url"])) == "" {
-						return crud.Invalid("R2: Adresse der Ablage fehlt (Worker, z. B. https://vuv.lehmann.workers.dev/)")
+						return crud.Invalid("R2: Adresse der Ablage fehlt (Worker, z. B. https://<worker>.<konto>.workers.dev/)")
 					}
 				}
 				delete(rec, "r2_secret")

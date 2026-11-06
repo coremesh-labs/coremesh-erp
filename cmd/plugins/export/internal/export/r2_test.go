@@ -84,12 +84,12 @@ func TestAblageR2(t *testing.T) {
 	e.at("2026-01-10")
 	acct := "b13e37b8f6be4158217f34c20c5d5239"
 	if _, err := e.call(targetObject, "create", map[string]any{"data": map[string]any{"company_code": "1000", "code": "R2", "name": "R2", "kind": targetStore,
-		"provider": "R2", "r2_account": "falsch", "r2_bucket": "vuv", "r2_key_id": "k1", "public_url": "https://vuv.lehmann.workers.dev/"}}); err == nil {
+		"provider": "R2", "r2_account": "falsch", "r2_bucket": "vuv", "r2_key_id": "k1", "public_url": "https://vuv.camel-leipzig-14.workers.dev/"}}); err == nil {
 		t.Fatal("falsche Account-ID")
 	}
 	e.create(targetObject, map[string]any{"company_code": "1000", "code": "R2", "name": "Ablage R2", "kind": targetStore, "provider": "R2",
 		"r2_account": acct, "r2_bucket": "vuv", "r2_key_id": "k1", "r2_secret": "geheim-wagner",
-		"public_url": "https://vuv.lehmann.workers.dev/", "pwa_url": "https://vuv.lehmann.workers.dev/app/"})
+		"public_url": "https://vuv.camel-leipzig-14.workers.dev/", "pwa_url": "https://vuv.camel-leipzig-14.workers.dev/app/"})
 	got := e.must(targetObject, "get", map[string]any{"id": "1000|R2"})
 	if got["r2_secret"] != nil || got["has_r2_secret"] != true {
 		t.Fatalf("Secret sichtbar oder fehlt: %v", got)
