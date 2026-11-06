@@ -314,6 +314,15 @@ table "realestate__partner_role" {
     type    = boolean
     default = true
   }
+  # seit 0.6.0: in der Mieter-App als Ansprechpartner bzw. als Notdienst (Telefon) zeigen
+  column "tenant_app" {
+    type    = boolean
+    default = false
+  }
+  column "emergency" {
+    type    = boolean
+    default = false
+  }
   column "sort_order" {
     type    = bigint
     default = 0

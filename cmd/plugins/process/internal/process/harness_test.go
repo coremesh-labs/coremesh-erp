@@ -88,7 +88,7 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		_ = sdk.Decode(req.Payload, &ev)
 		h.events = append(h.events, ev)
 		return sdk.Response{Payload: map[string]any{"subscribers": 0}}, nil
-	case "Contract.get", "RentObject.get", "BusinessEntity.get", "Asset.get":
+	case "Contract.get", "RentObject.get", "BusinessEntity.get", "Building.get", "Asset.get":
 		if !h.refs[req.Object+"|"+fmt.Sprint(p["id"])] {
 			return sdk.Response{}, sdk.ErrNotFound
 		}

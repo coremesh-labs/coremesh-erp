@@ -119,6 +119,7 @@ func (m *Module) contractType() *crud.Entity {
 		crud.Field{Key: "settlement_tolerance", Label: "Toleranz der Abrechnungsprüfung (Betrag, z. B. 0,05)", Type: tText, Group: "Abrechnung"},
 		crud.Field{Key: "auto_post", Label: "Automatisch ins Hauptbuch buchen (sonst bleibt die geprüfte Vorerfassung offen)", Short: "Autom. buchen", Type: tBool, Group: "Buchung"},
 		crud.Field{Key: "without_conditions", Label: "Aktivieren ohne Konditionen erlaubt", Type: tBool},
+		crud.Field{Key: "tenant_app", Label: "In der Mieter-App (eigene Karte; mit Bezugsvertrag beim Mietverhältnis, z. B. Kaution)", Short: "Mieter-App", Type: tBool, Listable: true},
 		crud.Field{Key: "clauses_enabled", Label: "Vertragsklauseln und Vertragsdokument (Aktionen am Vertrag aus einem Klauselset)", Short: "Klauseln",
 			Type: tBool, Listable: true},
 		crud.Field{Key: "billing_mode", Label: "Abrechnungsweg", Short: "Weg", Type: tSel, Listable: true, Options: billingModeOptions, Group: "Rechnungen"},
@@ -138,7 +139,7 @@ func (m *Module) contractType() *crud.Entity {
 
 func (m *Module) checkContractType(ctx context.Context, rec crud.Record) error {
 	defaults(rec, map[string]any{"needs_object": false, "exclusive_objects": false, "sort_order": 0, "auto_post": false, "partner_account_required": true, "partner_required": true, "parent_required": true,
-		"without_conditions": false, "clauses_enabled": false,
+		"without_conditions": false, "clauses_enabled": false, "tenant_app": false,
 		"settlement_tolerance": "0.05"})
 	if err := m.checkBillingMode(ctx, rec); err != nil {
 		return err
@@ -684,6 +685,9 @@ var defaultTypes = []struct {
 	{"RV", "Rahmenvertrag", dirPayable, "CREDITOR", "", false, false, "", ""}, // Eingangsrechnungen aus Vorlagen
 }
 
+// tenantAppDefault: Vertragsarten, deren Mietverhältnis die Mieter-App zeigt (Vorschlag, seit 0.54.0).
+var tenantAppDefault = map[string]bool{"MV": true, "GM": true, "SP": true, "KT": true}
+
 // billingModeDefault: Abrechnungsweg der Vertragsarten (Vorschlag; sonst Sollstellung).
 var billingModeDefault = map[string]string{"RV": billInvoice}
 
@@ -836,11 +840,11 @@ func (m *Module) setupCompany(ctx context.Context, cc string) (roles, types, con
 		}
 		if _, err := m.db.Exec(ctx, `INSERT INTO contract__contract_type (company_code, code, name, direction, main_role, range_key, needs_object,
 			object_types, exclusive_objects, parent_types, credit_document_type, sort_order, is_active, without_conditions, partner_account_required,
-			template_invoices, billing_mode, partner_required, parent_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			template_invoices, billing_mode, partner_required, parent_required, tenant_app) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			cc, t.code, t.name, t.direction, t.role, t.code, t.needsObject, nilIfEmpty(t.objects), t.exclusive, nilIfEmpty(t.parents),
 			nilIfEmpty(t.credit), (i+1)*10, true, withoutConditionsDefault[t.code], !noPartnerAccountDefault[t.code],
 			billingModeDefault[t.code] != "", firstNonEmpty(billingModeDefault[t.code], billPosting), !noPartnerDefault[t.code],
-			optionalParentDefault[t.code] == ""); err != nil {
+			optionalParentDefault[t.code] == "", tenantAppDefault[t.code]); err != nil {
 			return roles, types, conds, missing, err
 		}
 		types++

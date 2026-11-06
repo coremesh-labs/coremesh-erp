@@ -239,7 +239,7 @@
   "realestate.RentPartnerRole.fields.levels": "层级（ENTITY、BUILDING、UNIT、SPACE、POOL、COMPOSITE；空 = 全部）",
   "realestate.RentPartnerRole.fields.name": "名称（空 = 取自业务伙伴模块）",
   "realestate.RentPartnerRole.fields.role_code": "角色（取自业务伙伴模块）",
-  "realestate.RentPartnerRole.fields.sort_order": "顺序",
+  "realestate.RentPartnerRole.fields.sort_order": "排序（也用于租户应用）",
   "realestate.RentPartnerRole.fields.with_share": "含份额 %（合计 ≤ 100）",
   "realestate.RentPartnerRole.fields.with_share.short": "份额%",
   "realestate.RentPartnerRole.title": "业务伙伴角色",
@@ -310,5 +310,9 @@
   "realestate.module.description": "经济单元、建筑和出租对象及其计量",
   "realestate.module.title": "不动产",
   "realestate.navigation.bestand": "库存",
-  "realestate.navigation.einstellungen": "设置"
+  "realestate.navigation.einstellungen": "设置",
+  "realestate.RentPartnerRole.fields.emergency": "在租户应用中显示为紧急服务（角色名称 = 工种，例如供暖紧急服务）",
+  "realestate.RentPartnerRole.fields.emergency.short": "紧急服务",
+  "realestate.RentPartnerRole.fields.tenant_app": "在租户应用中显示为联系人（姓名、电话、电子邮件）",
+  "realestate.RentPartnerRole.fields.tenant_app.short": "租户应用"
 }

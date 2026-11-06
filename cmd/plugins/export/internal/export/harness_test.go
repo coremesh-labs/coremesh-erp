@@ -34,6 +34,8 @@ type testHost struct {
 	// seit 0.3.0: Vorgänge (Ereignisjournal, Abschluss, Druck ins DMS) und Eingangsrechnungen
 	events    []map[string]any
 	processes map[string]map[string]any
+	tenants   []map[string]any // seit 0.8.0: Contract.tenantKeys (Schlüssel je Fachobjekt)
+	rent      string           // Kaltmiete im Abbild mieter.json
 	invoices  []map[string]any
 	sheets    int
 	exports   int
@@ -173,6 +175,21 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		data := map[string]any{"schema": "process/1", "stand": stand, "umfang": map[string]any{"code": um["code"]}, "vorgang": v}
 		return sdk.Response{Payload: map[string]any{"content_type": "application/vnd.coremesh.process+json;v=1", "name": "vorgang.json", "titel": "Vorgang " + pid,
 			"datum": stand[:10], "stand": stand, "partner": pr["partner_id"], "art": map[string]any{"code": "VORGANG", "name": "Vorgang"}, "data": data}}, nil
+	case "Contract.tenantKeys":
+		items := []any{}
+		for _, t := range h.tenants {
+			items = append(items, t)
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "Contract.exportTenant":
+		h.exports++
+		_, id, _ := strings.Cut(fmt.Sprint(p["id"]), "|")
+		data := map[string]any{"schema": "tenant/1", "stand": "2026-07-01T00:00:00Z", "vertrag": map[string]any{"nummer": id},
+			"konditionen": map[string]any{"positionen": []any{map[string]any{"art": map[string]any{"code": "KM"}, "betrag": h.rent}}}}
+		return sdk.Response{Payload: map[string]any{"content_type": "application/vnd.coremesh.tenant+json;v=1", "name": "mieter.json",
+			"titel": "Mietverhältnis " + id, "datum": "2026-07-01", "stand": "2026-07-01T00:00:00Z", "partner": "4712", "data": data}}, nil
+	case "Contract.participants":
+		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"rolle": "TENANT", "partner_id": "4712"}}, "partner_id": "4712"}}, nil
 	case "Process.participants":
 		pr, ok := h.processes[fmt.Sprint(p["id"])]
 		if !ok {

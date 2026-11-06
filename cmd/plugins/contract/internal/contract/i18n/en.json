@@ -582,6 +582,8 @@
   "contract.ContractType.fields.without_conditions": "Activation without conditions allowed",
   "contract.ContractType.fields.clauses_enabled": "Contract clauses and contract document (actions on the contract from a clause set)",
   "contract.ContractType.fields.clauses_enabled.short": "Clauses",
+  "contract.ContractType.fields.tenant_app": "In the tenant app (own card; with a reference contract shown with the tenancy, e.g. deposit)",
+  "contract.ContractType.fields.tenant_app.short": "Tenant app",
   "contract.ContractType.groups.abrechnung": "Statement",
   "contract.ContractType.groups.buchung": "Posting",
   "contract.ContractType.groups.rechnungen": "Invoices",

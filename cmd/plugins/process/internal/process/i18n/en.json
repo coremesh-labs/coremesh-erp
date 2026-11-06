@@ -289,5 +289,13 @@
   "process.module.title": "Cases",
   "process.navigation.einstellungen": "Settings",
   "process.navigation.schnittstellen": "Interfaces",
-  "process.navigation.vorgaenge": "Cases"
+  "process.navigation.vorgaenge": "Cases",
+  "process.Process.fields.building_id": "Building",
+  "process.Process.fields.notice_from": "Notice from (DD.MM.YYYY HH:MM; empty = immediately)",
+  "process.Process.fields.notice_from.short": "Notice from",
+  "process.Process.fields.notice_to": "Notice until (DD.MM.YYYY HH:MM; the app hides it afterwards)",
+  "process.Process.fields.notice_to.short": "Notice until",
+  "process.Process.groups.aushang": "Notice",
+  "process.ProcessType.fields.tenant_notice": "Notice in the tenant app (subject and description go to the tenants of the building)",
+  "process.ProcessType.fields.tenant_notice.short": "Notice"
 }

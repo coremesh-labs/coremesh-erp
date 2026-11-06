@@ -239,7 +239,7 @@
   "realestate.RentPartnerRole.fields.levels": "Levels (ENTITY, BUILDING, UNIT, SPACE, POOL, COMPOSITE; empty = all)",
   "realestate.RentPartnerRole.fields.name": "Name (empty = from the partner module)",
   "realestate.RentPartnerRole.fields.role_code": "Role (from the partner module)",
-  "realestate.RentPartnerRole.fields.sort_order": "Sort order",
+  "realestate.RentPartnerRole.fields.sort_order": "Sort order (also in the tenant app)",
   "realestate.RentPartnerRole.fields.with_share": "With share in % (total ≤ 100)",
   "realestate.RentPartnerRole.fields.with_share.short": "Share %",
   "realestate.RentPartnerRole.title": "Partner roles",
@@ -310,5 +310,9 @@
   "realestate.module.description": "Business entities, buildings and rental objects with measurements",
   "realestate.module.title": "Real estate",
   "realestate.navigation.bestand": "Inventory",
-  "realestate.navigation.einstellungen": "Settings"
+  "realestate.navigation.einstellungen": "Settings",
+  "realestate.RentPartnerRole.fields.emergency": "Show as emergency service in the tenant app (role name = trade, e.g. heating emergency service)",
+  "realestate.RentPartnerRole.fields.emergency.short": "Emergency",
+  "realestate.RentPartnerRole.fields.tenant_app": "Show as contact in the tenant app (name, phone, e-mail)",
+  "realestate.RentPartnerRole.fields.tenant_app.short": "Tenant app"
 }

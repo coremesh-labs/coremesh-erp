@@ -582,6 +582,8 @@
   "contract.ContractType.fields.without_conditions": "Aktivieren ohne Konditionen erlaubt",
   "contract.ContractType.fields.clauses_enabled": "Vertragsklauseln und Vertragsdokument (Aktionen am Vertrag aus einem Klauselset)",
   "contract.ContractType.fields.clauses_enabled.short": "Klauseln",
+  "contract.ContractType.fields.tenant_app": "In der Mieter-App (eigene Karte; mit Bezugsvertrag beim Mietverhältnis, z. B. Kaution)",
+  "contract.ContractType.fields.tenant_app.short": "Mieter-App",
   "contract.ContractType.groups.abrechnung": "Abrechnung",
   "contract.ContractType.groups.buchung": "Buchung",
   "contract.ContractType.groups.rechnungen": "Rechnungen",

@@ -37,6 +37,7 @@ const (
 	keyPartnerMonth = "PARTNER_MONTH"
 	keyPartnerYear  = "PARTNER_YEAR"
 	keyProcess      = "PROCESS"
+	keyObject       = "OBJECT" // je Fachobjekt: Liste aus dem Fachmodul (keys_call der Sichtart)
 
 	rhManual    = "MANUAL"
 	rhChange    = "CHANGE"
@@ -66,6 +67,7 @@ var keyOptions = []metamodel.Option{
 	{Value: keyPartnerMonth, Label: "je Partner und Monat"},
 	{Value: keyPartnerYear, Label: "je Partner und Jahr"},
 	{Value: keyProcess, Label: "je Vorgang (Ereignisse im Vorgang)"},
+	{Value: keyObject, Label: "je Fachobjekt (Liste aus dem Fachmodul, z. B. je Mietvertrag oder Gebäude)"},
 }
 
 var rhythmOptions = []metamodel.Option{
@@ -153,6 +155,7 @@ type viewCfg struct {
 	pointer, checkedAt      string
 	eventSeq                int
 	viewTarget, viewDateMin string
+	keysCall                string // Schlüssel je Fachobjekt (Object.Aktion)
 }
 
 func intPtr(v any) *int {
@@ -170,7 +173,7 @@ func (m *Module) loadCfg(ctx context.Context, cc, id string) (*viewCfg, error) {
 	}
 	r, err := m.one(ctx, `SELECT COALESCE(v.key_by, ''), COALESCE(v.rhythm, ''), v.lifetime_months, COALESCE(v.pointer, ''), COALESCE(v.event_seq, 0),
 		COALESCE(t.key_by, ''), COALESCE(t.rhythm, ''), COALESCE(t.dataset_pattern, ''), COALESCE(t.refresh_call, ''), COALESCE(t.end_field, ''),
-		t.lifetime_months, t.end_days, t.replace_same, COALESCE(v.checked_at, '')
+		t.lifetime_months, t.end_days, t.replace_same, COALESCE(v.checked_at, ''), COALESCE(t.keys_call, '')
 		FROM export__view v JOIN export__view_type t ON t.company_code = v.company_code AND t.code = v.view_type
 		WHERE v.company_code = ? AND v.view_id = ?`, cc, id)
 	if err != nil || r == nil {
@@ -178,7 +181,7 @@ func (m *Module) loadCfg(ctx context.Context, cc, id string) (*viewCfg, error) {
 	}
 	c := &viewCfg{v: v, typ: typ, rules: rules, keyBy: firstNonEmpty(crud.Str(r[0]), crud.Str(r[5]), keySicht),
 		rhythm: firstNonEmpty(crud.Str(r[1]), crud.Str(r[6]), rhManual), pattern: crud.Str(r[7]), refreshCall: crud.Str(r[8]), endField: crud.Str(r[9]),
-		lifetime: intPtr(r[2]), endDays: intPtr(r[11]), replaceSame: crud.AsBool(r[12]), pointer: crud.Str(r[3]), eventSeq: toInt(r[4]), checkedAt: crud.Str(r[13])}
+		lifetime: intPtr(r[2]), endDays: intPtr(r[11]), replaceSame: crud.AsBool(r[12]), pointer: crud.Str(r[3]), eventSeq: toInt(r[4]), checkedAt: crud.Str(r[13]), keysCall: crud.Str(r[14])}
 	if c.lifetime == nil {
 		c.lifetime = intPtr(r[10])
 	}
@@ -198,6 +201,7 @@ func firstNonEmpty(vals ...string) string {
 
 type dsKey struct {
 	value, from, to, partner, process string
+	name                              string // Bezeichnung des Fachobjekts (keyObject)
 }
 
 func monthEnd(ym string) string {
@@ -281,7 +285,8 @@ func (m *Module) datasetName(ctx context.Context, c *viewCfg, k dsKey) string {
 		shown = strings.Replace(shown, year+"-"+month, month+"/"+year, 1)
 	}
 	shown = strings.ReplaceAll(shown, "|", " ")
-	vals := map[string]string{"sicht": c.v.name, "jahr": year, "monat": month, "partner": nm.partner(k.partner), "vorgang": k.process, "schluessel": shown}
+	vals := map[string]string{"sicht": c.v.name, "jahr": year, "monat": month, "partner": nm.partner(k.partner), "vorgang": k.process, "schluessel": shown,
+		"name": firstNonEmpty(k.name, shown)}
 	if (c.keyBy == keyMonth || c.keyBy == keyPartnerMonth) && month != "" {
 		vals["monat"] = month + "/" + year
 	}
@@ -404,6 +409,7 @@ func (m *Module) createDataset(ctx context.Context, c *viewCfg, k dsKey, name st
 type scope struct {
 	from, to, partner, process string
 	since                      string // Änderungszeiger: abgelegt ab (leer = alles)
+	object                     string // seit 0.8.0, je Fachobjekt: der Schlüssel füllt die Bezugsangaben der Regeln
 }
 
 // collect: Dokumente nach den Regeln der Sichtart; ein Dokument einmal (erste Regel).
@@ -420,6 +426,13 @@ func (m *Module) collect(ctx context.Context, c *viewCfg, sc scope) ([]doc, []st
 	}
 	if sc.process != "" {
 		params["process_id"] = sc.process
+	}
+	if sc.object != "" {
+		for _, r := range c.rules {
+			if r.refParam != "" {
+				params[paramFields[r.refParam]] = sc.object
+			}
+		}
 	}
 	extra := map[string]any{}
 	if sc.since != "" {
@@ -548,6 +561,15 @@ func (m *Module) refreshView(ctx context.Context, cc, id string, o refreshOpts) 
 			changed[p] = true
 			add(dsKey{value: p, process: p, from: c.v.params["date_from"], to: c.v.params["date_to"]})
 		}
+	case keyObject:
+		ks, err := m.objectKeys(ctx, c)
+		if err != nil {
+			return out, err
+		}
+		for _, k := range ks {
+			changed[k.value] = true
+			add(k)
+		}
 	default:
 		sc := scope{from: c.v.params["date_from"], to: c.v.params["date_to"], since: c.pointer}
 		if o.full {
@@ -586,6 +608,21 @@ func (m *Module) refreshView(ctx context.Context, cc, id string, o refreshOpts) 
 	for _, kv := range order {
 		k := keys[kv]
 		if ds, ok := byKey[kv]; ok {
+			if c.keyBy == keyObject && ds.status == dsActive && k.to != ds.to {
+				// Fachobjekt endet (z. B. Vertrag gekündigt): Ende und Löschdatum nachführen
+				var del any
+				if c.lifetime != nil && k.to != "" {
+					del = addMonths(k.to, *c.lifetime)
+				}
+				if _, err := m.db.Exec(ctx, "UPDATE export__dataset SET period_to = ?, delete_after = ? WHERE company_code = ? AND dataset_id = ?",
+					nilIfEmpty(k.to), del, cc, ds.id); err != nil {
+					return out, err
+				}
+				ds.to = k.to
+			}
+			if c.keyBy == keyObject {
+				continue // Objektdaten: Rhythmus und Prüfsumme entscheiden über einen neuen Stand
+			}
 			if ds.status == dsActive && changed[kv] && !ds.pending {
 				if _, err := m.db.Exec(ctx, "UPDATE export__dataset SET pending = ? WHERE company_code = ? AND dataset_id = ?", true, cc, ds.id); err != nil {
 					return out, err
@@ -766,6 +803,9 @@ func (m *Module) refreshDataset(ctx context.Context, c *viewCfg, ds dsRow, o ref
 		}
 	}
 	sc := scope{from: ds.from, to: ds.to, partner: ds.partner, process: ds.process, since: ds.pointer}
+	if c.keyBy == keyObject {
+		sc.object = ds.key
+	}
 	if !periodKey(c.keyBy) { // Zeitraum der Sicht (kann sich ändern)
 		sc.from, sc.to = c.v.params["date_from"], c.v.params["date_to"]
 	}
@@ -1532,4 +1572,41 @@ func (m *Module) markRule() *crud.Entity {
 			return nil
 		},
 	}
+}
+
+// objectKeys: Schlüssel je Fachobjekt – das Fachmodul nennt seine Objekte (keys_call der Sichtart),
+// Eingabe {company_code, params}, Ausgabe {items: [{key, name, partner_id, from, to}]}.
+func (m *Module) objectKeys(ctx context.Context, c *viewCfg) ([]dsKey, error) {
+	obj, act, ok := strings.Cut(c.keysCall, ".")
+	if !ok {
+		return nil, crud.Invalid("Sichtart %s: „je Fachobjekt“ braucht „Schlüssel aus dem Fachmodul“ (Object.Aktion)", c.v.typ)
+	}
+	params := map[string]any{}
+	for k, v := range c.v.params {
+		params[k] = v
+	}
+	resp, err := m.services.Call(ctx, obj, act, map[string]any{"company_code": c.v.cc, "params": params})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", c.keysCall, err)
+	}
+	var in struct {
+		Items []struct {
+			Key       string `json:"key"`
+			Name      string `json:"name"`
+			PartnerID string `json:"partner_id"`
+			From      string `json:"from"`
+			To        string `json:"to"`
+		} `json:"items"`
+	}
+	if err := sdk.Decode(resp.Payload, &in); err != nil {
+		return nil, err
+	}
+	out := make([]dsKey, 0, len(in.Items))
+	for _, it := range in.Items {
+		if strings.TrimSpace(it.Key) == "" {
+			continue
+		}
+		out = append(out, dsKey{value: it.Key, name: it.Name, partner: it.PartnerID, from: it.From, to: it.To})
+	}
+	return out, nil
 }

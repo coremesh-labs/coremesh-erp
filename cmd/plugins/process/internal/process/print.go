@@ -24,7 +24,7 @@ const (
 )
 
 // refFields: Bezüge des Vorgangs im Druck (Beschriftung aus den Feldern).
-var refFields = []string{"partner_id", "contract_id", "object_id", "entity_id", "asset_id"}
+var refFields = []string{"partner_id", "contract_id", "object_id", "entity_id", "building_id", "asset_id"}
 
 // sheetFormState: Auswahl der Vorlage, Vorschlag die erste.
 func (m *Module) sheetFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {

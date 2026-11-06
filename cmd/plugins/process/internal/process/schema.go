@@ -28,6 +28,12 @@ var catalogTables = []catalogTable{
     default = true
   }` + optional("perspective", "escalate_to", "event_label", "keywords", "note",
 		"sheet_doc_type") + // seit 0.5.0: Dokumentart, wenn der Vorgang als PDF ins DMS geht (storeSheet)
+		`
+  # seit 0.7.0: Aushang in der Mieter-App (Betreff und Beschreibung gehen an die Mieter des Hauses)
+  column "tenant_notice" {
+    type = boolean
+    null = true
+  }` +
 
 		intCols("follow_up_days", "ack_days", "answer_days", "idle_days", "escalate_days")},
 	{Table: "status", Object: "ProcessStatus", Title: "Status der Vorgänge", Extra: `
@@ -180,7 +186,8 @@ table "process__process" {
   column "subject"      { type = text }
   column "status"       { type = text }` +
 	optional("short_name", "perspective", "description", "priority", "assignee", "deputy", "partner_id", "contract_id", "object_id",
-		"entity_id", "asset_id", "parent_id", "waiting_for", "next_step", "resolution", "closed_by", "last_activity", "created_by", "changed_at", "changed_by") +
+		"entity_id", "asset_id", "parent_id", "waiting_for", "next_step", "resolution", "closed_by", "last_activity", "created_by", "changed_at", "changed_by",
+		"building_id", "notice_from", "notice_to") + // seit 0.7.0: Gebäude, Aushang von/bis (JJJJ-MM-TTTHH:MM)
 	dateCols("event_date", "opened_on", "ack_due", "acknowledged_on", "answer_due", "follow_up", "next_due", "sub_due", "closed_on") + `
   column "escalation" {
     type    = bigint

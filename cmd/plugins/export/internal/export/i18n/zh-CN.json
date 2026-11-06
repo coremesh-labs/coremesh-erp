@@ -576,5 +576,14 @@
   "export.module.description": "按条件汇编文档（税务顾问、诉讼 …）并导出",
   "export.module.title": "视图",
   "export.navigation.einstellungen": "设置",
-  "export.navigation.sichten": "视图"
+  "export.navigation.sichten": "视图",
+  "export.ExportDataScope.fields.parts": "其他业务模块的更多部分（逗号分隔，例如 konditionen, anpassungen, zahlung, kaution）",
+  "export.ExportDataScope.fields.parts.short": "部分",
+  "export.ExportDataScope.fields.years": "年限（例如租金调整；空 = 全部）",
+  "export.ExportDataScope.fields.years.short": "年",
+  "export.ExportDataset.options.key_by.OBJECT": "按业务对象（来自业务模块的列表，例如按租赁合同或建筑）",
+  "export.ExportView.options.key_by.OBJECT": "按业务对象（来自业务模块的列表，例如按租赁合同或建筑）",
+  "export.ExportViewType.fields.keys_call": "“按业务对象”时来自业务模块的键（对象.操作，例如 Contract.tenantKeys）",
+  "export.ExportViewType.fields.keys_call.short": "键来源",
+  "export.ExportViewType.options.key_by.OBJECT": "按业务对象（来自业务模块的列表，例如按租赁合同或建筑）"
 }

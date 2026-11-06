@@ -582,6 +582,8 @@
   "contract.ContractType.fields.without_conditions": "允许无条件激活",
   "contract.ContractType.fields.clauses_enabled": "合同条款和合同文件（基于条款集的合同操作）",
   "contract.ContractType.fields.clauses_enabled.short": "条款",
+  "contract.ContractType.fields.tenant_app": "在租户应用中显示（单独卡片；有关联合同时显示在租赁关系下，例如押金）",
+  "contract.ContractType.fields.tenant_app.short": "租户应用",
   "contract.ContractType.groups.abrechnung": "结算",
   "contract.ContractType.groups.buchung": "过账",
   "contract.ContractType.groups.rechnungen": "发票",

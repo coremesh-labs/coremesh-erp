@@ -239,7 +239,7 @@
   "realestate.RentPartnerRole.fields.levels": "Ebenen (ENTITY, BUILDING, UNIT, SPACE, POOL, COMPOSITE; leer = alle)",
   "realestate.RentPartnerRole.fields.name": "Bezeichnung (leer = aus dem Partnermodul)",
   "realestate.RentPartnerRole.fields.role_code": "Rolle (aus dem Partnermodul)",
-  "realestate.RentPartnerRole.fields.sort_order": "Reihenfolge",
+  "realestate.RentPartnerRole.fields.sort_order": "Reihenfolge (auch in der Mieter-App)",
   "realestate.RentPartnerRole.fields.with_share": "Mit Anteil in % (Summe ≤ 100)",
   "realestate.RentPartnerRole.fields.with_share.short": "Anteil %",
   "realestate.RentPartnerRole.title": "Partnerrollen",
@@ -310,5 +310,9 @@
   "realestate.module.description": "Wirtschaftseinheiten, Gebäude und Mietobjekte mit Bemessungen",
   "realestate.module.title": "Immobilien",
   "realestate.navigation.bestand": "Bestand",
-  "realestate.navigation.einstellungen": "Einstellungen"
+  "realestate.navigation.einstellungen": "Einstellungen",
+  "realestate.RentPartnerRole.fields.emergency": "In der Mieter-App als Notdienst zeigen (Bezeichnung der Rolle = Gewerk, z. B. Notdienst Heizung)",
+  "realestate.RentPartnerRole.fields.emergency.short": "Notdienst",
+  "realestate.RentPartnerRole.fields.tenant_app": "In der Mieter-App als Ansprechpartner zeigen (Name, Telefon, E-Mail)",
+  "realestate.RentPartnerRole.fields.tenant_app.short": "Mieter-App"
 }

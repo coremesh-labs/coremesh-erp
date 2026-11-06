@@ -75,6 +75,8 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "keywords", Label: "Stichworte (für die spätere Zuordnung aus DMS und Mail, Komma)", Short: "Stichworte", Type: tText},
 			crud.Field{Key: "sheet_doc_type", Label: "Dokumentart, wenn der Vorgang als PDF ins DMS geht (z. B. für Sichten)", Short: "Dokumentart", Type: tText,
 				Lookup: lookupDocType},
+			crud.Field{Key: "tenant_notice", Label: "Aushang in der Mieter-App (Betreff und Beschreibung gehen an die Mieter des Hauses)",
+				Short: "Aushang", Type: tBool, Listable: true},
 			crud.Field{Key: "note", Label: "Bemerkung", Type: tArea})
 		sections = []metamodel.SectionDefinition{{Key: "schritte", Title: "Schritte", Relation: &metamodel.Relation{Object: typeStepObject,
 			ForeignKey: "process_type", Match: match("process_type", "code"), Columns: []string{"step_no", "name", "due_basis", "due_days", "required"}}}}
@@ -406,6 +408,9 @@ var catalogDefaults = map[string][]map[string]any{
 			"event_label": "Versammlungstermin", "follow_up_days": 14, "idle_days": 21, "escalate_days": 3},
 		{"code": "ETV_EIG", "name": "Eigentümerversammlung (Eigentümer)", "sheet_doc_type": "REPORT", "id_prefix": "EE", "perspective": "EIGENTUEMER",
 			"event_label": "Versammlungstermin", "follow_up_days": 7, "idle_days": 21, "escalate_days": 3, "keywords": "Einladung, Eigentümerversammlung, Tagesordnung"},
+		{"code": "AUSHANG", "name": "Aushang an die Mieter (z. B. Wasser abgestellt)", "sheet_doc_type": "REPORT", "id_prefix": "AH", "perspective": "VERWALTUNG",
+			"event_label": "Termin", "follow_up_days": 7, "tenant_notice": true, "keywords": "Aushang, Hinweis, abgestellt, Abschaltung, Unterbrechung",
+			"note": "Betreff und Beschreibung erscheinen in der Mieter-App beim Gebäude bzw. der Wirtschaftseinheit, im Zeitraum „Aushang von/bis“"},
 	},
 	"status": {
 		{"code": "NEW", "name": "neu", "kind": kindOpen},

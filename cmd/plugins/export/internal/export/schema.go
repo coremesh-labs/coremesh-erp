@@ -82,7 +82,7 @@ table "export__view_type" {
 	// seit 0.4.0: Freigabe (Vorschlag) für Sichten ohne eigene Freigaben
 	"grant_role", "grant_rule",
 	// seit 0.6.0: Objektdaten (JSON eines Fachobjekts), Beteiligte, Modul der App, Umfang, Vorgangsrollen (BETEILIGTE)
-	"export_call", "participants_call", "app_module", "scope", "grant_process_roles") + intCols("lifetime_months", "end_days") + boolCol("replace_same", false) + catalogTail + `
+	"export_call", "participants_call", "app_module", "scope", "grant_process_roles", "keys_call") + intCols("lifetime_months", "end_days") + boolCol("replace_same", false) + catalogTail + `
 # Regel einer Sichtart: Dokumente des Buchungskreises (abgelegt), eingeschränkt nach
 # Dokumentart, Kategorie, Ablage (Anfang der Nummer), Bezug (Object + Parameter der Sicht),
 # Partner und Zeitraum; exclude nimmt Treffer wieder heraus; folder übersteuert die Gliederung.
@@ -275,7 +275,7 @@ table "export__data_scope" {
   schema = schema.main
   column "company_code" { type = text }
   column "code"         { type = text }
-  column "name"         { type = text }` + optional("note", "parties", "history", "children") + intCols("history_max") +
+  column "name"         { type = text }` + optional("note", "parties", "history", "children", "parts") + intCols("history_max", "years") +
 	boolCol("description", false) + boolCol("assignee", false) + boolCol("steps", false) + boolCol("texts", false) + boolCol("documents", false) + catalogTail + `
 # seit 0.6.0: Objektdaten eines Stands (Element mit document_id obj:…); Verweise auf
 # Dokumente stehen als "ref":"doc:<id>" und werden beim Schreiben ersetzt.

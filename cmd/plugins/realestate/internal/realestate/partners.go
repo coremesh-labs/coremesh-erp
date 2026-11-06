@@ -46,11 +46,12 @@ var allLevels = []string{levelEntity, levelBuilding, kindUnit, kindSpace, kindPo
 var defaultPartnerRoles = []struct {
 	code, levels      string
 	exclusive, shares bool
+	tenantApp         bool // seit 0.6.0: in der Mieter-App zeigen
 }{
-	{"OWNER", "ENTITY,BUILDING,UNIT,SPACE,POOL,COMPOSITE", false, true},
-	{"JANITOR", "ENTITY,BUILDING", true, false},
-	{"WEGADM", "ENTITY", true, false},
-	{"SEADM", "UNIT,COMPOSITE", true, false},
+	{"OWNER", "ENTITY,BUILDING,UNIT,SPACE,POOL,COMPOSITE", false, true, false},
+	{"JANITOR", "ENTITY,BUILDING", true, false, true},
+	{"WEGADM", "ENTITY", true, false, false},
+	{"SEADM", "UNIT,COMPOSITE", true, false, false},
 }
 
 // --- Aktivierung der Rollen ----------------------------------------------------------
@@ -69,7 +70,10 @@ func (m *Module) partnerRole() *crud.Entity {
 			{Key: "is_exclusive", Label: "Exklusiv (ein Partner je Stichtag)", Type: tBool, Listable: true},
 			{Key: "with_share", Label: "Mit Anteil in % (Summe ≤ 100)", Short: "Anteil %", Type: tBool, Listable: true},
 			{Key: "inherits", Label: "Gilt für untergeordnete Objekte", Short: "Vererbt", Type: tBool, Listable: true},
-			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
+			{Key: "tenant_app", Label: "In der Mieter-App als Ansprechpartner zeigen (Name, Telefon, E-Mail)", Short: "Mieter-App", Type: tBool, Listable: true},
+			{Key: "emergency", Label: "In der Mieter-App als Notdienst zeigen (Bezeichnung der Rolle = Gewerk, z. B. Notdienst Heizung)", Short: "Notdienst",
+				Type: tBool, Listable: true},
+			{Key: "sort_order", Label: "Reihenfolge (auch in der Mieter-App)", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Access: &crud.Access{Records: true, CompanyCode: "company_code"},
@@ -171,8 +175,8 @@ func (m *Module) setupPartnerRoles(ctx context.Context, cc string) (int, error) 
 		if len(res.Rows) > 0 {
 			continue
 		}
-		if _, err := m.db.Exec(ctx, `INSERT INTO realestate__partner_role (company_code, role_code, name, levels, is_exclusive, with_share, inherits, sort_order, is_active)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, d.code, desc, d.levels, d.exclusive, d.shares, true, (i+1)*10, true); err != nil {
+		if _, err := m.db.Exec(ctx, `INSERT INTO realestate__partner_role (company_code, role_code, name, levels, is_exclusive, with_share, inherits, sort_order, is_active,
+			tenant_app) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, d.code, desc, d.levels, d.exclusive, d.shares, true, (i+1)*10, true, d.tenantApp); err != nil {
 			return n, err
 		}
 		n++
