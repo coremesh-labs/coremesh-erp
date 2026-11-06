@@ -230,7 +230,7 @@ table "export__participant" {
   column "status"         { type = text }
   column "created_at"     { type = text }` +
 	optional("partner_id", "user_id", "email", "target", "start_id", "uid", "user_key", "user_public", "created_by", "setup_at", "setup_by",
-		"locked_at", "start_hash", "start_at", "note", "log") + intCols("key_no", "start_version") + `
+		"locked_at", "start_hash", "start_at", "note", "log", "app_context") + intCols("key_no", "start_version") + `
   primary_key { columns = [column.company_code, column.participant_id] }
 }
 

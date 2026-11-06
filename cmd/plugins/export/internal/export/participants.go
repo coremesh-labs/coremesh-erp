@@ -154,6 +154,7 @@ func (m *Module) participant() *crud.Entity {
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "participant_id", Label: "Teilnehmer", Short: "Nr.", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "name", Label: "Name (erscheint in der App)", Short: "Name", Type: tText, Required: true, Listable: true, Wide: true},
+			{Key: "app_context", Label: "Zusammenhang in der App (unter dem Namen, z. B. Haus und Wohnung)", Short: "Zusammenhang", Type: tText, Wide: true},
 			{Key: "partner_id", Label: "Geschäftspartner (Bezug, z. B. der Mieter)", Short: "Partner", Type: tText, Listable: true, Lookup: lookupPartner},
 			{Key: "user_id", Label: "Benutzer der Anmeldung (optional)", Short: "Benutzer", Type: tText, Lookup: crud.LookupUser},
 			{Key: "email", Label: "E-Mail", Type: tText},
@@ -201,7 +202,7 @@ func (m *Module) participant() *crud.Entity {
 		},
 		Validate: func(ctx context.Context, rec, old crud.Record) error {
 			rec["name"] = strings.TrimSpace(crud.Str(rec["name"]))
-			for _, k := range []string{"partner_id", "user_id", "email", "note"} {
+			for _, k := range []string{"partner_id", "user_id", "email", "note", "app_context"} {
 				rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
 			}
 			rec["target"] = trimUpper(rec["target"])

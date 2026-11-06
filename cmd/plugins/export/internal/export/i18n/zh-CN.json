@@ -249,6 +249,8 @@
   "export.ExportParticipant.actions.lock.confirm": "锁定参与者？应用下次打开时会删除所有数据。",
   "export.ExportParticipant.actions.setup": "设置 …",
   "export.ExportParticipant.actions.setup.confirm": "生成新的设置链接？此参与者之前的设备之后将看不到任何内容。",
+  "export.ExportParticipant.fields.app_context": "应用中的背景信息（显示在名称下方，例如楼宇和住房）",
+  "export.ExportParticipant.fields.app_context.short": "背景",
   "export.ExportParticipant.fields.company_code": "公司代码",
   "export.ExportParticipant.fields.company_code.short": "公司代码",
   "export.ExportParticipant.fields.created_at": "创建时间",

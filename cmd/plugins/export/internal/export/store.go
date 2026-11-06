@@ -586,13 +586,14 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 	}
 	// Teilnehmer
 	pres, err := m.db.Query(ctx, `SELECT participant_id, name, status, COALESCE(partner_id, ''), COALESCE(uid, ''), COALESCE(user_key, ''), COALESCE(user_public, ''),
-		COALESCE(start_id, ''), COALESCE(start_version, 0), COALESCE(start_hash, '') FROM export__participant WHERE company_code = ? AND target = ? AND status IN (?, ?)
+		COALESCE(start_id, ''), COALESCE(start_version, 0), COALESCE(start_hash, ''), COALESCE(app_context, '') FROM export__participant WHERE company_code = ? AND target = ? AND status IN (?, ?)
 		ORDER BY participant_id`, cc, code, tnActive, tnLocked)
 	if err != nil {
 		return "", err
 	}
 	type part struct {
 		id, name, status, partner, uid, key, public, start, hash string
+		context                                                  string // Zusammenhang in der App
 		version                                                  int
 		roles                                                    []map[string]any
 		roleCodes                                                []string
@@ -603,7 +604,7 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 	var parts []*part
 	for _, r := range pres.Rows {
 		p := &part{id: crud.Str(r[0]), name: crud.Str(r[1]), status: crud.Str(r[2]), partner: crud.Str(r[3]), uid: crud.Str(r[4]), key: crud.Str(r[5]),
-			public: crud.Str(r[6]), start: crud.Str(r[7]), version: toInt(r[8]), hash: crud.Str(r[9]), want: map[string]want{}}
+			public: crud.Str(r[6]), start: crud.Str(r[7]), version: toInt(r[8]), hash: crud.Str(r[9]), context: crud.Str(r[10]), want: map[string]want{}}
 		parts = append(parts, p)
 		if p.status != tnActive {
 			continue
@@ -750,6 +751,9 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 		}
 		st := startJSON{Teilnehmer: map[string]any{"id": p.uid, "name": p.name, "rollen": orEmpty(p.roles), "pin_pflicht": p.pin}, Server: server,
 			Schluessel: []map[string]any{}, Datasets: []map[string]any{}, Modules: []string{}, Hinweise: []any{}}
+		if p.context != "" {
+			st.Teilnehmer["kontext"] = p.context
+		}
 		ids := make([]string, 0, len(p.want))
 		for id := range p.want {
 			ids = append(ids, id)
