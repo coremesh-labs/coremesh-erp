@@ -223,6 +223,16 @@ func (m *Module) target() *crud.Entity {
 			{Key: "keep_days", Label: "Nicht mehr gebrauchte Dateien löschen nach … Tagen (leer = 7)", Short: "Aufbewahrung", Type: tNum, Group: "Ablage für die App"},
 			{Key: "app_path", Label: "Verzeichnis der App auf dem Server (z. B. App des Testservers; leer = App nicht bereitstellen)", Short: "App-Verzeichnis", Type: tText, Group: "Ablage für die App"},
 			{Key: "app_at", Label: "App bereitgestellt am", Type: tText, ReadOnly: true, Group: "Ablage für die App"},
+			{Key: "r2_account", Label: "R2: Account-ID (Cloudflare-Dashboard, 32 Zeichen)", Short: "Account", Type: tText, Group: "Cloudflare R2",
+				ShowIf: &metamodel.Condition{Field: "provider", Values: []string{providerR2}}},
+			{Key: "r2_bucket", Label: "R2: Bucket", Short: "Bucket", Type: tText, Group: "Cloudflare R2",
+				ShowIf: &metamodel.Condition{Field: "provider", Values: []string{providerR2}}},
+			{Key: "r2_key_id", Label: "R2: Access Key ID des API-Tokens (nur „Object Read & Write“ für diesen Bucket)", Short: "Access Key ID", Type: tText, Group: "Cloudflare R2",
+				ShowIf: &metamodel.Condition{Field: "provider", Values: []string{providerR2}}},
+			{Key: "r2_secret", Label: "R2: Secret Access Key (nur schreiben, wird nicht wieder angezeigt; leer = unverändert)", Short: "Secret", Type: tPass, Group: "Cloudflare R2",
+				Virtual: true, VirtualUpdate: true, ShowIf: &metamodel.Condition{Field: "provider", Values: []string{providerR2}}},
+			{Key: "has_r2_secret", Label: "R2: Secret gespeichert", Short: "Secret", Type: tBool, ReadOnly: true, Virtual: true, Group: "Cloudflare R2",
+				ShowIf: &metamodel.Condition{Field: "provider", Values: []string{providerR2}}},
 			{Key: "modules_version", Label: "Fassung der Modulliste", Type: tNum, ReadOnly: true, Group: "Ablage für die App"},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -234,6 +244,13 @@ func (m *Module) target() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "masterKey", Label: "Hauptschlüssel sichern …", Icon: "icon-key", Record: true,
 				Confirm: "Den Hauptschlüssel der Ablage anzeigen? Nur an einem sicheren Ort ausdrucken bzw. speichern."}, Handle: m.targetMasterAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "app", Label: "App herunterladen", Icon: "icon-download", Record: true}, Handle: m.targetAppAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "check", Label: "Verbindung prüfen", Icon: "icon-check", Record: true,
+				Confirm: "Eine Prüfdatei in die Ablage schreiben und wieder löschen?"}, Handle: m.targetCheckAction},
+		},
+		Decorate: func(ctx context.Context, rec crud.Record) error {
+			rec["r2_secret"] = nil
+			rec["has_r2_secret"] = m.hasSecret(ctx, crud.Str(rec["company_code"]), crud.Str(rec["code"]), secretR2)
+			return nil
 		},
 		Access: catalogAccess(),
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
@@ -254,11 +271,34 @@ func (m *Module) target() *crud.Entity {
 			case targetStore:
 				rec["provider"] = firstNonEmpty(trimUpper(rec["provider"]), providerLocal)
 				if !validOption(providerOptions, crud.Str(rec["provider"])) {
-					return crud.Invalid("Anbieter %q gibt es nicht (LOCAL)", crud.Str(rec["provider"]))
+					return crud.Invalid("Anbieter %q gibt es nicht (LOCAL, R2)", crud.Str(rec["provider"]))
 				}
 				if rec["provider"] == providerLocal && rec["path"] == nil {
 					return crud.Invalid("Objektspeicher im Verzeichnis: Verzeichnis auf dem Server fehlt")
 				}
+				if rec["provider"] == providerR2 {
+					rec["r2_account"] = strings.ToLower(strings.TrimSpace(crud.Str(rec["r2_account"])))
+					rec["r2_bucket"] = strings.ToLower(strings.TrimSpace(crud.Str(rec["r2_bucket"])))
+					rec["r2_key_id"] = strings.TrimSpace(crud.Str(rec["r2_key_id"]))
+					if !accountRe.MatchString(crud.Str(rec["r2_account"])) {
+						return crud.Invalid("R2: Account-ID %q – 32 Zeichen 0–9, a–f (Cloudflare-Dashboard, Übersicht rechts)", crud.Str(rec["r2_account"]))
+					}
+					if !bucketRe.MatchString(crud.Str(rec["r2_bucket"])) {
+						return crud.Invalid("R2: Bucket %q – Kleinbuchstaben, Ziffern, Bindestrich", crud.Str(rec["r2_bucket"]))
+					}
+					if rec["r2_key_id"] == "" {
+						return crud.Invalid("R2: Access Key ID fehlt (R2 → API-Tokens verwalten)")
+					}
+					if sec := strings.TrimSpace(crud.Str(rec["r2_secret"])); sec != "" {
+						if err := m.storeSecret(ctx, crud.Str(rec["company_code"]), crud.Str(rec["code"]), secretR2, sec); err != nil {
+							return err
+						}
+					}
+					if strings.TrimSpace(crud.Str(rec["public_url"])) == "" {
+						return crud.Invalid("R2: Adresse der Ablage fehlt (Worker, z. B. https://vuv.lehmann.workers.dev/)")
+					}
+				}
+				delete(rec, "r2_secret")
 				for _, k := range []string{"public_url", "pwa_url"} {
 					u := strings.TrimSpace(crud.Str(rec[k]))
 					if u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://localhost") {
@@ -279,6 +319,13 @@ func (m *Module) target() *crud.Entity {
 			if rec["kind"] != targetStore {
 				rec["provider"], rec["public_url"], rec["pwa_url"], rec["app_path"] = nil, nil, nil, nil
 			}
+			if rec["provider"] != providerR2 {
+				rec["r2_account"], rec["r2_bucket"], rec["r2_key_id"] = nil, nil, nil
+			}
+			for _, k := range []string{"r2_account", "r2_bucket", "r2_key_id"} {
+				rec[k] = nilIfEmpty(crud.Str(rec[k]))
+			}
+			delete(rec, "r2_secret")
 			return nil
 		},
 	}

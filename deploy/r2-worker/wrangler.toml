@@ -1,0 +1,10 @@
+# Worker der Ablage für den Buchungskreis 2000 (vuv): https://vuv.lehmann.workers.dev/
+name = "vuv"
+main = "worker.js"
+compatibility_date = "2025-10-01"
+account_id = "b13e37b8f6be4158217f34c20c5d5239"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "ABLAGE"
+bucket_name = "vuv"

@@ -604,11 +604,25 @@ func (m *Module) writeModuleList(ctx context.Context, t *storeTgt, w storeWriter
 // deployApp: die mitgelieferte App in das App-Verzeichnis des Ziels entpacken (nur bei
 // neuer Fassung). Liefert true, wenn neu entpackt wurde.
 func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
-	if t.appPath == "" || t.provider != providerLocal {
+	var w storeWriter
+	prefix := ""
+	switch {
+	case t.provider == providerR2: // R2: die App liegt im Bucket unter app/, der Worker liefert sie aus
+		var err error
+		if w, err = t.writer(); err != nil {
+			return false, err
+		}
+		prefix = appPrefix
+	case t.provider == providerLocal && t.appPath != "":
+		w = &localWriter{root: t.appPath}
+	default:
 		return false, nil
 	}
 	sha := sha256Hex(bundledApp)
 	if t.appSHA == sha {
+		if t.provider == providerR2 {
+			return false, nil
+		}
 		if _, err := os.Stat(filepath.Join(t.appPath, "index.html")); err == nil {
 			return false, nil
 		}
@@ -617,7 +631,6 @@ func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	w := &localWriter{root: t.appPath}
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
 			continue
@@ -631,8 +644,8 @@ func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := w.put(f.Name, b); err != nil {
-			return false, fmt.Errorf("App nach %s: %w", t.appPath, err)
+		if err := w.put(prefix+f.Name, b); err != nil {
+			return false, fmt.Errorf("App nach %s: %w", firstNonEmpty(t.appPath, t.r2Bucket+"/"+appPrefix), err)
 		}
 	}
 	_, err = m.db.Exec(ctx, "UPDATE export__target SET app_sha = ?, app_at = ? WHERE company_code = ? AND code = ?", sha, m.stamp(), t.cc, t.code)
