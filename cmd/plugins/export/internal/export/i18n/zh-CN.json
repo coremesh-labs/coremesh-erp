@@ -392,6 +392,7 @@
   "export.ExportStoreFile.fields.written_at": "写入时间",
   "export.ExportStoreFile.options.kind.data": "数据文件",
   "export.ExportStoreFile.options.kind.dataset": "数据集索引",
+  "export.ExportStoreFile.options.kind.module": "应用模块",
   "export.ExportStoreFile.options.kind.modules": "模块列表",
   "export.ExportStoreFile.options.kind.start": "启动文件",
   "export.ExportStoreFile.title": "存储中的文件",

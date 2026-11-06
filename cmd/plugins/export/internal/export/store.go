@@ -1090,7 +1090,7 @@ func contentTypeOf(ct, name string) string {
 }
 
 var fileKinds = []metamodel.Option{{Value: fileData, Label: "Datendatei"}, {Value: fileDataset, Label: "Index eines Datasets"},
-	{Value: fileStart, Label: "Startdatei"}, {Value: fileModules, Label: "Modulliste"}}
+	{Value: fileStart, Label: "Startdatei"}, {Value: fileModules, Label: "Modulliste"}, {Value: fileModule, Label: "Modul der App"}}
 
 // storeFile: Belegung der Ablage (welche Datei wozu, unbenutzt seit, gelöscht am).
 func (m *Module) storeFile() *crud.Entity {

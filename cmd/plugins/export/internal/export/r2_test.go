@@ -139,6 +139,10 @@ func TestAblageR2(t *testing.T) {
 	if data < 4 || index < 2 || modules != 1 || app == 0 || fake.objects["app/index.html"] == nil {
 		t.Fatalf("Bucket: %d Daten, %d Index/Start, %d Modulliste, %d App", data, index, modules, app)
 	}
+	// Belegung lesbar (alle Dateiarten im Katalog, auch Module)
+	if l := items(e.must(storeFileObject, "list", map[string]any{"query": map[string]any{"target": "R2"}})); len(l) < 6 {
+		t.Fatalf("Dateien in der Ablage: %d", len(l))
+	}
 	// falsches Secret: verständliche Meldung
 	e.must(targetObject, "update", map[string]any{"id": "1000|R2", "data": map[string]any{"r2_secret": "falsch"}})
 	if _, err := e.call(targetObject, "check", map[string]any{"id": "1000|R2"}); err == nil || !strings.Contains(err.Error(), "SignatureDoesNotMatch") {

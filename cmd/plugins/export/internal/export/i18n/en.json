@@ -392,6 +392,7 @@
   "export.ExportStoreFile.fields.written_at": "Written at",
   "export.ExportStoreFile.options.kind.data": "Data file",
   "export.ExportStoreFile.options.kind.dataset": "Dataset index",
+  "export.ExportStoreFile.options.kind.module": "App module",
   "export.ExportStoreFile.options.kind.modules": "Module list",
   "export.ExportStoreFile.options.kind.start": "Start file",
   "export.ExportStoreFile.title": "Files in storage",
