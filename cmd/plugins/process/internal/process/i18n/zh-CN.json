@@ -289,5 +289,13 @@
   "process.module.title": "事项",
   "process.navigation.einstellungen": "设置",
   "process.navigation.schnittstellen": "接口",
-  "process.navigation.vorgaenge": "事项"
+  "process.navigation.vorgaenge": "事项",
+  "process.Process.fields.building_id": "建筑",
+  "process.Process.fields.notice_from": "公告开始（日.月.年 时:分；空 = 立即）",
+  "process.Process.fields.notice_from.short": "公告开始",
+  "process.Process.fields.notice_to": "公告截止（日.月.年 时:分；之后应用将其隐藏）",
+  "process.Process.fields.notice_to.short": "公告截止",
+  "process.Process.groups.aushang": "公告",
+  "process.ProcessType.fields.tenant_notice": "租户应用中的公告（主题和描述发送给该楼租户）",
+  "process.ProcessType.fields.tenant_notice.short": "公告"
 }

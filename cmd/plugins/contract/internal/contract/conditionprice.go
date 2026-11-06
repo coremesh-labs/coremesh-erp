@@ -452,7 +452,25 @@ func (m *Module) migratePartnerRequired(ctx context.Context) bool {
 			return false
 		}
 	}
-	return m.migrateParentRequired(ctx) && m.migrateClausesEnabled(ctx)
+	return m.migrateParentRequired(ctx) && m.migrateClausesEnabled(ctx) && m.migrateTenantApp(ctx)
+}
+
+// migrateTenantApp (0.54.0): „in der Mieter-App“ der Vertragsarten nach dem Vorschlag
+// (Wohnraum-, Gewerbe-, Stellplatzmiete, Mietkaution); nur leere Felder.
+func (m *Module) migrateTenantApp(ctx context.Context) bool {
+	res, err := m.db.Query(ctx, `SELECT company_code, code FROM contract__contract_type WHERE tenant_app IS NULL`)
+	if err != nil {
+		m.log.WarnContext(ctx, "Mieter-App der Vertragsarten nicht übernommen", "err", err.Error())
+		return false
+	}
+	for _, r := range res.Rows {
+		if _, err := m.db.Exec(ctx, `UPDATE contract__contract_type SET tenant_app = ? WHERE company_code = ? AND code = ?`,
+			tenantAppDefault[crud.Str(r[1])], r[0], r[1]); err != nil {
+			m.log.WarnContext(ctx, "Mieter-App der Vertragsarten nicht übernommen", "err", err.Error())
+			return false
+		}
+	}
+	return true
 }
 
 // migrateClausesEnabled (0.40.0): „Vertragsklauseln“ der Vertragsarten – an, wenn ein

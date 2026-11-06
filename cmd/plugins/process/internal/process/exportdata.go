@@ -108,7 +108,7 @@ var stepClass = map[string]string{stepOpen: outStepOpen, stepDone: outStepDone, 
 // refKinds: Bezugsfelder des Vorgangs → feste Art des Bezugs und Object zum Nachschlagen des Namens.
 var refKinds = []struct{ field, art, object string }{
 	{"partner_id", "PARTNER", ""}, {"contract_id", "VERTRAG", "Contract"}, {"object_id", "MIETOBJEKT", "RentObject"},
-	{"entity_id", "WIRTSCHAFTSEINHEIT", "BusinessEntity"}, {"asset_id", "ANLAGE", "Asset"},
+	{"entity_id", "WIRTSCHAFTSEINHEIT", "BusinessEntity"}, {"building_id", "GEBAEUDE", "Building"}, {"asset_id", "ANLAGE", "Asset"},
 }
 
 func (m *Module) exportDataAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {

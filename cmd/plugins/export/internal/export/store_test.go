@@ -158,7 +158,7 @@ func TestAblage(t *testing.T) {
 		Fassung int              `json:"fassung"`
 		Module  []map[string]any `json:"module"`
 	}
-	if _, err := wagner.read("i/modules", &ml); err != nil || len(ml.Module) != 2 || ml.Module[0]["id"] != "explorer" || ml.Module[1]["id"] != "vorgang" {
+	if _, err := wagner.read("i/modules", &ml); err != nil || len(ml.Module) != 3 || ml.Module[0]["id"] != "explorer" || ml.Module[1]["id"] != "vorgang" || ml.Module[2]["id"] != "mieter" {
 		t.Fatalf("Modulliste: %v %+v", err, ml)
 	}
 	modRef := ml.Module[0]["ref"].(string)
@@ -166,8 +166,8 @@ func TestAblage(t *testing.T) {
 	if st := wagner.start(); hasKey(st, "mod:1000.vorgang:1") || len(st.Modules) != 1 {
 		t.Fatalf("Vorgänge ohne Rolle: %+v", st.Modules)
 	}
-	if st := gretchen.start(); len(st.Modules) != 2 || !hasKey(st, "mod:1000.explorer:1") || !hasKey(st, "mod:1000.vorgang:1") {
-		t.Fatalf("Gretchen mit Explorer und Vorgängen: %+v", st.Modules)
+	if st := gretchen.start(); len(st.Modules) != 3 || !hasKey(st, "mod:1000.explorer:1") || !hasKey(st, "mod:1000.vorgang:1") || !hasKey(st, "mod:1000.mieter:1") {
+		t.Fatalf("Gretchen (Mieterin) mit Explorer, Vorgängen und Mietverhältnis: %+v", st.Modules)
 	}
 	if pkg, err := wagner.read(modRef, nil); err != nil || sha256Hex(pkg) != sha256Hex(bundledExplorer) {
 		t.Fatalf("Modulpaket: %v", err)
@@ -178,7 +178,7 @@ func TestAblage(t *testing.T) {
 	if r := e.must(targetObject, "publish", map[string]any{"id": "1000|APP"}); !strings.Contains(r["message"].(string), "1 Modulschlüssel erneuert") {
 		t.Fatalf("Modul entzogen: %v", r["message"])
 	}
-	if st := gretchen.start(); len(st.Modules) != 1 || st.Modules[0] != "vorgang" || hasKey(st, "mod:1000.explorer:2") {
+	if st := gretchen.start(); len(st.Modules) != 2 || st.Modules[0] != "vorgang" || st.Modules[1] != "mieter" || hasKey(st, "mod:1000.explorer:2") {
 		t.Fatalf("Gretchen hat noch Module: %+v", st.Modules)
 	}
 	wagner.start()

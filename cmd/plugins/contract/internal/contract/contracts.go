@@ -13,6 +13,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk/events"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/hook"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/numrange"
 )
 
@@ -157,6 +158,9 @@ func (m *Module) contract() *crud.Entity {
 		AfterCreate: m.afterCreateContract,
 		FormState:   m.contractFormState,
 		Decorate:    m.decorateClauses,
+		// Mieter-App (seit 0.54.0, tenantapp.go): Abrufe des Exports
+		Routes: map[string]module.HandlerFunc{"tenantKeys": m.tenantKeysAction, "tenantBuildings": m.tenantBuildingsAction,
+			"exportTenant": m.exportTenantAction, "participants": m.participantsAction, "buildingTenants": m.buildingTenantsAction},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "activate", Label: "Aktivieren", Record: true,
 				Confirm: "Vertrag aktivieren? Geprüft werden Vertragspartner, Objekte und Konditionen."}, Handle: m.activateAction},

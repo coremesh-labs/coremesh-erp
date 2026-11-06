@@ -74,6 +74,7 @@ func (m *Module) viewType() *crud.Entity {
 			{Key: "refresh_call", Label: "Vor dem Sammeln erzeugen (Object.Aktion mit dem Schlüssel, z. B. Process.storeSheet)", Short: "Erzeugen", Type: tText, Group: "Datasets"},
 			{Key: "export_call", Label: "Objektdaten: das Fachmodul liefert das Objekt als JSON (Object.Aktion, z. B. Process.exportData)", Short: "Objektdaten", Type: tText, Group: "Datasets"},
 			{Key: "scope", Label: "Objektdaten: Umfang (Vorschlag für Sichten ohne eigenen)", Short: "Umfang", Type: tText, Group: "Datasets", Lookup: lookupScope},
+			{Key: "keys_call", Label: "Schlüssel aus dem Fachmodul für „je Fachobjekt“ (Object.Aktion, z. B. Contract.tenantKeys)", Short: "Schlüssel aus", Type: tText, Group: "Datasets"},
 			{Key: "participants_call", Label: "Beteiligte am Objekt für die Regel BETEILIGTE (Object.Aktion, z. B. Process.participants)", Short: "Beteiligte", Type: tText, Group: "Datasets"},
 			{Key: "replace_same", Label: "Neues Dokument gleicher Art, gleichen Partners und gleicher Datei ersetzt das alte (Kennzeichen „ersetzt“)", Short: "ersetzt", Type: tBool, Group: "Datasets"},
 			{Key: "grant_role", Label: "Freigabe für die App: Rolle (Vorschlag für Sichten ohne eigene Freigaben)", Short: "Rolle", Type: tText, Group: "Ablage für die App", Lookup: catalogLookup(roleObject)},
@@ -118,13 +119,13 @@ func (m *Module) viewType() *crud.Entity {
 			if !validOption(rhythmOptions, crud.Str(rec["rhythm"])) {
 				return crud.Invalid("Rhythmus %q gibt es nicht", crud.Str(rec["rhythm"]))
 			}
-			for _, k := range []string{"dataset_pattern", "refresh_call", "end_field", "export_call", "participants_call"} {
+			for _, k := range []string{"dataset_pattern", "refresh_call", "end_field", "export_call", "participants_call", "keys_call"} {
 				rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
 			}
 			if rc := crud.Str(rec["refresh_call"]); rc != "" && !strings.Contains(rc, ".") {
 				return crud.Invalid("Erzeugen: Object.Aktion erwartet (z. B. Process.storeSheet)")
 			}
-			for _, k := range []string{"export_call", "participants_call"} {
+			for _, k := range []string{"export_call", "participants_call", "keys_call"} {
 				if rc := crud.Str(rec[k]); rc != "" && !strings.Contains(rc, ".") {
 					return crud.Invalid("%s: Object.Aktion erwartet (z. B. Process.exportData)", k)
 				}
@@ -353,6 +354,7 @@ type typeDef struct {
 	grantRole, grantRule string
 	// Objektdaten (seit 0.6.0); oldRefresh: bisheriges Erzeugen, das die Objektdaten ablösen
 	exportCall, participantsCall, appModule, scope, grantProcessRoles, oldRefresh string
+	keysCall                                                                      string // seit 0.8.0: je Fachobjekt
 }
 
 func intp(v int) *int { return &v }
@@ -394,6 +396,20 @@ var typeDefaults = []typeDef{
 		note: "Je Vorgang ein Dataset: bei jeder Änderung liefert das Vorgangsmodul den Vorgang als Objektdaten (JSON, das alte gilt als ersetzt), dazu seine Dokumente; " +
 			"Mieter sehen die Vorgänge, an denen sie beteiligt sind (Rollen Mieter, Anfragender); mit dem Abschluss des Vorgangs wird das Dataset gelöscht.",
 		rules: []ruleDef{{no: 10, name: "verknüpft mit dem Vorgang", refParam: "process", refObject: "Process"}}},
+	// seit 0.8.0: Mieter-App – privat je Vertrag, Haus je Gebäude (Mieter_Modul_Konzept.txt)
+	{code: "MIETER_VERTRAG", name: "Mieter-App: Mietverhältnis (je Vertrag)", folder: "{dokumentart}", file: "{belegdatum}_{titel}", sort: "DATE",
+		keyBy: keyObject, rhythm: rhDaily, pattern: "Mietverhältnis {name}", lifetime: intp(3),
+		keysCall: "Contract.tenantKeys", exportCall: "Contract.exportTenant", participantsCall: "Contract.participants", appModule: "mieter", scope: "MIETER_APP",
+		grantRole: "MIETER", grantRule: ruleParties,
+		rules: []ruleDef{{no: 10, name: "verknüpft mit dem Vertrag", refParam: "contract", refObject: "Contract"}},
+		note: "Je Mietvertrag ein Dataset mit mieter.json (Mietobjekt, Konditionen und Anpassungen, Zahlweg, Kaution) für die Vertragspartner; " +
+			"drei Monate nach Vertragsende gelöscht."},
+	{code: "MIETER_OBJEKT", name: "Mieter-App: Haus (je Gebäude)", folder: "", file: "{belegdatum}_{titel}", sort: "DATE",
+		keyBy: keyObject, rhythm: rhDaily, pattern: "Haus {name}",
+		keysCall: "Contract.tenantBuildings", exportCall: "Building.exportProperty", participantsCall: "Contract.buildingTenants", appModule: "mieter", scope: "MIETER_APP",
+		grantRole: "MIETER", grantRule: ruleParties,
+		rules: []ruleDef{{no: 10, name: "verknüpft mit dem Gebäude", refParam: "building", refObject: "Building"}},
+		note:  "Je Gebäude ein Dataset mit objekt.json (Ansprechpartner, Notdienst, Aushänge) für alle Mieter mit gültigem Vertrag im Haus."},
 }
 
 var roleDefaults = []struct {
@@ -452,11 +468,11 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 		}
 		if _, err := m.db.Exec(ctx, `INSERT INTO export__view_type (company_code, code, name, params, folder_pattern, file_pattern, sort_by, note, sort_order, is_active,
 			key_by, rhythm, dataset_pattern, refresh_call, end_field, lifetime_months, end_days, replace_same, grant_role, grant_rule,
-			export_call, participants_call, app_module, scope, grant_process_roles)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, t.code, t.name, nilIfEmpty(t.params), nilIfEmpty(t.folder), t.file, t.sort, nilIfEmpty(t.note), (i+1)*10, true,
+			export_call, participants_call, app_module, scope, grant_process_roles, keys_call)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, t.code, t.name, nilIfEmpty(t.params), nilIfEmpty(t.folder), t.file, t.sort, nilIfEmpty(t.note), (i+1)*10, true,
 			keyBy, rhythm, nilIfEmpty(t.pattern), nilIfEmpty(t.refresh), nilIfEmpty(t.endField), intOrNil(t.lifetime), intOrNil(t.endDays), t.replace,
 			nilIfEmpty(t.grantRole), nilIfEmpty(t.grantRule), nilIfEmpty(t.exportCall), nilIfEmpty(t.participantsCall), nilIfEmpty(t.appModule), nilIfEmpty(t.scope),
-			nilIfEmpty(t.grantProcessRoles)); err != nil {
+			nilIfEmpty(t.grantProcessRoles), nilIfEmpty(t.keysCall)); err != nil {
 			return 0, err
 		}
 		n++

@@ -289,5 +289,13 @@
   "process.module.title": "Vorgänge",
   "process.navigation.einstellungen": "Einstellungen",
   "process.navigation.schnittstellen": "Schnittstellen",
-  "process.navigation.vorgaenge": "Vorgänge"
+  "process.navigation.vorgaenge": "Vorgänge",
+  "process.Process.fields.building_id": "Gebäude",
+  "process.Process.fields.notice_from": "Aushang von (TT.MM.JJJJ HH:MM; leer = sofort)",
+  "process.Process.fields.notice_from.short": "Aushang von",
+  "process.Process.fields.notice_to": "Aushang bis (TT.MM.JJJJ HH:MM; danach blendet die App ihn aus)",
+  "process.Process.fields.notice_to.short": "Aushang bis",
+  "process.Process.groups.aushang": "Aushang",
+  "process.ProcessType.fields.tenant_notice": "Aushang in der Mieter-App (Betreff und Beschreibung gehen an die Mieter des Hauses)",
+  "process.ProcessType.fields.tenant_notice.short": "Aushang"
 }

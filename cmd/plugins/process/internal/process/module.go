@@ -154,6 +154,8 @@ var (
 		Filters: map[string]string{"company_code": "company_code"}}
 	lookupEntity = &metamodel.Lookup{Object: "BusinessEntity", ValueField: "entity_id", LabelFields: []string{"designation"},
 		Filters: map[string]string{"company_code": "company_code"}}
+	lookupBuilding = &metamodel.Lookup{Object: "Building", ValueField: "building_id", LabelFields: []string{"designation"},
+		Filters: map[string]string{"company_code": "company_code"}}
 	lookupAsset = &metamodel.Lookup{Object: "Asset", ValueField: "asset_id", LabelFields: []string{"designation"},
 		Filters: map[string]string{"company_code": "company_code"}}
 	lookupProcess = &metamodel.Lookup{Object: processObject, ValueField: "process_id", LabelFields: []string{"short_name", "subject"},

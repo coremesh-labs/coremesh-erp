@@ -60,6 +60,10 @@ table "contract__contract_type" {
   column "clauses_enabled" {
     type = boolean` + opt + `
   }
+  # Mietverhältnis in der Mieter-App zeigen (seit 0.54.0; leer = noch nicht umgestellt, s. migrateTenantApp)
+  column "tenant_app" {
+    type = boolean` + opt + `
+  }
   # Partner braucht in der Rolle der Vertragsart Buchungskreisdaten mit Abstimmkonto
   column "partner_account_required" {
     type    = boolean

@@ -42,6 +42,7 @@ var roleTypes = []any{
 	map[string]any{"code": "WEGADM", "description": "WEG-Verwalter"},
 	map[string]any{"code": "SEADM", "description": "Verwalter Sondereigentum"},
 	map[string]any{"code": "TENANT", "description": "Mieter"},
+	map[string]any{"code": "EMERG_HEAT", "description": "Notdienst Heizung"},
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -110,6 +111,30 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"data": d, "messages": []any{}}}, nil
 	case "PartnerRoleType.list":
 		return sdk.Response{Payload: map[string]any{"items": roleTypes}}, nil
+	// seit 0.6.0: Mieter-App (property_test.go)
+	case "CompanyCode.get":
+		return sdk.Response{Payload: map[string]any{"description": "Verwaltung Faust", "partner_id": "ADM"}}, nil
+	case "PartnerContact.list":
+		q, _ := p["query"].(map[string]any)
+		items := []any{}
+		if tel, ok := testPhones[fmt.Sprint(q["bp_id"])]; ok {
+			items = append(items, map[string]any{"comm_type_code": "PHONE_WORK", "value": tel, "is_default": true})
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "PartnerCommType.get":
+		return sdk.Response{Payload: map[string]any{"category_code": "PHONE"}}, nil
+	case "Process.notices":
+		var in struct {
+			Objects []string `json:"objects"`
+		}
+		_ = sdk.Decode(req.Payload, &in)
+		items := []any{}
+		for _, o := range in.Objects {
+			if o == "LpzBrn1" {
+				items = append(items, map[string]any{"id": "AH-2026-0001", "titel": "Wasser abgestellt", "bis": "2026-11-12T12:00"})
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": items, "stand": "2026-11-05T10:00:00Z"}}, nil
 	case "PartnerRole.list":
 		q, _ := p["query"].(map[string]any)
 		items := []any{}
@@ -155,6 +180,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	}
 	return sdk.Response{}, fmt.Errorf("%w: %s.%s", sdk.ErrUnimplemented, req.Object, req.Action)
 }
+
+// testPhones: Telefon je Geschäftspartner (Attrappe des Partnermoduls).
+var testPhones = map[string]string{"P1": "0341 111", "N1": "0341 999", "ADM": "0341 000"}
 
 type env struct {
 	t   *testing.T

@@ -11,6 +11,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 // Sprechende IDs:
@@ -200,7 +201,9 @@ func (m *Module) building() *crud.Entity {
 			{Key: "texte", Title: "Texte", Collapsed: true, Texts: true},
 		},
 		Actions: []crud.Action{m.partnersActionConfig()},
-		Access:  access("entity_id", "building_id"),
+		// seit 0.6.0: Objektdaten des Hauses für die Mieter-App (property.go)
+		Routes: map[string]module.HandlerFunc{"exportProperty": m.exportPropertyAction},
+		Access: access("entity_id", "building_id"),
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, "Building", action, crud.Str(rec["company_code"]))
 		},

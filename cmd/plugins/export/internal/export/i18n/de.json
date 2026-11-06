@@ -576,5 +576,14 @@
   "export.module.description": "Dokumente nach Kriterien zusammenstellen (Steuerbüro, Rechtsstreit …) und exportieren",
   "export.module.title": "Sichten",
   "export.navigation.einstellungen": "Einstellungen",
-  "export.navigation.sichten": "Sichten"
+  "export.navigation.sichten": "Sichten",
+  "export.ExportDataScope.fields.parts": "Weitere Teile für andere Fachmodule (durch Komma, z. B. konditionen, anpassungen, zahlung, kaution)",
+  "export.ExportDataScope.fields.parts.short": "Teile",
+  "export.ExportDataScope.fields.years": "Zeitraum in Jahren (z. B. Anpassungen der Miete; leer = alles)",
+  "export.ExportDataScope.fields.years.short": "Jahre",
+  "export.ExportDataset.options.key_by.OBJECT": "je Fachobjekt (Liste aus dem Fachmodul, z. B. je Mietvertrag oder Gebäude)",
+  "export.ExportView.options.key_by.OBJECT": "je Fachobjekt (Liste aus dem Fachmodul, z. B. je Mietvertrag oder Gebäude)",
+  "export.ExportViewType.fields.keys_call": "Schlüssel aus dem Fachmodul für „je Fachobjekt“ (Object.Aktion, z. B. Contract.tenantKeys)",
+  "export.ExportViewType.fields.keys_call.short": "Schlüssel aus",
+  "export.ExportViewType.options.key_by.OBJECT": "je Fachobjekt (Liste aus dem Fachmodul, z. B. je Mietvertrag oder Gebäude)"
 }

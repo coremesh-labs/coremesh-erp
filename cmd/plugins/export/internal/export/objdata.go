@@ -79,6 +79,8 @@ func (m *Module) dataScope() *crud.Entity {
 			{Key: "history_max", Label: "Verlauf: höchstens … neueste Einträge (leer = alle)", Short: "höchstens", Type: tNum},
 			{Key: "documents", Label: "Dokumente (die die Sicht ohnehin liefert)", Short: "Dokumente", Type: tBool, Listable: true},
 			{Key: "children", Label: "Teilvorgänge", Type: tSel, Required: true, Listable: true, Options: childOptions},
+			{Key: "parts", Label: "Weitere Teile für andere Fachmodule (durch Komma, z. B. konditionen, anpassungen, zahlung, kaution)", Short: "Teile", Type: tText, Listable: true},
+			{Key: "years", Label: "Zeitraum in Jahren (z. B. Anpassungen der Miete; leer = alles)", Short: "Jahre", Type: tNum},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -102,9 +104,12 @@ func (m *Module) dataScope() *crud.Entity {
 				}
 				rec[f.key] = v
 			}
-			if n := intPtr(rec["history_max"]); n == nil || *n <= 0 {
-				rec["history_max"] = nil
+			for _, k := range []string{"history_max", "years"} {
+				if n := intPtr(rec[k]); n == nil || *n <= 0 {
+					rec[k] = nil
+				}
 			}
+			rec["parts"] = nilIfEmpty(strings.Join(splitCodesLower(crud.Str(rec["parts"])), ", "))
 			return nil
 		},
 	}
@@ -112,6 +117,8 @@ func (m *Module) dataScope() *crud.Entity {
 
 // scopeDefaults: Vorschläge (Konzept Abschnitt 5).
 var scopeDefaults = []map[string]any{
+	{"code": "MIETER_APP", "name": "Mieter-App (Mietverhältnis und Haus)", "parties": partiesNames, "history": histNone, "children": childNone, "documents": true,
+		"parts": "konditionen, anpassungen, zahlung, kaution, ansprechpartner, notdienst, hinweise", "years": 3},
 	{"code": "MIETER", "name": "Mieter", "description": true, "assignee": true, "parties": partiesNames, "steps": true, "texts": true,
 		"history": histPublic, "documents": true, "children": childShort},
 	{"code": "HANDWERKER", "name": "Handwerker", "description": true, "assignee": true, "parties": partiesContact, "steps": true,
@@ -134,8 +141,8 @@ func (m *Module) setupScopes(ctx context.Context, cc string) (int, error) {
 		}
 		b := func(k string) bool { v, _ := d[k].(bool); return v }
 		if _, err := m.db.Exec(ctx, `INSERT INTO export__data_scope (company_code, code, name, description, assignee, parties, steps, texts, history, documents, children,
-			sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, d["code"], d["name"], b("description"), b("assignee"), d["parties"], b("steps"),
-			b("texts"), d["history"], b("documents"), d["children"], (i+1)*10, true); err != nil {
+			parts, years, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, d["code"], d["name"], b("description"), b("assignee"), d["parties"], b("steps"),
+			b("texts"), d["history"], b("documents"), d["children"], d["parts"], d["years"], (i+1)*10, true); err != nil {
 			return 0, err
 		}
 		n++
@@ -148,14 +155,14 @@ func (m *Module) umfang(ctx context.Context, cc, code string) (map[string]any, e
 	if code == "" {
 		return nil, nil
 	}
-	r, err := m.one(ctx, `SELECT name, description, assignee, COALESCE(parties, ''), steps, texts, COALESCE(history, ''), history_max, documents, COALESCE(children, '')
-		FROM export__data_scope WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
+	r, err := m.one(ctx, `SELECT name, description, assignee, COALESCE(parties, ''), steps, texts, COALESCE(history, ''), history_max, documents, COALESCE(children, ''),
+		COALESCE(parts, ''), years FROM export__data_scope WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
 	if err != nil || r == nil {
 		return nil, err
 	}
 	return map[string]any{"code": code, "name": crud.Str(r[0]), "beschreibung": crud.AsBool(r[1]), "zustaendig": crud.AsBool(r[2]), "beteiligte": crud.Str(r[3]),
 		"schritte": crud.AsBool(r[4]), "texte": crud.AsBool(r[5]), "verlauf": crud.Str(r[6]), "verlauf_max": toInt(r[7]), "dokumente": crud.AsBool(r[8]),
-		"teilvorgaenge": crud.Str(r[9])}, nil
+		"teilvorgaenge": crud.Str(r[9]), "teile": orEmptyStrings(splitCodesLower(crud.Str(r[10]))), "jahre": toInt(r[11])}, nil
 }
 
 // objCfg: Objektdaten einer Sicht.
@@ -364,4 +371,25 @@ func (p *parties) allows(partner string, roles []string) bool {
 		}
 	}
 	return false
+}
+
+// splitCodesLower: Liste aus Text (Komma, Semikolon, Leerzeichen), klein geschrieben, ohne Doppelte.
+func splitCodesLower(text string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range splitCodes(text) {
+		t = strings.ToLower(t)
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func orEmptyStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }

@@ -42,6 +42,11 @@ var bundledExplorer []byte
 //go:embed bundled/vorgang.zip
 var bundledVorgang []byte
 
+// seit 0.8.0: Modul „Mietverhältnis“ (Mieter-App, Sichtarten MIETER_VERTRAG und MIETER_OBJEKT)
+//
+//go:embed bundled/mieter.zip
+var bundledMieter []byte
+
 //go:embed bundled/app.zip
 var bundledApp []byte
 
@@ -52,7 +57,8 @@ var bundledModules = []struct {
 	pkg      []byte
 	allRoles bool
 	roles    []string
-}{{bundledExplorer, true, nil}, {bundledVorgang, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}}}
+}{{bundledExplorer, true, nil}, {bundledVorgang, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
+	{bundledMieter, false, []string{"MIETER"}}}
 
 const (
 	moduleObject       = "ExportModule"

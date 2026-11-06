@@ -576,5 +576,14 @@
   "export.module.description": "Compile documents by criteria (tax advisor, litigation …) and export them",
   "export.module.title": "Views",
   "export.navigation.einstellungen": "Settings",
-  "export.navigation.sichten": "Views"
+  "export.navigation.sichten": "Views",
+  "export.ExportDataScope.fields.parts": "Further parts for other business modules (comma-separated, e.g. konditionen, anpassungen, zahlung, kaution)",
+  "export.ExportDataScope.fields.parts.short": "Parts",
+  "export.ExportDataScope.fields.years": "Period in years (e.g. rent adjustments; empty = all)",
+  "export.ExportDataScope.fields.years.short": "Years",
+  "export.ExportDataset.options.key_by.OBJECT": "per business object (list from the business module, e.g. per lease or building)",
+  "export.ExportView.options.key_by.OBJECT": "per business object (list from the business module, e.g. per lease or building)",
+  "export.ExportViewType.fields.keys_call": "Keys from the business module for “per business object” (Object.Action, e.g. Contract.tenantKeys)",
+  "export.ExportViewType.fields.keys_call.short": "Keys from",
+  "export.ExportViewType.options.key_by.OBJECT": "per business object (list from the business module, e.g. per lease or building)"
 }

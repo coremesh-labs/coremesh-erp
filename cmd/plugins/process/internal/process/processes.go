@@ -30,7 +30,7 @@ func (m *Module) process() *crud.Entity {
 		Object: processObject, Title: "Vorgänge", Icon: "icon-inbox", Table: "process__process", Section: "Vorgänge",
 		Keys: []string{"company_code", "process_id"}, TitleField: "subject",
 		Order:     "next_due IS NULL, next_due, process_id",
-		Filters:   []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id"},
+		Filters:   []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id"},
 		FilterCtx: map[string]func(context.Context, any) (string, []any, error){"view": m.viewFilter},
 		Search:    []string{"process_id", "subject", "description", "waiting_for"},
 		Events:    true, CompanyCodeField: "company_code", EventFields: []string{"process_type", "status", "assignee", "next_due"},
@@ -60,6 +60,9 @@ func (m *Module) process() *crud.Entity {
 			{Key: "object_id", Label: "Mietobjekt / Einheit", Short: "Mietobjekt", Type: tText, Group: "Bezug", Lookup: lookupRentObject},
 			{Key: "entity_id", Label: "Wirtschaftseinheit / WEG", Short: "WE", Type: tText, Group: "Bezug", Lookup: lookupEntity},
 			{Key: "asset_id", Label: "Objekt (Wohnung, Auto, Person …)", Short: "Objekt", Type: tText, Group: "Bezug", Lookup: lookupAsset},
+			{Key: "building_id", Label: "Gebäude", Type: tText, Group: "Bezug", Lookup: lookupBuilding},
+			{Key: "notice_from", Label: "Aushang von (TT.MM.JJJJ HH:MM; leer = sofort)", Short: "Aushang von", Type: tText, Group: "Aushang"},
+			{Key: "notice_to", Label: "Aushang bis (TT.MM.JJJJ HH:MM; danach blendet die App ihn aus)", Short: "Aushang bis", Type: tText, Group: "Aushang"},
 			{Key: "event_date", Label: "Stichtag (Bedeutung laut Vorgangsart, z. B. Auszug, Versammlung)", Short: "Stichtag", Type: tDate, Group: "Fristen"},
 			{Key: "opened_on", Label: "Eröffnet am (leer = heute)", Short: "Eröffnet", Type: tDate, Group: "Fristen"},
 			{Key: "ack_due", Label: "Eingangsbestätigung bis", Short: "Bestätigung bis", Type: tDate, Group: "Fristen"},
@@ -110,7 +113,8 @@ func (m *Module) process() *crud.Entity {
 				Confirm: "Eingang heute bestätigt? Die Frist der Eingangsbestätigung entfällt."}, Handle: m.acknowledgeAction},
 		},
 		// seit 0.6.0: Objektdaten für den Export (Systemaufrufe, ohne Schaltfläche)
-		Routes: map[string]module.HandlerFunc{"exportData": m.exportDataAction, "participants": m.participantsAction},
+		// seit 0.7.0: Aushänge für die Mieter-App (notices.go)
+		Routes: map[string]module.HandlerFunc{"exportData": m.exportDataAction, "participants": m.participantsAction, "notices": m.noticesAction},
 		Access: access(),
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
@@ -185,6 +189,9 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 		}
 		rec[k] = d
 	}
+	if err := checkNoticeTimes(rec); err != nil {
+		return err
+	}
 	var typ *typeRow
 	var err error
 	if old == nil {
@@ -243,7 +250,7 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 			return err
 		}
 	}
-	for _, k := range []string{"assignee", "deputy", "waiting_for", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "parent_id", "short_name"} {
+	for _, k := range []string{"assignee", "deputy", "waiting_for", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id", "parent_id", "short_name"} {
 		rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
 	}
 	if rec["short_name"] == nil {
@@ -297,7 +304,7 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 func (m *Module) checkRefs(ctx context.Context, cc string, rec, old crud.Record) error {
 	refs := []struct{ field, object, label string }{
 		{"partner_id", "BusinessPartner", "Partner"}, {"contract_id", "Contract", "Vertrag"}, {"object_id", "RentObject", "Mietobjekt"},
-		{"entity_id", "BusinessEntity", "Wirtschaftseinheit"}, {"asset_id", "Asset", "Objekt"},
+		{"entity_id", "BusinessEntity", "Wirtschaftseinheit"}, {"building_id", "Building", "Gebäude"}, {"asset_id", "Asset", "Objekt"},
 	}
 	for _, r := range refs {
 		v := crud.Str(rec[r.field])
@@ -654,7 +661,7 @@ func (m *Module) checkParent(ctx context.Context, cc string, rec, old crud.Recor
 		return nil
 	}
 	id := crud.Str(rec["process_id"])
-	row, err := m.one(ctx, `SELECT s.kind, p.partner_id, p.contract_id, p.object_id, p.entity_id, p.asset_id
+	row, err := m.one(ctx, `SELECT s.kind, p.partner_id, p.contract_id, p.object_id, p.entity_id, p.asset_id, p.building_id
 		FROM process__process p LEFT JOIN process__status s ON s.company_code = p.company_code AND s.code = p.status
 		WHERE p.company_code = ? AND p.process_id = ?`, cc, parent)
 	if err != nil {
@@ -683,7 +690,7 @@ func (m *Module) checkParent(ctx context.Context, cc string, rec, old crud.Recor
 		}
 		return nil
 	}
-	for i, k := range []string{"partner_id", "contract_id", "object_id", "entity_id", "asset_id"} {
+	for i, k := range []string{"partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id"} {
 		if rec[k] == nil {
 			rec[k] = nilIfEmpty(crud.Str(row[i+1]))
 		}
