@@ -177,3 +177,39 @@ func TestOutgoingPartnerFromRecipient(t *testing.T) {
 		t.Fatal("An verändert")
 	}
 }
+
+// TestHandling: Verfahren für Anhänge – Vorschlag beim Abruf, „Zum Vertrag“ verlangt einen
+// Vertrag und legt in die Ablage wie bei Vertrag; Workflow über den Eingang des Verfahrens.
+func TestHandling(t *testing.T) {
+	w := newWorld(t, 10)
+	w.must(handlingObject, "create", map[string]any{"data": map[string]any{"company_code": "2000", "code": "VERTRAG", "name": "Zum Vertrag", "kind": hdStore,
+		"doc_type": "OTHER", "account_doc_type": "CONTRACT", "need_contract": true, "match": "*.pdf", "sort_order": 10}})
+	w.must(handlingObject, "create", map[string]any{"data": map[string]any{"company_code": "2000", "code": "WF_SCANNER", "name": "Workflow Scans", "kind": hdWorkflow,
+		"dms_inbox": "SCANNER", "sort_order": 20}})
+	if _, err := w.call(handlingObject, "create", map[string]any{"data": map[string]any{"company_code": "2000", "code": "WF_X", "name": "x", "kind": hdWorkflow}}); err == nil {
+		t.Fatal("Workflow ohne Eingang angelegt")
+	}
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if s := w.str("SELECT COALESCE(handling, '') FROM mail__part WHERE name = 'Wartung Therme.pdf'"); s != "VERTRAG" {
+		t.Fatalf("Vorschlag: %q", s)
+	}
+	id := w.msgID("Zählerstand Wohnung 3")
+	if _, err := w.call(messageObject, "dmsOnly", map[string]any{"id": id, "data": map[string]any{}}); err == nil || !strings.Contains(err.Error(), "braucht einen Vertrag") {
+		t.Fatalf("ohne Vertrag: %v", err)
+	}
+	w.must(messageObject, "dmsOnly", map[string]any{"id": id, "data": map[string]any{"sel_contract": "MV-0003"}})
+	var pdf map[string]any
+	for _, s := range w.h.stored {
+		if s["file_name"] == "Wartung Therme.pdf" {
+			pdf = s
+		}
+	}
+	if pdf == nil || pdf["doc_type"] != "OTHER" || pdf["account_doc_type"] != "CONTRACT" {
+		t.Fatalf("abgelegt: %v", pdf)
+	}
+	// Verfahren für alle Anhänge: Workflow über den Eingang des Verfahrens
+	r := w.must(messageObject, "handlingAll", map[string]any{"id": w.msgID("Fwd: Heizung"), "data": map[string]any{"sel_handling": "WF_SCANNER"}})
+	if !strings.Contains(r["message"].(string), "Workflow Scans") {
+		t.Fatalf("für alle: %v", r["message"])
+	}
+}

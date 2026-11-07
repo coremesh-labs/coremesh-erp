@@ -16,7 +16,9 @@ import (
 // Beschaffung) – ohne Eingangsverzeichnis und Workflow, direkt ins Archiv.
 //
 //	{company_code, content (Base64), file_name, content_type, doc_type, doc_date,
-//	 title, partner_id, file_account (leer = ermitteln), note, refs: [{object, key}]}
+//	 title, partner_id, file_account (leer = ermitteln), note, refs: [{object, key}],
+//	 account_doc_type (seit 0.37.0: Ablage ermitteln wie bei dieser Dokumentart – z. B. eine
+//	 Vollmacht in die Ablage des Mietvertrags: Dokumentart Sonstiges, Ablage wie Vertrag)}
 //
 // Die Ablage: angegeben, sonst die Ablagefindung über das kaufmännische Objekt der
 // Kategorie (erster passender Bezug, z. B. Kostenart der Auftragspositionen), sonst
@@ -24,17 +26,18 @@ import (
 // den Bezügen wie beim Ablegen aus dem Eingang. Gleicher Inhalt: das vorhandene Dokument.
 
 type storeRequest struct {
-	CompanyCode string `json:"company_code"`
-	Content     string `json:"content"`
-	FileName    string `json:"file_name"`
-	ContentType string `json:"content_type"`
-	DocType     string `json:"doc_type"`
-	DocDate     string `json:"doc_date"`
-	Title       string `json:"title"`
-	Partner     string `json:"partner_id"`
-	FileAccount string `json:"file_account"`
-	Note        string `json:"note"`
-	Refs        []struct {
+	CompanyCode    string `json:"company_code"`
+	Content        string `json:"content"`
+	FileName       string `json:"file_name"`
+	ContentType    string `json:"content_type"`
+	DocType        string `json:"doc_type"`
+	DocDate        string `json:"doc_date"`
+	Title          string `json:"title"`
+	Partner        string `json:"partner_id"`
+	FileAccount    string `json:"file_account"`
+	AccountDocType string `json:"account_doc_type"`
+	Note           string `json:"note"`
+	Refs           []struct {
 		Object string `json:"object"`
 		Key    string `json:"key"`
 	} `json:"refs"`
@@ -105,6 +108,17 @@ func (m *Module) storeAction(ctx context.Context, req sdk.Request) (sdk.Response
 			d, err := m.loadDoc(ctx, id)
 			if err != nil {
 				return err
+			}
+			if adt := strings.ToUpper(strings.TrimSpace(in.AccountDocType)); adt != "" && adt != dt {
+				r, err := m.db.Query(ctx, `SELECT category, file_account FROM dms__doc_type WHERE code = ? AND is_active = ?`, adt, true)
+				if err != nil {
+					return err
+				}
+				if len(r.Rows) == 0 {
+					return crud.Invalid("Dokumentart %q für die Ablage gibt es nicht", in.AccountDocType)
+				}
+				d.DocType, d.Category = adt, crud.Str(r.Rows[0][0]) // nur für die Ablagefindung
+				typeAccount = firstOf(crud.Str(r.Rows[0][1]), typeAccount)
 			}
 			if note, err := m.takeover(ctx, d); err == nil {
 				m.appendLog(ctx, id, "Übernahme: "+note)

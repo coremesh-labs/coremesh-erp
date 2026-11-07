@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -282,13 +283,18 @@ func (m *Module) appendSeen(ctx context.Context, row *msgRow, labels, docs []str
 	return err
 }
 
-// storeParts: ausgewählte Anhänge einzeln ins DMS (direkt bzw. über den DMS-Eingang).
+// storeParts: ausgewählte Anhänge einzeln ins DMS – nach ihrem Verfahren (seit 0.4.0,
+// MailHandling) bzw. ohne Verfahren direkt oder über den DMS-Eingang des Postfachs.
 func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbox.Mail, partner string, mailRefs []ref) (int, []string, error) {
 	if pm.Inline {
 		return 0, nil, nil
 	}
 	res, err := m.db.Query(ctx, `SELECT part_no, take, workflow, COALESCE(doc_type, ''), COALESCE(contract_id, ''), COALESCE(equipment_id, ''), COALESCE(point_id, ''),
-		COALESCE(asset_id, ''), COALESCE(note, '') FROM mail__part WHERE company_code = ? AND msg_id = ? ORDER BY part_no`, row.CC, row.ID)
+		COALESCE(asset_id, ''), COALESCE(note, ''), COALESCE(handling, '') FROM mail__part WHERE company_code = ? AND msg_id = ? ORDER BY part_no`, row.CC, row.ID)
+	if err != nil {
+		return 0, nil, err
+	}
+	handlings, _, err := m.handlings(ctx, row.CC)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -297,6 +303,15 @@ func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbo
 	for _, r := range res.Rows {
 		if !toBool(r[1]) {
 			continue
+		}
+		var h *mailHandling
+		if code := crud.Str(r[9]); code != "" {
+			if h = handlings[code]; h == nil {
+				return n, docs, crud.Invalid("Anhang %d: Verfahren %s gibt es nicht (mehr) – am Anhang ein anderes wählen", toInt(r[0]), code)
+			}
+			if h.Kind == hdSkip {
+				continue
+			}
 		}
 		no := toInt(r[0])
 		var p *mailbox.Part
@@ -314,17 +329,27 @@ func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbo
 				refs = append(refs, ref{obj, row.CC + "|" + strings.TrimPrefix(k, row.CC+"|"), obj + " " + k})
 			}
 		}
-		var id string
-		if toBool(r[2]) {
-			if b.DmsInbox == "" {
-				return n, docs, crud.Invalid("Anhang %s: am Postfach ist kein DMS-Eingang für den Workflow eingestellt", p.Name)
+		workflow, inbox := toBool(r[2]), b.DmsInbox
+		var opt storeOpt
+		docType := firstNonEmpty(crud.Str(r[3]), b.DocType)
+		if h != nil {
+			workflow, inbox = h.Kind == hdWorkflow, h.Inbox
+			docType = firstNonEmpty(crud.Str(r[3]), h.DocType, b.DocType)
+			opt = storeOpt{AccountDocType: h.AccountDocType, FileAccount: h.FileAccount}
+			if h.NeedContract && !slices.ContainsFunc(refs, func(x ref) bool { return x.Object == "Contract" }) {
+				return n, docs, crud.Invalid("Anhang %s: Verfahren „%s“ braucht einen Vertrag – beim Zuordnen bzw. am Anhang den Vertrag wählen", p.Name, h.Name)
 			}
-			if id, err = m.uploadDoc(ctx, row.CC, b.DmsInbox, p, refs); err != nil {
-				return n, docs, fmt.Errorf("Anhang %s in den DMS-Eingang: %w", p.Name, err)
+		}
+		var id string
+		if workflow {
+			if inbox == "" {
+				return n, docs, crud.Invalid("Anhang %s: kein DMS-Eingang für den Workflow – am Anhang ein Verfahren mit DMS-Eingang wählen (Einstellungen → Verfahren für Anhänge) oder am Postfach den DMS-Eingang einstellen", p.Name)
+			}
+			if id, err = m.uploadDoc(ctx, row.CC, inbox, p, refs); err != nil {
+				return n, docs, fmt.Errorf("Anhang %s in den DMS-Eingang %s: %w", p.Name, inbox, err)
 			}
 		} else {
-			if id, _, err = m.storeDoc(ctx, row.CC, p.Data, p.Name, p.ContentType, firstNonEmpty(crud.Str(r[3]), b.DocType), row.Date,
-				p.Name, partner, crud.Str(r[8]), refs); err != nil {
+			if id, _, err = m.storeDocWith(ctx, row.CC, p.Data, p.Name, p.ContentType, docType, row.Date, p.Name, partner, crud.Str(r[8]), refs, opt); err != nil {
 				return n, docs, fmt.Errorf("Anhang %s ins DMS: %w", p.Name, err)
 			}
 		}
@@ -334,7 +359,14 @@ func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbo
 	return n, docs, nil
 }
 
+// storeOpt: Ablage des Dokuments (seit 0.4.0) – fest bzw. wie bei einer anderen Dokumentart.
+type storeOpt struct{ AccountDocType, FileAccount string }
+
 func (m *Module) storeDoc(ctx context.Context, cc string, data []byte, name, ctype, docType string, date time.Time, title, partner, note string, refs []ref) (string, string, error) {
+	return m.storeDocWith(ctx, cc, data, name, ctype, docType, date, title, partner, note, refs, storeOpt{})
+}
+
+func (m *Module) storeDocWith(ctx context.Context, cc string, data []byte, name, ctype, docType string, date time.Time, title, partner, note string, refs []ref, opt storeOpt) (string, string, error) {
 	var rs []any
 	for _, r := range refs {
 		rs = append(rs, map[string]any{"object": r.Object, "key": r.Key})
@@ -344,7 +376,7 @@ func (m *Module) storeDoc(ctx context.Context, cc string, data []byte, name, cty
 	}
 	resp, err := m.services.Call(ctx, "DmsDocument", "store", map[string]any{"company_code": cc, "content": base64.StdEncoding.EncodeToString(data),
 		"file_name": name, "content_type": ctype, "doc_type": docType, "doc_date": date.In(time.Local).Format(time.DateOnly), "title": title,
-		"partner_id": partner, "note": note, "refs": rs})
+		"partner_id": partner, "note": note, "refs": rs, "account_doc_type": opt.AccountDocType, "file_account": opt.FileAccount})
 	if err != nil {
 		return "", "", err
 	}
