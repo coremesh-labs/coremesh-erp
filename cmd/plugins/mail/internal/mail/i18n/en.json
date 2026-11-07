@@ -119,7 +119,7 @@
   "mail.MailMessage.sections.teile": "Attachments and images",
   "mail.MailMessage.sections.weitergeleitet": "Forwarded mails",
   "mail.MailMessage.title": "Mail inbox",
-  "mail.MailPart.actions.show": "Show",
+  "mail.MailPart.actions.show": "Download",
   "mail.MailPart.fields.asset_id": "Further reference: object",
   "mail.MailPart.fields.asset_id.short": "Asset",
   "mail.MailPart.fields.company_code": "Company code",
@@ -353,5 +353,9 @@
   "mail.MailRule.fields.sg_min": "Propose from … emails (empty = 3)",
   "mail.MailRule.options.proposal.OPEN": "Proposal",
   "mail.MailRule.options.proposal.REJECTED": "rejected",
-  "mail.MailSeen.options.decision.GONE": "no longer in the mailbox"
+  "mail.MailSeen.options.decision.GONE": "no longer in the mailbox",
+  "mail.MailPart.sections.ablage": "Filing in the DMS",
+  "mail.MailPart.sections.ansicht": "View",
+  "mail.MailPart.sections.bezuege": "Own references (in addition to those of the mail)",
+  "mail.MailPart.sections.datei": "File"
 }

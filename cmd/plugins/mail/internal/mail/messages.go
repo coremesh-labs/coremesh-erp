@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"mime"
+	"net/http"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -12,6 +15,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 
 	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox"
 )
@@ -168,8 +172,16 @@ func (m *Module) part() *crud.Entity {
 			{Key: "content_id", Label: "Content-ID", Type: tText, ReadOnly: true},
 		},
 		Actions: []crud.Action{
-			{ActionConfig: metamodel.ActionConfig{Name: "show", Label: "Anzeigen", Icon: "icon-eye", Record: true}, Handle: m.partShowAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "show", Label: "Herunterladen", Icon: "icon-download", Record: true}, Handle: m.partShowAction},
 		},
+		// seit 0.3.2: Bilder, PDF und Text gleich in der Detailansicht (Viewer), ohne Herunterladen
+		Sections: []metamodel.SectionDefinition{
+			{Key: "ansicht", Title: "Ansicht", Viewer: true},
+			{Key: "datei", Title: "Datei", Fields: []string{"company_code", "msg_id", "part_no", "name", "content_type", "size_label", "inline", "content_id"}},
+			{Key: "ablage", Title: "Ablage im DMS", Fields: []string{"take", "workflow", "doc_type", "note"}},
+			{Key: "bezuege", Title: "Eigene Bezüge (zusätzlich zu denen der Mail)", Fields: []string{"contract_id", "equipment_id", "point_id", "asset_id"}},
+		},
+		Routes: map[string]module.HandlerFunc{metamodel.ContentAction: m.partContentAction},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
 			rec["size_label"] = germanSize(toInt(rec["size"]))
 			return nil
@@ -403,33 +415,66 @@ func (m *Module) originalAction(ctx context.Context, req sdk.Request) (sdk.Respo
 }
 
 func (m *Module) partShowAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	c, err := m.partContent(ctx, req)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"message": c.FileName, "download": c}}, nil
+}
+
+// partContentAction: Inhalt eines Anhangs für den Viewer (metamodel.ContentAction).
+func (m *Module) partContentAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	c, err := m.partContent(ctx, req)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: c}, nil
+}
+
+func (m *Module) partContent(ctx context.Context, req sdk.Request) (metamodel.Content, error) {
 	var in recordInput
 	if err := sdk.Decode(req.Payload, &in); err != nil {
-		return sdk.Response{}, err
+		return metamodel.Content{}, err
 	}
 	parts := strings.Split(in.ID, "|")
 	if len(parts) != 3 {
-		return sdk.Response{}, crud.Invalid("Teil %q: Buchungskreis|Mail|Nr. erwartet", in.ID)
+		return metamodel.Content{}, crud.Invalid("Teil %q: Buchungskreis|Mail|Nr. erwartet", in.ID)
 	}
 	row, err := m.loadMessage(ctx, parts[0]+"|"+parts[1])
 	if err != nil {
-		return sdk.Response{}, err
+		return metamodel.Content{}, err
 	}
 	if ok, err := sdk.CheckAccess(ctx, mailboxObject, "read", row.CC); err != nil || !ok {
-		return sdk.Response{}, fmt.Errorf("%w: Posteingang im Buchungskreis %s", sdk.ErrPermissionDenied, row.CC)
+		return metamodel.Content{}, fmt.Errorf("%w: Posteingang im Buchungskreis %s", sdk.ErrPermissionDenied, row.CC)
 	}
 	pm, _, err := m.parsed(ctx, row)
 	if err != nil {
-		return sdk.Response{}, err
+		return metamodel.Content{}, err
 	}
 	no, _ := strconv.Atoi(parts[2])
 	for _, p := range pm.Parts {
 		if p.No == no {
-			return sdk.Response{Payload: map[string]any{"message": p.Name,
-				"download": metamodel.Content{Content: base64.StdEncoding.EncodeToString(p.Data), ContentType: p.ContentType, FileName: p.Name}}}, nil
+			return metamodel.Content{Content: base64.StdEncoding.EncodeToString(p.Data), ContentType: partType(p.ContentType, p.Name, p.Data), FileName: p.Name}, nil
 		}
 	}
-	return sdk.Response{}, crud.Invalid("Teil %d nicht gefunden", no)
+	return metamodel.Content{}, crud.Invalid("Teil %d nicht gefunden", no)
+}
+
+// partType: Art eines Anhangs; fehlt sie oder ist sie allgemein (application/octet-stream),
+// nach Dateiendung bzw. Inhalt – damit z. B. ein als octet-stream geschicktes Foto im
+// Viewer erscheint.
+func partType(ct, name string, data []byte) string {
+	t, _, _ := mime.ParseMediaType(ct)
+	if t != "" && t != "application/octet-stream" {
+		return ct
+	}
+	if byExt := mime.TypeByExtension(strings.ToLower(filepath.Ext(name))); byExt != "" {
+		return byExt
+	}
+	if len(data) > 0 {
+		return http.DetectContentType(data)
+	}
+	return ct
 }
 
 var unsafeName = regexp.MustCompile(`[^\p{L}\p{N} ._-]+`)
