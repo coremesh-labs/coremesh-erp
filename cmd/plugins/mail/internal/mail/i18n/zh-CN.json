@@ -417,5 +417,7 @@
   "mail.MailOutgoing.fields.empfang": "接收",
   "mail.MailOutgoing.fields.track_id": "接收确认标识",
   "mail.MailOutgoing.fields.track_id.short": "标识",
-  "mail.MailOutgoing.groups.empfangsbestaetigung": "接收确认"
+  "mail.MailOutgoing.groups.empfangsbestaetigung": "接收确认",
+  "mail.MailOutgoing.fields.confirm_note": "备注（自动？= 可能是邮件程序的链接检查器，并非真正确认）",
+  "mail.MailOutgoing.fields.confirm_note.short": "备注"
 }

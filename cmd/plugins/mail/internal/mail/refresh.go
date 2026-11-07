@@ -47,8 +47,11 @@ func (m *Module) refreshAction(ctx context.Context, _ sdk.Request) (sdk.Response
 		}
 		parts = append(parts, b[1]+": "+res.text())
 	}
-	if c, errs := m.trackPoll(ctx, boxes); c > 0 || len(errs) > 0 {
+	if c, s, errs := m.trackPoll(ctx, boxes); c+s > 0 || len(errs) > 0 {
 		t := fmt.Sprintf("Empfangsbestätigungen: %d", c)
+		if s > 0 {
+			t += fmt.Sprintf(", %d automatisch?", s)
+		}
 		if len(errs) > 0 {
 			t += " – " + strings.Join(errs, "; ")
 		}

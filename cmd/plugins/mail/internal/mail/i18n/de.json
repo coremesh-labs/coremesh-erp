@@ -417,5 +417,7 @@
   "mail.MailOutgoing.fields.empfang": "Empfang",
   "mail.MailOutgoing.fields.track_id": "Kennung der Empfangsbestätigung",
   "mail.MailOutgoing.fields.track_id.short": "Kennung",
-  "mail.MailOutgoing.groups.empfangsbestaetigung": "Empfangsbestätigung"
+  "mail.MailOutgoing.groups.empfangsbestaetigung": "Empfangsbestätigung",
+  "mail.MailOutgoing.fields.confirm_note": "Vermerk (automatisch? = vermutlich Linkprüfer des Mailprogramms, keine echte Bestätigung)",
+  "mail.MailOutgoing.fields.confirm_note.short": "Vermerk"
 }

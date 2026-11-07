@@ -10,8 +10,11 @@
 //        (Gerät, Signatur, Berechtigung) tut der Server beim Abholen. Schon vorhanden: 200.
 //   GET  /c/<id>                             Bestätigung (seit export 0.12.0, z. B. Empfang einer Mail):
 //        Seite mit Knopf; Texte aus k/<id> (JSON, legt der Server an), sonst Vorgaben.
-//   POST /c/<id>                             bestätigen → e/<ms>-<id>-confirm (einmal je Kennung);
-//        Linkprüfer der Mailprogramme rufen nur GET auf und bestätigen daher nichts.
+//   POST /c/<id>                             bestätigen → e/<ms>-<id>-confirm (einmal je Kennung).
+//        Gegen Linkprüfer der Mailprogramme: Absenden nur per Skript nach echtem Klick, frühestens
+//        CONFIRM_MIN_SECONDS nach dem Seitenaufruf; verdächtige Aufrufe (automatisierter Browser,
+//        Browserkennung, Netz eines Rechenzentrums bzw. Mailfilters) werden nur als „automatisch?“
+//        vermerkt und schließen die Kennung nicht.
 // Zwischenspeicher-Regeln kommen vom Server (Cache-Control beim Hochladen).
 // Bindung: ABLAGE = der Bucket (wrangler.toml bzw. Einstellungen des Workers).
 
@@ -19,6 +22,12 @@ const ALLOWED = /^(i\/[A-Za-z0-9._-]+|[om]\/[0-9a-f]{64}|app\/[A-Za-z0-9._\/-]*)
 const MESSAGE = /^r\/[A-Za-z0-9_-]{16,64}$/;
 const MAX_MESSAGE = 1024 * 1024; // 1 MB
 const CONFIRM_ID = /^[A-Za-z0-9_-]{16,64}$/;
+// Einstellbar als Variablen des Workers (Dashboard → Einstellungen → Variablen):
+const CONFIRM_MIN_SECONDS = 2; // Mindestzeit zwischen Seitenaufruf und Klick
+const CONFIRM_MAX_HOURS = 24; // so lange gilt eine aufgerufene Seite
+const SUSPECT_AGENTS = "HeadlessChrome|PhantomJS|Puppeteer|Playwright|bot|crawl|spider|preview|scan|python|curl|wget|Go-http|Java/|okhttp|libwww";
+const SUSPECT_NETS = "Microsoft|Amazon|Google Cloud|Google LLC|DigitalOcean|OVH|Hetzner|Linode|Akamai|Proofpoint|Mimecast|Barracuda|Cisco|Trend Micro|Sophos|Forcepoint|Zscaler|Palo Alto";
+const MAX_SUSPECT = 5; // höchstens so viele verdächtige Bestätigungen je Kennung
 // Vorgaben der Bestätigungsseite; k/<id> kann jeden Text ersetzen (title, text, button, done, again).
 const CONFIRM_TEXT = {
   title: "Bestätigung",
@@ -27,14 +36,16 @@ const CONFIRM_TEXT = {
   done: "Vielen Dank – bestätigt.",
   again: "Das wurde bereits bestätigt – vielen Dank.",
   unknown: "Dieser Link ist ungültig oder abgelaufen.",
-  privacy: "Gespeichert werden nur die Kennung, der Zeitpunkt und die Browserkennung.",
+  privacy: "Gespeichert werden nur die Kennung, der Zeitpunkt, die Browserkennung und der Netzbetreiber.",
+  retry: "Bitte noch einmal auf den Knopf klicken.",
+  noscript: "Zum Bestätigen bitte JavaScript zulassen.",
 };
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-// confirmPage: HTML ohne Skript; state = form | done | again | unknown.
+// confirmPage: state = form | retry | done | again | unknown.
 function confirmPage(info, state, status) {
   const t = { ...CONFIRM_TEXT, ...(info || {}) };
   const rows = [];
@@ -42,8 +53,13 @@ function confirmPage(info, state, status) {
   if (t.subject) rows.push(`<tr><th>Betreff</th><td>${esc(t.subject)}</td></tr>`);
   if (t.sent) rows.push(`<tr><th>Gesendet</th><td>${esc(t.sent)}</td></tr>`);
   let main;
-  if (state === "form") {
-    main = `<p>${esc(t.text)}</p><form method="post"><button type="submit">${esc(t.button)}</button></form>`;
+  if (state === "form" || state === "retry") {
+    // Absenden nur per Skript nach echtem Klick (isTrusted); t = Zeitpunkt des Seitenaufrufs.
+    main = `<p>${esc(t.text)}</p>${state === "retry" ? `<p class="err">${esc(t.retry)}</p>` : ""}
+<form method="post" id="f"><input type="hidden" name="t" value="${Date.now()}"><input type="hidden" name="w" value="">
+<button type="button" id="b" disabled>${esc(t.button)}</button></form><noscript><p class="err">${esc(t.noscript)}</p></noscript>
+<script>(function(){var f=document.getElementById("f"),b=document.getElementById("b");b.disabled=false;
+b.addEventListener("click",function(e){if(!e.isTrusted)return;b.disabled=true;f.w.value=navigator.webdriver?"1":"0";f.submit();});})();</script>`;
   } else {
     main = `<p class="${state === "unknown" ? "err" : "ok"}">${esc(t[state])}</p>`;
   }
@@ -73,10 +89,41 @@ async function confirm(request, env, id) {
   if (request.method !== "POST") {
     return confirmPage(info, "form", 200);
   }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return confirmPage(info, "retry", 400);
+  }
+  const shown = Number(form.get("t") || "0");
+  const age = Date.now() - shown;
+  const minMs = Number(env.CONFIRM_MIN_SECONDS ?? CONFIRM_MIN_SECONDS) * 1000;
+  const maxMs = Number(env.CONFIRM_MAX_HOURS ?? CONFIRM_MAX_HOURS) * 3600 * 1000;
+  if (!shown || age < minMs || age > maxMs || form.get("w") === null || form.get("w") === "") {
+    return confirmPage(info, "retry", 400); // ohne Seite, ohne Skript, zu schnell oder zu alt
+  }
+  const agent = (request.headers.get("User-Agent") || "").slice(0, 200);
+  const net = String((request.cf && request.cf.asOrganization) || "").slice(0, 100);
+  const suspect = [];
+  if (form.get("w") === "1") suspect.push("automatisierter Browser");
+  if (agent === "" || new RegExp(env.SUSPECT_AGENTS || SUSPECT_AGENTS, "i").test(agent)) suspect.push("Browserkennung");
+  if (net && new RegExp(env.SUSPECT_NETS || SUSPECT_NETS, "i").test(net)) suspect.push("Netz " + net);
   const at = new Date().toISOString();
-  const body = JSON.stringify({ kind: "confirm", id, at, agent: (request.headers.get("User-Agent") || "").slice(0, 200) });
-  await env.ABLAGE.put("e/" + Date.now() + "-" + id + "-confirm", body, { httpMetadata: { contentType: "application/json" } });
-  info.confirmed_at = at;
+  const event = { kind: "confirm", id, at, agent, net, seconds: Math.round(age / 1000) };
+  if (suspect.length) {
+    event.suspect = suspect.join(", ");
+    info.suspect_count = (info.suspect_count || 0) + 1;
+    if (info.suspect_count > MAX_SUSPECT) {
+      return confirmPage(info, "done", 200);
+    }
+  } else {
+    info.confirmed_at = at;
+  }
+  let ms = Date.now();
+  while ((await env.ABLAGE.head("e/" + ms + "-" + id + "-confirm")) !== null) {
+    ms++; // zwei Klicks in derselben Millisekunde
+  }
+  await env.ABLAGE.put("e/" + ms + "-" + id + "-confirm", JSON.stringify(event), { httpMetadata: { contentType: "application/json" } });
   await env.ABLAGE.put("k/" + id, JSON.stringify(info), { httpMetadata: { contentType: "application/json" } });
   return confirmPage(info, "done", 200);
 }

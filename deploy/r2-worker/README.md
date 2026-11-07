@@ -32,8 +32,21 @@ Worker `vuv` → „Code bearbeiten“ → Inhalt ersetzen → Bereitstellen.
 - `POST /c/<Kennung>` – der Knopf (Formular, ohne Skript) → `e/<ms>-<Kennung>-confirm`, einmal je
   Kennung (vermerkt in `k/<Kennung>`). Linkprüfer der Mailprogramme rufen nur GET auf.
 
+Schutz vor Linkprüfern der Mailprogramme (Microsoft Defender, Mimecast …), seit mail 0.5.3:
+- Abgeschickt wird nur per Skript nach einem echten Klick und frühestens 2 Sekunden nach dem
+  Seitenaufruf, höchstens 24 Stunden danach. Ohne Seite, ohne Skript oder zu schnell erscheint
+  „Bitte noch einmal klicken“, und nichts wird gespeichert.
+- Verdächtig sind ein automatisierter Browser (navigator.webdriver), eine Browserkennung wie
+  HeadlessChrome, bot oder curl und das Netz eines Rechenzentrums bzw. Mailfilters (Cloudflare
+  `asOrganization`, etwa Microsoft, Amazon, Proofpoint). Verdächtige Klicks kommen nur als Vermerk
+  „automatisch?“ an die Mail, höchstens 5 je Kennung. Sie schließen die Kennung nicht, eine
+  spätere echte Bestätigung ersetzt den Vermerk.
+- Einstellbar als Variablen des Workers (Dashboard → Einstellungen → Variablen):
+  `CONFIRM_MIN_SECONDS`, `CONFIRM_MAX_HOURS`, `SUSPECT_AGENTS` und `SUSPECT_NETS`
+  (reguläre Ausdrücke, Teile mit | getrennt). Ohne Variable gilt die Vorgabe in worker.js.
+
 Unbekannte Kennungen zeigen „Link ungültig“. Der Server holt `e/` ab und löscht die Einträge.
-Gespeichert werden Kennung, Zeitpunkt und Browserkennung, keine IP-Adresse. `k/` ist von außen
+Gespeichert werden Kennung, Zeitpunkt, Browserkennung und Netzbetreiber, keine IP-Adresse. `k/` ist von außen
 nicht lesbar.
 
 ## Alternativ mit wrangler (braucht Node.js)

@@ -74,9 +74,20 @@ func TestTracking(t *testing.T) {
 
 	// Ereignisse abholen
 	before := len(w.h.entries)
+	// zuerst ein Linkprüfer: nur Vermerk, kein Verlauf
+	w.h.trackEvents = []string{"e/1762500060000-" + id + `-confirm {"suspect":"Netz Microsoft Corporation","net":"Microsoft Corporation"}`}
+	r := w.must(outgoingObject, "trackPoll", map[string]any{})
+	if r["message"] != "0 Empfang bestätigt, 1 automatisch? (vermutlich Linkprüfer)" || len(w.h.entries) != before {
+		t.Fatalf("Linkprüfer: %v", r["message"])
+	}
+	o := w.must(outgoingObject, "get", map[string]any{"id": "2000|" + w.str("SELECT out_id FROM mail__outgoing WHERE track_id = '"+id+"'")})
+	if !strings.HasPrefix(o["empfang"].(string), "automatisch? ") || !strings.Contains(o["confirm_note"].(string), "Microsoft") {
+		t.Fatalf("Vermerk: %v / %v", o["empfang"], o["confirm_note"])
+	}
+	// dann der Empfänger: ersetzt den Vermerk
 	w.h.trackEvents = []string{"e/1762500000000-" + id + "-open", "e/1762500120000-" + id + "-confirm", "e/1762500180000-" + id + "-confirm",
 		"e/1762500120000-unbekannteKennung123-confirm", "e/kaputt"}
-	r := w.must(outgoingObject, "trackPoll", map[string]any{})
+	r = w.must(outgoingObject, "trackPoll", map[string]any{})
 	if r["message"] != "1 Empfang bestätigt" {
 		t.Fatalf("abholen: %v", r["message"])
 	}
@@ -86,8 +97,8 @@ func TestTracking(t *testing.T) {
 	if len(w.h.entries) != before+1 || !strings.Contains(w.h.entries[before]["text"].(string), "Empfang bestätigt") {
 		t.Fatalf("Verlauf: %v", w.h.entries[before:])
 	}
-	o := w.must(outgoingObject, "get", map[string]any{"id": "2000|" + w.str("SELECT out_id FROM mail__outgoing WHERE track_id = '"+id+"'")})
-	if !strings.HasPrefix(o["empfang"].(string), "bestätigt ") {
+	o = w.must(outgoingObject, "get", map[string]any{"id": "2000|" + w.str("SELECT out_id FROM mail__outgoing WHERE track_id = '"+id+"'")})
+	if !strings.HasPrefix(o["empfang"].(string), "bestätigt ") || o["confirm_note"] != nil {
 		t.Fatalf("Spalte Empfang: %v", o["empfang"])
 	}
 

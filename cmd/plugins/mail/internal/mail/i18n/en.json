@@ -417,5 +417,7 @@
   "mail.MailOutgoing.fields.empfang": "Receipt",
   "mail.MailOutgoing.fields.track_id": "Receipt confirmation ID",
   "mail.MailOutgoing.fields.track_id.short": "Identifier",
-  "mail.MailOutgoing.groups.empfangsbestaetigung": "Receipt confirmation"
+  "mail.MailOutgoing.groups.empfangsbestaetigung": "Receipt confirmation",
+  "mail.MailOutgoing.fields.confirm_note": "Note (automatic? = probably the mail program’s link scanner, not a real confirmation)",
+  "mail.MailOutgoing.fields.confirm_note.short": "Note"
 }

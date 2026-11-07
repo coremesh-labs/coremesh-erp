@@ -187,7 +187,11 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "ExportTarget.trackEvents":
 		var items []any
 		for _, e := range h.trackEvents {
-			items = append(items, map[string]any{"path": e, "body": "{}"})
+			path, body, ok := strings.Cut(e, " ") // „Pfad Inhalt“
+			if !ok {
+				body = "{}"
+			}
+			items = append(items, map[string]any{"path": path, "body": body})
 		}
 		h.trackEvents = nil
 		return sdk.Response{Payload: map[string]any{"items": items, "public_url": "https://faust.example/"}}, nil
