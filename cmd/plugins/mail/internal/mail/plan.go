@@ -1,0 +1,207 @@
+package mail
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+)
+
+// Zwei Schritte (seit 0.6.0): „Vorgang zuordnen …“, „Ins Tagebuch …“, „Neuer Vorgang …“
+// und „Nur ins DMS …“ merken die Ablage an der Mail vor (plan_action, plan_data) – sie
+// bleibt in der Liste, die Bezüge stehen an ihr (Spalte „Ablage“). „Ablegen“ führt die
+// vorgemerkte Ablage aus (DMS, Verlauf, Anhänge) und nimmt die Mail aus der Liste;
+// „Zuordnung aufheben“ verwirft sie. Ein neuer Vorgang entsteht erst beim Ablegen.
+
+var planNames = map[action]string{actAssign: "assign", actDiary: "diary", actNew: "newProcess", actDMS: "dmsOnly"}
+
+func planOf(name string) (action, bool) {
+	for a, n := range planNames {
+		if n == name {
+			return a, true
+		}
+	}
+	return 0, false
+}
+
+// planAction: Ablage vormerken (Prüfung ohne Wirkung, Beschriftung mit Bezeichnungen).
+func (m *Module) planAction(a action) func(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	return func(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+		var in recordInput
+		if err := sdk.Decode(req.Payload, &in); err != nil {
+			return sdk.Response{}, err
+		}
+		row, err := m.loadMessage(ctx, in.ID)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		if err := requireWrite(ctx, messageObject, "assign", row.CC); err != nil {
+			return sdk.Response{}, err
+		}
+		b, err := m.loadBox(ctx, row.CC, row.Mailbox, false)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		d := map[string]any{}
+		for k, v := range in.Data {
+			if strings.HasPrefix(k, "sel_") && k != "sel_handling" {
+				d[k] = v
+			}
+		}
+		label, err := m.planLabel(ctx, b, row, a, d)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		raw, _ := json.Marshal(d)
+		partner := strings.TrimSpace(crud.Str(d["sel_partner"]))
+		if _, err := m.db.Exec(ctx, `UPDATE mail__message SET plan_action = ?, plan_data = ?, plan_label = ?, partner_id = COALESCE(?, partner_id)
+			WHERE company_code = ? AND msg_id = ?`, planNames[a], string(raw), label, nilIfEmpty(partner), row.CC, row.ID); err != nil {
+			return sdk.Response{}, err
+		}
+		return sdk.Response{Payload: map[string]any{"message": "Vorgemerkt: " + label + " – mit „Ablegen“ abschließen"}}, nil
+	}
+}
+
+// planLabel prüft die Eingaben wie beim Ablegen (ohne etwas anzulegen) und beschreibt die Ablage.
+func (m *Module) planLabel(ctx context.Context, b *box, row *msgRow, a action, d map[string]any) (string, error) {
+	if b.DocType == "" {
+		return "", crud.Invalid("Postfach %s: Dokumentart der Mail im DMS fehlt (Einstellung am Postfach)", b.Code)
+	}
+	cc := row.CC
+	contract := strings.TrimPrefix(strings.TrimSpace(crud.Str(d["sel_contract"])), cc+"|")
+	var parts []string
+	switch a {
+	case actAssign:
+		process := strings.TrimPrefix(strings.TrimSpace(crud.Str(d["sel_process"])), cc+"|")
+		if process == "" {
+			return "", crud.Invalid("Vorgang auswählen")
+		}
+		parts = append(parts, "Vorgang "+m.title(ctx, "Process", cc+"|"+process, process, "subject"))
+	case actDiary:
+		if contract == "" {
+			return "", crud.Invalid("Für das Tagebuch den Vertrag (Mietverhältnis) auswählen")
+		}
+		if b.DiaryType == "" {
+			return "", crud.Invalid("Am Postfach fehlt die Vorgangsart des Tagebuchs")
+		}
+		parts = append(parts, "Tagebuch zum Vertrag "+m.title(ctx, "Contract", cc+"|"+contract, contract, "designation"))
+		contract = ""
+	case actNew:
+		pt := trimUpper(d["sel_type"])
+		if pt == "" {
+			return "", crud.Invalid("Vorgangsart auswählen")
+		}
+		parts = append(parts, "neuer Vorgang ("+pt+"): "+firstNonEmpty(crud.Str(d["sel_subject"]), row.Subject, "E-Mail"))
+	case actDMS:
+		parts = append(parts, "nur DMS")
+	}
+	if contract != "" {
+		parts = append(parts, "Vertrag "+m.title(ctx, "Contract", cc+"|"+contract, contract, "designation"))
+	}
+	tref, err := m.targetRef(ctx, cc, d)
+	if err != nil {
+		return "", err
+	}
+	if tref != nil {
+		parts = append(parts, tref.Label)
+	}
+	if toBool(d["sel_delete"]) && row.Parent == "" {
+		parts = append(parts, "danach löschen")
+	}
+	return strings.Join(parts, " · "), nil
+}
+
+// title: „Schlüssel Bezeichnung“ eines Datensatzes; gibt es ihn nicht, ein Fehler beim Ablegen
+// – hier nur der Schlüssel.
+func (m *Module) title(ctx context.Context, object, id, key, field string) string {
+	resp, err := m.services.Call(ctx, object, "get", map[string]any{"id": id})
+	if err != nil {
+		return key
+	}
+	var rec map[string]any
+	if sdk.Decode(resp.Payload, &rec) != nil {
+		return key
+	}
+	if t := strings.TrimSpace(crud.Str(rec[field])); t != "" {
+		return key + " " + t
+	}
+	return key
+}
+
+// fileAction: vorgemerkte Ablage ausführen („Ablegen“).
+func (m *Module) fileAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	row, err := m.loadMessage(ctx, in.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, messageObject, "assign", row.CC); err != nil {
+		return sdk.Response{}, err
+	}
+	r, err := m.one(ctx, "SELECT COALESCE(plan_action, ''), COALESCE(plan_data, '') FROM mail__message WHERE company_code = ? AND msg_id = ?", row.CC, row.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	a, ok := planOf(crud.Str(r[0]))
+	if !ok {
+		return sdk.Response{}, crud.Invalid("Noch nichts vorgemerkt – zuerst „Vorgang zuordnen …“, „Ins Tagebuch …“, „Neuer Vorgang …“ oder „Nur ins DMS …“")
+	}
+	d := map[string]any{}
+	if s := crud.Str(r[1]); s != "" {
+		if err := json.Unmarshal([]byte(s), &d); err != nil {
+			return sdk.Response{}, err
+		}
+	}
+	b, err := m.loadBox(ctx, row.CC, row.Mailbox, false)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	msg, err := m.assign(ctx, b, row, a, d)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"message": msg}}, nil
+}
+
+// unplanAction: Vormerkung verwerfen.
+func (m *Module) unplanAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	row, err := m.loadMessage(ctx, in.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, messageObject, "assign", row.CC); err != nil {
+		return sdk.Response{}, err
+	}
+	if _, err := m.db.Exec(ctx, "UPDATE mail__message SET plan_action = NULL, plan_data = NULL, plan_label = NULL WHERE company_code = ? AND msg_id = ?", row.CC, row.ID); err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"message": "Vormerkung aufgehoben"}}, nil
+}
+
+// planValues: Eingaben der vorgemerkten Ablage für die Maske derselben Aktion.
+func (m *Module) planValues(ctx context.Context, row *msgRow, actionName string) (map[string]string, string) {
+	r, err := m.one(ctx, "SELECT COALESCE(plan_action, ''), COALESCE(plan_data, ''), COALESCE(plan_label, '') FROM mail__message WHERE company_code = ? AND msg_id = ?", row.CC, row.ID)
+	if err != nil || r == nil || crud.Str(r[0]) == "" {
+		return nil, ""
+	}
+	label := crud.Str(r[2])
+	if crud.Str(r[0]) != actionName {
+		return nil, label
+	}
+	d := map[string]any{}
+	_ = json.Unmarshal([]byte(crud.Str(r[1])), &d)
+	out := map[string]string{}
+	for k, v := range d {
+		out[k] = crud.Str(v)
+	}
+	return out, label
+}

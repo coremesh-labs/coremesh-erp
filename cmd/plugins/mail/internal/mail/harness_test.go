@@ -329,3 +329,20 @@ func expect(t *testing.T, err error, target error, what string) {
 func metaReq(mode string, values map[string]string) metamodel.FormStateRequest {
 	return metamodel.FormStateRequest{Mode: mode, Values: values}
 }
+
+// plan: Ablage vormerken und gleich ablegen (seit 0.6.0 zwei Schritte).
+func (e *env) plan(action string, payload map[string]any) (map[string]any, error) {
+	if _, err := e.call(messageObject, action, payload); err != nil {
+		return nil, err
+	}
+	return e.call(messageObject, "file", map[string]any{"id": payload["id"]})
+}
+
+func (e *env) mustPlan(action string, payload map[string]any) map[string]any {
+	e.t.Helper()
+	m, err := e.plan(action, payload)
+	if err != nil {
+		e.t.Fatalf("%s + Ablegen: %v", action, err)
+	}
+	return m
+}

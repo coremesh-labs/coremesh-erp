@@ -147,7 +147,7 @@ func TestAssignAndTrash(t *testing.T) {
 	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"delete_allowed": true}})
 	// das kleine Bild doch übernehmen – an den Zähler
 	w.must(partObject, "update", map[string]any{"id": marthe + "|1", "data": map[string]any{"take": true, "point_id": "MP-0003-KW"}})
-	r := w.must(messageObject, "assign", map[string]any{"id": marthe, "data": map[string]any{"sel_process": "SM-2026-0001", "sel_contract": "MV-0003", "sel_delete": true}})
+	r := w.mustPlan("assign", map[string]any{"id": marthe, "data": map[string]any{"sel_process": "SM-2026-0001", "sel_contract": "MV-0003", "sel_delete": true}})
 	t.Log(r["message"])
 	if len(w.h.stored) != 2 || len(w.h.uploaded) != 1 {
 		t.Fatalf("DMS: %d abgelegt, %d in den Eingang", len(w.h.stored), len(w.h.uploaded))
@@ -180,9 +180,9 @@ func TestAssignAndTrash(t *testing.T) {
 	}
 	// weitergeleitet: äußere erst nach der inneren
 	fwd := w.msgID("Fwd: Heizung")
-	_, err := w.call(messageObject, "dmsOnly", map[string]any{"id": fwd, "data": map[string]any{}})
+	_, err := w.plan("dmsOnly", map[string]any{"id": fwd, "data": map[string]any{}})
 	expect(t, err, sdk.ErrInvalidArgument, "innere offen")
-	w.must(messageObject, "diary", map[string]any{"id": w.msgID("Heizung fällt aus"), "data": map[string]any{"sel_contract": "MV-0003"}})
+	w.mustPlan("diary", map[string]any{"id": w.msgID("Heizung fällt aus"), "data": map[string]any{"sel_contract": "MV-0003"}})
 	if len(w.h.created) != 1 || w.h.created[0]["process_type"] != "MIETTAGEBUCH" || w.h.created[0]["subject"] != "Tagebuch Wohnung 3 Schwerdtlein" {
 		t.Fatalf("Tagebuch: %v", w.h.created)
 	}
@@ -190,7 +190,7 @@ func TestAssignAndTrash(t *testing.T) {
 		t.Fatalf("Eintrag Tagebuch: %v", e)
 	}
 	// zweite Mail ins selbe Tagebuch: kein neues
-	w.must(messageObject, "diary", map[string]any{"id": w.msgID("Re: Zählerstand Wohnung 3"), "data": map[string]any{"sel_contract": "MV-0003"}})
+	w.mustPlan("diary", map[string]any{"id": w.msgID("Re: Zählerstand Wohnung 3"), "data": map[string]any{"sel_contract": "MV-0003"}})
 	if len(w.h.created) != 1 {
 		t.Fatal("Tagebuch doppelt angelegt")
 	}
@@ -247,7 +247,7 @@ func TestWrongPasswordAndPrivateEdition(t *testing.T) {
 	if n := w.count("SELECT COUNT(*) FROM mail__message WHERE status = 'RELEVANT'"); n != 0 {
 		t.Fatalf("ohne Partnermodul relevant: %d", n)
 	}
-	w.must(messageObject, "dmsOnly", map[string]any{"id": w.msgID("Zählerstand Wohnung 3"), "data": map[string]any{"sel_note": "Zähler Küche"}})
+	w.mustPlan("dmsOnly", map[string]any{"id": w.msgID("Zählerstand Wohnung 3"), "data": map[string]any{"sel_note": "Zähler Küche"}})
 	if len(w.h.stored) != 1 || w.h.stored[0]["note"] != "Zähler Küche" || len(w.h.entries) != 0 {
 		t.Fatalf("nur DMS: %v %v", w.h.stored, w.h.entries)
 	}

@@ -376,7 +376,7 @@
   "mail.MailHandling.fields.doc_type": "文档类型",
   "mail.MailHandling.fields.doc_type.short": "文档类型",
   "mail.MailHandling.fields.file_account": "固定存储",
-  "mail.MailHandling.fields.file_account.short": "归档位置",
+  "mail.MailHandling.fields.file_account.short": "归档",
   "mail.MailHandling.fields.hx_company": "公司代码",
   "mail.MailHandling.fields.is_active": "有效",
   "mail.MailHandling.fields.kind": "处理方式",
@@ -485,5 +485,10 @@
   "mail.MailTarget.fields.key_field.help": "如 object_id",
   "mail.MailTarget.fields.label_field.help": "空 = designation",
   "mail.MailTarget.fields.object.help": "如 RentObject、Asset",
-  "mail.MailTarget.fields.per_company.help": "引用格式为 Object|公司代码|键"
+  "mail.MailTarget.fields.per_company.help": "引用格式为 Object|公司代码|键",
+  "mail.MailMessage.actions.file": "归档",
+  "mail.MailMessage.actions.unplan": "取消预定",
+  "mail.MailMessage.fields.plan_label": "归档（已预定）",
+  "mail.MailMessage.fields.plan_label.help": "通过“分配事务 …”、“记入日志 …”、“新建事务 …”或“仅存入 DMS …”预定；“归档”按此归档邮件并将其移出列表",
+  "mail.MailMessage.fields.plan_label.short": "归档"
 }

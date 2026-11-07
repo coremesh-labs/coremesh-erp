@@ -271,7 +271,7 @@ func (m *Module) applyRuleAction(ctx context.Context, req sdk.Request) (sdk.Resp
 // nicht – über sie entscheidet der Aufrufer).
 func (m *Module) applyRule(ctx context.Context, cc string, r mailRule, except string) (int, error) {
 	res, err := m.db.Query(ctx, `SELECT msg_id, mailbox, COALESCE(folder_role, ''), COALESCE(sender_email, ''), COALESCE(recipients, ''), COALESCE(cc, ''),
-		COALESCE(subject, ''), newsletter FROM mail__message WHERE company_code = ? AND parent_id IS NULL`, cc)
+		COALESCE(subject, ''), newsletter FROM mail__message WHERE company_code = ? AND parent_id IS NULL AND plan_action IS NULL`, cc)
 	if err != nil {
 		return 0, err
 	}

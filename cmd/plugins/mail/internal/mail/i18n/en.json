@@ -376,7 +376,7 @@
   "mail.MailHandling.fields.doc_type": "Document type",
   "mail.MailHandling.fields.doc_type.short": "Document type",
   "mail.MailHandling.fields.file_account": "Fixed store",
-  "mail.MailHandling.fields.file_account.short": "File account",
+  "mail.MailHandling.fields.file_account.short": "Filing",
   "mail.MailHandling.fields.hx_company": "Company code",
   "mail.MailHandling.fields.is_active": "Active",
   "mail.MailHandling.fields.kind": "Handling",
@@ -485,5 +485,10 @@
   "mail.MailTarget.fields.key_field.help": "e.g. object_id",
   "mail.MailTarget.fields.label_field.help": "Empty = designation",
   "mail.MailTarget.fields.object.help": "e.g. RentObject, Asset",
-  "mail.MailTarget.fields.per_company.help": "Reference as Object|company code|key"
+  "mail.MailTarget.fields.per_company.help": "Reference as Object|company code|key",
+  "mail.MailMessage.actions.file": "File",
+  "mail.MailMessage.actions.unplan": "Cancel plan",
+  "mail.MailMessage.fields.plan_label": "Filing (planned)",
+  "mail.MailMessage.fields.plan_label.help": "Planned with “Assign case …”, “To diary …”, “New case …” or “DMS only …”; “File” files the mail this way and removes it from the list",
+  "mail.MailMessage.fields.plan_label.short": "Filing"
 }

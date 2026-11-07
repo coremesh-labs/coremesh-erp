@@ -224,7 +224,7 @@ func TestPartnerTargetsBulk(t *testing.T) {
 	}
 	// Sammelzuordnung „Nur ins DMS“ mit demselben Ziel für beide Mails von Valentin
 	for _, s := range []string{"Alte Sache eins", "Alte Sache zwei"} {
-		w.must(messageObject, "dmsOnly", map[string]any{"id": w.msgID(s), "data": map[string]any{"sel_target": "ANLAGE", "sel_target_key": "THERME-1"}})
+		w.mustPlan("dmsOnly", map[string]any{"id": w.msgID(s), "data": map[string]any{"sel_target": "ANLAGE", "sel_target_key": "THERME-1"}})
 	}
 	if len(w.h.stored) != 2 {
 		t.Fatalf("DMS: %d", len(w.h.stored))
@@ -235,7 +235,7 @@ func TestPartnerTargetsBulk(t *testing.T) {
 			t.Fatalf("Bezug: %v", d)
 		}
 	}
-	if _, err := w.call(messageObject, "dmsOnly", map[string]any{"id": w.msgID("Zählerstand Wohnung 3"), "data": map[string]any{"sel_target": "ANLAGE"}}); err == nil {
+	if _, err := w.plan("dmsOnly", map[string]any{"id": w.msgID("Zählerstand Wohnung 3"), "data": map[string]any{"sel_target": "ANLAGE"}}); err == nil {
 		t.Fatal("Ziel ohne Datensatz")
 	}
 }
