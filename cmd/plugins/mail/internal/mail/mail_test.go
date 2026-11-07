@@ -143,9 +143,7 @@ func TestAssignAndTrash(t *testing.T) {
 	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
 	w.h.processes = append(w.h.processes, map[string]any{"process_id": "SM-2026-0001", "process_type": "SCHADEN"})
 	marthe := w.msgID("Zählerstand Wohnung 3")
-	// Löschen nicht erlaubt
-	_, err := w.call(messageObject, "assign", map[string]any{"id": marthe, "data": map[string]any{"sel_process": "SM-2026-0001", "sel_delete": true}})
-	expect(t, err, sdk.ErrInvalidArgument, "Löschen nicht erlaubt")
+	// seit 0.3.1: vormerken geht auch ohne Erlaubnis; gelöscht wird erst mit Erlaubnis (cleanup_test.go)
 	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"delete_allowed": true}})
 	// das kleine Bild doch übernehmen – an den Zähler
 	w.must(partObject, "update", map[string]any{"id": marthe + "|1", "data": map[string]any{"take": true, "point_id": "MP-0003-KW"}})
@@ -182,7 +180,7 @@ func TestAssignAndTrash(t *testing.T) {
 	}
 	// weitergeleitet: äußere erst nach der inneren
 	fwd := w.msgID("Fwd: Heizung")
-	_, err = w.call(messageObject, "dmsOnly", map[string]any{"id": fwd, "data": map[string]any{}})
+	_, err := w.call(messageObject, "dmsOnly", map[string]any{"id": fwd, "data": map[string]any{}})
 	expect(t, err, sdk.ErrInvalidArgument, "innere offen")
 	w.must(messageObject, "diary", map[string]any{"id": w.msgID("Heizung fällt aus"), "data": map[string]any{"sel_contract": "MV-0003"}})
 	if len(w.h.created) != 1 || w.h.created[0]["process_type"] != "MIETTAGEBUCH" || w.h.created[0]["subject"] != "Tagebuch Wohnung 3 Schwerdtlein" {

@@ -29,6 +29,7 @@ const (
 	decDone       = "DONE"
 	decIrrelevant = "IRRELEVANT"
 	decDuplicate  = "DUPLICATE"
+	decGone       = "GONE" // seit 0.3.1: im Postfach nicht mehr vorhanden (dort gelöscht bzw. verschoben)
 
 	delNone   = "NONE"
 	delMarked = "MARKED"
@@ -48,6 +49,7 @@ const (
 type fillResult struct {
 	New, Duplicate, Failed int
 	Ruled, Own             int // seit 0.3.0: per Regel entschieden; aus dem Postausgang gesendet
+	Gone                   int // seit 0.3.1: aus der Liste, weil im Postfach nicht mehr vorhanden
 	Folders                []string
 	Errors                 []string
 }
@@ -59,6 +61,9 @@ func (r fillResult) text() string {
 	}
 	if r.Ruled > 0 {
 		s += fmt.Sprintf(", %d per Regel aussortiert", r.Ruled)
+	}
+	if r.Gone > 0 {
+		s += fmt.Sprintf(", %d aus der Liste (im Postfach nicht mehr vorhanden)", r.Gone)
 	}
 	if r.Own > 0 {
 		s += fmt.Sprintf(", %d aus dem Postausgang (schon verarbeitet)", r.Own)
@@ -157,13 +162,23 @@ func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f ma
 	if err != nil {
 		return 0, err
 	}
-	need := b.Window - toInt(open[0])
+	uids, err := s.UIDs(ctx, time.Time{})
+	if err != nil {
+		return 0, err
+	}
+	gone, err := m.dropGone(ctx, b, f, st.Validity, uids)
+	if err != nil {
+		return 0, err
+	}
+	res.Gone += gone
+	need := b.Window - toInt(open[0]) + gone
 	if need <= 0 {
 		return 0, nil
 	}
-	uids, err := s.UIDs(ctx, b.Since)
-	if err != nil {
-		return 0, err
+	if !b.Since.IsZero() {
+		if uids, err = s.UIDs(ctx, b.Since); err != nil {
+			return 0, err
+		}
 	}
 	known := map[uint32]bool{}
 	kr, err := m.db.Query(ctx, "SELECT uid FROM mail__seen WHERE company_code = ? AND mailbox = ? AND folder = ? AND uid_validity = ?", b.CC, b.Code, f.Name, int64(st.Validity))
@@ -338,7 +353,7 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 		m.ruleHit(ctx, b.CC, r.Code)
 		if r.Result != resRelevant {
 			seen["decision"], seen["reason"], seen["decided_at"] = decIrrelevant, "Regel "+r.Name, m.stamp()
-			if r.Result == resDelete && b.DeleteAllowed {
+			if r.Result == resDelete {
 				seen["delete_status"], seen["delete_reason"] = delMarked, "Regel "+r.Name
 			}
 			return addRuled, m.insertSeen(ctx, seen)
@@ -497,4 +512,31 @@ func gunzipB64(s string) ([]byte, error) {
 	}
 	defer r.Close()
 	return io.ReadAll(r)
+}
+
+// dropGone: offene Mails der Liste, die es im Ordner nicht mehr gibt (im Postfach bzw. in
+// Gmail gelöscht, archiviert oder verschoben), verlassen die Liste; im Gedächtnis „im
+// Postfach nicht mehr vorhanden“. Nur bei gleicher UIDVALIDITY.
+func (m *Module) dropGone(ctx context.Context, b *box, f mailbox.Folder, validity uint32, uids []uint32) (int, error) {
+	have := make(map[uint32]bool, len(uids))
+	for _, u := range uids {
+		have[u] = true
+	}
+	res, err := m.db.Query(ctx, "SELECT seen_id, uid FROM mail__seen WHERE company_code = ? AND mailbox = ? AND folder = ? AND uid_validity = ? AND decision = ?",
+		b.CC, b.Code, f.Name, int64(validity), decOpen)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, r := range res.Rows {
+		if have[uint32(toInt(r[1]))] {
+			continue
+		}
+		row := &msgRow{CC: b.CC, Seen: crud.Str(r[0])}
+		if err := m.closeSeen(ctx, row, map[string]any{"decision": decGone, "reason": "im Postfach nicht mehr vorhanden"}); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }

@@ -1,7 +1,7 @@
 {
   "mail.MailMailbox.actions.check": "测试连接",
   "mail.MailMailbox.actions.fill": "收取邮箱",
-  "mail.MailMailbox.actions.trashMarked": "在邮箱中删除已标记邮件",
+  "mail.MailMailbox.actions.trashMarked": "删除邮箱中已标记的邮件",
   "mail.MailMailbox.actions.trashMarked.confirm": "将此邮箱中所有标记删除的邮件移至邮箱回收站？在那里仍可恢复（Gmail 30 天后清空）。",
   "mail.MailMailbox.fields.auth": "认证",
   "mail.MailMailbox.fields.code": "代码（如 VERWALTUNG）",
@@ -142,7 +142,7 @@
   "mail.MailPart.fields.size": "大小（字节）",
   "mail.MailPart.fields.size_label": "数量",
   "mail.MailPart.fields.take": "分配时存入文档管理",
-  "mail.MailPart.fields.take.short": "选用",
+  "mail.MailPart.fields.take.short": "采用",
   "mail.MailPart.fields.workflow": "通过文档收件箱（工作流：识别、发票、记账）而非直接归档",
   "mail.MailPart.fields.workflow.short": "工作流",
   "mail.MailPart.groups.eigene_bezuege_zusaetzlich_zu_denen_der_mail": "自身关联（除邮件关联外）",
@@ -339,5 +339,19 @@
   "mail.MailTarget.fields.per_company": "按公司代码（关联 对象|公司代码|键）",
   "mail.MailTarget.fields.per_company.short": "按公司代码",
   "mail.MailTarget.fields.sort_order": "顺序",
-  "mail.MailTarget.title": "分配目标"
+  "mail.MailTarget.title": "分配目标",
+  "mail.MailMessage.actions.refresh": "刷新",
+  "mail.MailMessage.actions.trashAll": "删除邮箱中已标记的邮件",
+  "mail.MailMessage.actions.trashAll.confirm": "将所有标记为删除的邮件移至邮箱回收站（仅限允许删除的邮箱）？在那里仍可恢复。",
+  "mail.MailRule.actions.accept": "采用",
+  "mail.MailRule.actions.reject": "拒绝",
+  "mail.MailRule.actions.suggest": "建议规则 …",
+  "mail.MailRule.fields.proposal": "建议",
+  "mail.MailRule.fields.proposal_reason": "建议理由",
+  "mail.MailRule.fields.proposal_reason.short": "理由",
+  "mail.MailRule.fields.sg_company": "公司代码",
+  "mail.MailRule.fields.sg_min": "从 … 封邮件起建议（空 = 3）",
+  "mail.MailRule.options.proposal.OPEN": "建议",
+  "mail.MailRule.options.proposal.REJECTED": "已拒绝",
+  "mail.MailSeen.options.decision.GONE": "邮箱中已不存在"
 }

@@ -339,5 +339,19 @@
   "mail.MailTarget.fields.per_company": "Je Buchungskreis (Bezug Object|Buchungskreis|Schlüssel)",
   "mail.MailTarget.fields.per_company.short": "Je BuKr",
   "mail.MailTarget.fields.sort_order": "Reihenfolge",
-  "mail.MailTarget.title": "Zuordnungsziele"
+  "mail.MailTarget.title": "Zuordnungsziele",
+  "mail.MailMessage.actions.refresh": "Aktualisieren",
+  "mail.MailMessage.actions.trashAll": "Vorgemerkte im Postfach löschen",
+  "mail.MailMessage.actions.trashAll.confirm": "Alle zum Löschen vorgemerkten Mails in den Papierkorb des Postfachs verschieben (nur Postfächer, die Löschen erlauben)? Dort lassen sie sich noch zurückholen.",
+  "mail.MailRule.actions.accept": "Übernehmen",
+  "mail.MailRule.actions.reject": "Verwerfen",
+  "mail.MailRule.actions.suggest": "Regeln vorschlagen …",
+  "mail.MailRule.fields.proposal": "Vorschlag",
+  "mail.MailRule.fields.proposal_reason": "Begründung des Vorschlags",
+  "mail.MailRule.fields.proposal_reason.short": "Begründung",
+  "mail.MailRule.fields.sg_company": "Buchungskreis",
+  "mail.MailRule.fields.sg_min": "Vorschlag ab … Mails (leer = 3)",
+  "mail.MailRule.options.proposal.OPEN": "Vorschlag",
+  "mail.MailRule.options.proposal.REJECTED": "verworfen",
+  "mail.MailSeen.options.decision.GONE": "im Postfach nicht mehr vorhanden"
 }

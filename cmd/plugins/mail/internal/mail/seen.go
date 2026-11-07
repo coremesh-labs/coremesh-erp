@@ -19,6 +19,7 @@ var decisionOptions = []metamodel.Option{
 	{Value: decDone, Label: "verarbeitet", Tone: metamodel.ToneSuccess},
 	{Value: decIrrelevant, Label: "irrelevant", Tone: metamodel.ToneMuted},
 	{Value: decDuplicate, Label: "doppelt (anderer Ordner)", Tone: metamodel.ToneMuted},
+	{Value: decGone, Label: "im Postfach nicht mehr vorhanden", Tone: metamodel.ToneMuted},
 }
 
 var deleteOptions = []metamodel.Option{
@@ -123,8 +124,6 @@ func (m *Module) markAction(mark bool) func(ctx context.Context, req sdk.Request
 			return sdk.Response{}, err
 		}
 		switch {
-		case !b.DeleteAllowed:
-			return sdk.Response{}, crud.Invalid("Postfach %s: Löschen im Postfach ist nicht erlaubt (Einstellung am Postfach)", b.Code)
 		case s.Decision == decOpen:
 			return sdk.Response{}, crud.Invalid("Erst entscheiden (die Mail steht noch in der Liste)")
 		case s.Delete == delDone:
@@ -132,7 +131,7 @@ func (m *Module) markAction(mark bool) func(ctx context.Context, req sdk.Request
 		}
 		_, err = m.db.Exec(ctx, "UPDATE mail__seen SET delete_status = ?, delete_reason = ?, delete_error = NULL WHERE company_code = ? AND seen_id = ?",
 			delMarked, "von Hand", s.CC, s.ID)
-		return sdk.Response{Payload: map[string]any{"message": "Zum Löschen vorgemerkt"}}, err
+		return sdk.Response{Payload: map[string]any{"message": "Zum Löschen vorgemerkt" + deleteHint(b)}}, err
 	}
 }
 
@@ -232,7 +231,7 @@ func (m *Module) trash(ctx context.Context, cc, code string, ids []string) (int,
 		return 0, 0, err
 	}
 	if !b.DeleteAllowed {
-		return 0, 0, crud.Invalid("Postfach %s: Löschen im Postfach ist nicht erlaubt (Einstellung am Postfach)", code)
+		return 0, 0, crud.Invalid("Postfach %s: Löschen im Postfach ist nicht erlaubt – am Postfach „Löschen im Postfach erlaubt“ ankreuzen; die Vormerkungen bleiben bis dahin", code)
 	}
 	byFolder := map[string][]*seenRow{}
 	var order []string
