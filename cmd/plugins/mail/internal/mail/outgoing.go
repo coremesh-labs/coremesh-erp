@@ -69,8 +69,8 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "empfang", Label: "Empfang", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
 			{Key: "sent_at", Label: "Gesendet am", Type: tText, ReadOnly: true, Group: "Stand"},
 			// Nachverfolgung (seit 0.5.0)
-			{Key: "confirmed_at", Label: "Empfang bestätigt am (Link in der Mail)", Short: "Bestätigt", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
-			{Key: "confirm_note", Label: "Vermerk (automatisch? = vermutlich Linkprüfer des Mailprogramms, keine echte Bestätigung)", Short: "Vermerk", Type: tText, ReadOnly: true, Wide: true, Group: "Empfangsbestätigung"},
+			{Key: "confirmed_at", Label: "Empfang bestätigt am", Help: "Über den Link in der Mail", Short: "Bestätigt", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
+			{Key: "confirm_note", Label: "Vermerk", Help: "„automatisch?“ = vermutlich der Linkprüfer eines Mailprogramms, keine echte Bestätigung", Short: "Vermerk", Type: tText, ReadOnly: true, Wide: true, Group: "Empfangsbestätigung"},
 			{Key: "track_id", Label: "Kennung der Empfangsbestätigung", Short: "Kennung", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
 			{Key: "sent_by", Label: "Gesendet von", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "document_name", Label: "Im DMS", Type: tText, ReadOnly: true, Group: "Stand"},
