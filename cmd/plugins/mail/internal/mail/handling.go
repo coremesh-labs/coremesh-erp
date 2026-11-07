@@ -167,9 +167,15 @@ func (m *Module) handlingExamplesAction(ctx context.Context, req sdk.Request) (s
 		list = append(list, ex{code: "VERTRAG", name: "Zum Vertrag (in die Ablage des Vertrags)", kind: hdStore, accountDocType: "CONTRACT", needContract: true})
 	}
 	// Ablage mit Ordner je Vorgang (z. B. 0.9.0 Vorgänge in Bearbeitung)
-	if accs, err := m.list(ctx, "DmsFileAccount", map[string]any{"folder_object": "Process"}, 5); err == nil && len(accs) > 0 {
-		list = append(list, ex{code: "VORGANG", name: "Zum Vorgang (Ordner des Vorgangs in " + crud.Str(accs[0]["number"]) + " " + crud.Str(accs[0]["name"]) + ")",
-			kind: hdStore, account: crud.Str(accs[0]["number"]), needProcess: true})
+	// (DmsFileAccount.list filtert nicht nach folder_object – hier auswählen)
+	if accs, err := m.list(ctx, "DmsFileAccount", map[string]any{}, 5000); err == nil {
+		for _, a := range accs {
+			if crud.Str(a["folder_object"]) == "Process" {
+				list = append(list, ex{code: "VORGANG", name: "Zum Vorgang (Ordner des Vorgangs in " + crud.Str(a["number"]) + " " + crud.Str(a["name"]) + ")",
+					kind: hdStore, account: crud.Str(a["number"]), needProcess: true})
+				break
+			}
+		}
 	}
 	if inboxes, err := m.list(ctx, "DmsInbox", map[string]any{"company_code": cc}, 200); err == nil {
 		for _, ib := range inboxes {
