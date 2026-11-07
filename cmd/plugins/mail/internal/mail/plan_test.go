@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -40,5 +41,35 @@ func TestPlanThenFile(t *testing.T) {
 	w.must(messageObject, "file", map[string]any{"id": id})
 	if len(w.h.entries) != 1 || w.count("SELECT COUNT(*) FROM mail__message WHERE subject = 'Zählerstand Wohnung 3'") != 0 {
 		t.Fatal("nicht abgelegt")
+	}
+}
+
+// Seit 0.6.1: Vertrag und Partner aus dem Vorgang – in der Maske (leere Felder) und beim Ablegen.
+func TestProcessDefaults(t *testing.T) {
+	w := newWorld(t, 100)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.h.processes = append(w.h.processes, map[string]any{"process_id": "SM-2026-0002", "process_type": "SCHADEN", "contract_id": "MV-0003", "partner_id": "4711"})
+	id := w.msgID("Weinprobe")
+	st := w.formState(messageObject, "assign", id, map[string]string{"sel_process": "SM-2026-0002"})
+	if v := st.Fields["sel_contract"].Value; v == nil || *v != "MV-0003" {
+		t.Fatalf("Vertrag aus dem Vorgang: %+v", st.Fields["sel_contract"])
+	}
+	st = w.formState(messageObject, "assign", id, map[string]string{"sel_process": "SM-2026-0002", "sel_contract": "MV-0001"})
+	if _, ok := st.Fields["sel_contract"]; ok {
+		t.Fatal("gewählter Vertrag überschrieben")
+	}
+	r := w.must(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{"sel_process": "SM-2026-0002"}})
+	if !strings.Contains(r["message"].(string), "(aus dem Vorgang)") {
+		t.Fatalf("Ablage: %v", r["message"])
+	}
+	w.must(messageObject, "file", map[string]any{"id": id})
+	found := false
+	for _, s := range w.h.stored {
+		if strings.Contains(fmt.Sprint(s), "MV-0003") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("Mail nicht am Vertrag des Vorgangs: %v", w.h.stored)
 	}
 }

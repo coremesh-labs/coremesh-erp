@@ -166,6 +166,9 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 			return "", crud.Invalid("Vorgang auswählen")
 		}
 		process = strings.TrimPrefix(process, cc+"|")
+		if contract == "" { // seit 0.6.1: Vertrag des Vorgangs
+			contract, _ = m.processRefs(ctx, cc, process)
+		}
 	case actDiary:
 		if contract == "" {
 			return "", crud.Invalid("Für das Tagebuch den Vertrag (Mietverhältnis) auswählen")

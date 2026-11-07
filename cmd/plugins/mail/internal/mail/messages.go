@@ -84,7 +84,7 @@ func (m *Module) message() *crud.Entity {
 			{Key: "in_reply_to", Label: "Antwort auf (Message-ID)", Type: tText, ReadOnly: true},
 			{Key: "seen_id", Label: "Gedächtnis", Type: tText, ReadOnly: true},
 			// Felder der Aktionen
-			{Key: "sel_process", Label: "Vorgang", Type: tText, ActionOnly: true, Lookup: lookupProcess},
+			{Key: "sel_process", Label: "Vorgang", Help: "Vertrag und Geschäftspartner kommen aus dem Vorgang, wenn sie leer sind", Type: tText, ActionOnly: true, Lookup: lookupProcess, Trigger: true},
 			{Key: "sel_type", Label: "Vorgangsart", Type: tText, ActionOnly: true, Lookup: lookupProcessType},
 			{Key: "sel_subject", Label: "Betreff des Vorgangs", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "sel_contract", Label: "Vertrag", Type: tText, ActionOnly: true, Lookup: lookupContract},
@@ -264,9 +264,19 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 	switch req.Action {
 	case "assign":
 		st.Fields["sel_process"] = metamodel.FieldState{Required: ptr(true)}
+		pid := req.Values["sel_process"]
 		if id, why := m.suggestProcess(ctx, row); id != "" {
 			set("sel_process", id)
 			hints = append(hints, why)
+			if pid == "" {
+				pid = id
+			}
+		}
+		// seit 0.6.1: Vertrag und Partner aus dem Vorgang (nur leere Felder)
+		if pid != "" {
+			contract, partner := m.processRefs(ctx, row.CC, pid)
+			set("sel_contract", contract)
+			set("sel_partner", partner)
 		}
 	case "diary":
 		st.Fields["sel_contract"] = metamodel.FieldState{Required: ptr(true)}
