@@ -494,5 +494,7 @@
   "mail.MailMessage.fields.sel_process.help": "Vertrag und Geschäftspartner kommen aus dem Vorgang, wenn sie leer sind",
   "mail.MailMessage.fields.plan_contract": "Vertrag (vorgemerkt)",
   "mail.MailMessage.fields.plan_contract.help": "Gewählt oder aus dem Vorgang",
-  "mail.MailMessage.fields.plan_process": "Vorgang (vorgemerkt)"
+  "mail.MailMessage.fields.plan_process": "Vorgang (vorgemerkt)",
+  "mail.MailOutgoing.actions.discard": "Verwerfen",
+  "mail.MailOutgoing.actions.discard.confirm": "Entwurf verwerfen? Er wird gelöscht."
 }

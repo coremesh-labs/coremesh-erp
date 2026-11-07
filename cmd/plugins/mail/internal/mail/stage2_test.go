@@ -164,6 +164,16 @@ func TestSendReplyAndRecognize(t *testing.T) {
 	if _, err := w.call(outgoingObject, "send", map[string]any{"id": id}); err == nil {
 		t.Fatal("zweimal gesendet")
 	}
+	// Verwerfen (seit 0.6.3): gesendet nicht, Entwurf ja
+	if _, err := w.call(outgoingObject, "discard", map[string]any{"id": id}); err == nil {
+		t.Fatal("gesendete Mail verworfen")
+	}
+	cp := w.must(outgoingObject, "copy", map[string]any{"id": id})
+	cid := cp["open"].(map[string]any)["id"].(string)
+	w.must(outgoingObject, "discard", map[string]any{"id": cid})
+	if n := w.count("SELECT COUNT(*) FROM mail__outgoing"); n != 1 {
+		t.Fatalf("nach Verwerfen: %d Mails im Postausgang", n)
+	}
 	// Abruf: die Kopie in Gesendet ist schon verarbeitet
 	r = w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
 	if !strings.Contains(r["message"].(string), "1 aus dem Postausgang") {

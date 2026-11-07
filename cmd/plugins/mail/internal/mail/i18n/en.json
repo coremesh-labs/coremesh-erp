@@ -345,7 +345,7 @@
   "mail.MailMessage.actions.trashAll": "Delete marked emails in the mailbox",
   "mail.MailMessage.actions.trashAll.confirm": "Move all emails marked for deletion to the mailbox trash (only mailboxes that allow deletion)? They can still be restored there.",
   "mail.MailRule.actions.accept": "Accept",
-  "mail.MailRule.actions.reject": "Reject",
+  "mail.MailRule.actions.reject": "Discard",
   "mail.MailRule.actions.suggest": "Propose rules …",
   "mail.MailRule.fields.proposal": "Proposal",
   "mail.MailRule.fields.proposal_reason": "Reason for the proposal",
@@ -494,5 +494,7 @@
   "mail.MailMessage.fields.sel_process.help": "Contract and business partner are taken from the case if empty",
   "mail.MailMessage.fields.plan_contract": "Contract (planned)",
   "mail.MailMessage.fields.plan_contract.help": "Selected or taken from the case",
-  "mail.MailMessage.fields.plan_process": "Case (planned)"
+  "mail.MailMessage.fields.plan_process": "Case (planned)",
+  "mail.MailOutgoing.actions.discard": "Discard",
+  "mail.MailOutgoing.actions.discard.confirm": "Discard draft? It will be deleted."
 }
