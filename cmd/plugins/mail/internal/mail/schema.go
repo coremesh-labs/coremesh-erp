@@ -16,7 +16,8 @@ import (
 //   - part: Anhänge und eingebettete Bilder einer Mail im Fenster mit der Auswahl
 //     fürs DMS (übernehmen, Weg, Dokumentart, eigene Bezüge);
 //   - seit 0.3.0: outgoing (Postausgang: Entwürfe und gesendete Mails), rule (Regeln des
-//     Posteingangs), snippet (Textbausteine), target (Zuordnungsziele).
+//     Posteingangs), snippet (Textbausteine), target (Zuordnungsziele);
+//   - seit 0.4.0: handling (Verfahren für Anhänge), part.handling.
 
 func optional(cols ...string) string {
 	var b strings.Builder
@@ -168,7 +169,9 @@ table "mail__part" {
   column "company_code" { type = text }
   column "msg_id"       { type = text }
   column "part_no"      { type = bigint }
-  column "name"         { type = text }` + optional("content_type", "content_id", "doc_type", "contract_id", "equipment_id", "point_id", "asset_id", "note") +
+  column "name"         { type = text }` + optional("content_type", "content_id", "doc_type", "contract_id", "equipment_id", "point_id", "asset_id", "note",
+	// seit 0.4.0: Verfahren (MailHandling)
+	"handling") +
 	optNum("size") + flag("inline", false) + flag("take", true) + flag("workflow", false) + `
   primary_key { columns = [column.company_code, column.msg_id, column.part_no] }
   foreign_key "mail__part_message" {
@@ -206,6 +209,21 @@ table "mail__rule" {
   column "result"       { type = text }` + optional("value", "mailbox", "folder_role", "last_hit_at", "changed_at", "changed_by",
 	// seit 0.3.1: Vorschläge (OPEN, REJECTED) mit Begründung
 	"proposal", "proposal_reason") + optNum("hits") + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.company_code, column.code] }
+}
+
+# seit 0.4.0: Verfahren für Anhänge je Buchungskreis (direkt ablegen, Workflow, nicht übernehmen).
+table "mail__handling" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "code"         { type = text }
+  column "name"         { type = text }
+  column "kind"         { type = text }` + optional("doc_type", "account_doc_type", "file_account", "dms_inbox", "match", "changed_at", "changed_by") +
+	flag("need_contract", false) + `
   column "sort_order" {
     type    = bigint
     default = 0

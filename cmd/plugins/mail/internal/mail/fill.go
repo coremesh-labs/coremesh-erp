@@ -136,6 +136,9 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 	// Gesendet zuerst: eine Mail an sich selbst liegt auch im Posteingang – sie gilt als gesendet.
 	sort.SliceStable(use, func(i, j int) bool { return use[i].Role == mailbox.RoleSent && use[j].Role != mailbox.RoleSent })
 	fc := &fillCtx{partners: m.partnerIdx(ctx)}
+	if _, fc.handling, err = m.handlings(ctx, b.CC); err != nil {
+		return err
+	}
 	if n, err := m.matchOpen(ctx, b, fc.partners); err != nil {
 		res.Errors = append(res.Errors, "Partner nachtragen: "+err.Error())
 	} else {
@@ -159,6 +162,7 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 // fillCtx: beim Abruf einmal geladen – Partner je Mailadresse, Regeln.
 type fillCtx struct {
 	partners *partnerIdx
+	handling []*mailHandling // seit 0.4.0: Verfahren mit Mustern (Vorschlag je Anhang)
 	rules    []mailRule
 }
 
@@ -301,7 +305,7 @@ const (
 )
 
 func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity uint32, it mailbox.Item, raw []byte, fc *fillCtx) (string, error) {
-	partners := fc.partners
+	partners := fc
 	pm, perr := mailbox.Parse(raw, mailbox.Options{})
 	if perr != nil {
 		pm = &mailbox.Mail{Subject: "(Mail nicht lesbar: " + perr.Error() + ")", Raw: raw}
@@ -392,7 +396,7 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 	})
 }
 
-func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, seenID, parent, path string, pm *mailbox.Mail, partners *partnerIdx) error {
+func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, seenID, parent, path string, pm *mailbox.Mail, partners *fillCtx) error {
 	for i, inner := range pm.Forwarded {
 		p := fmt.Sprint(i)
 		if path != "" {
@@ -413,7 +417,7 @@ func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, 
 	return nil
 }
 
-func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, seenID, id, parent, path, dir string, pm *mailbox.Mail, partners *partnerIdx, extra map[string]any) error {
+func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, seenID, id, parent, path, dir string, pm *mailbox.Mail, fc *fillCtx, extra map[string]any) error {
 	var to, cc []string
 	for _, a := range pm.To {
 		to = append(to, a.String())
@@ -421,7 +425,7 @@ func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, se
 	for _, a := range pm.Cc {
 		cc = append(cc, a.String())
 	}
-	partner, reason := relevance(b, dir, pm.From, append(append([]mailbox.Address{}, pm.To...), pm.Cc...), partners)
+	partner, reason := relevance(b, dir, pm.From, append(append([]mailbox.Address{}, pm.To...), pm.Cc...), fc.partners)
 	status := stOpen
 	if partner != "" {
 		status = stRelevant
@@ -447,9 +451,14 @@ func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, se
 	for _, p := range pm.Parts {
 		small := p.Inline && strings.HasPrefix(p.ContentType, "image/") && p.Size <= b.InlineKB*1024
 		take := !small && p.ContentType != "message/rfc822"
+		hd := ""
+		if take {
+			hd = proposeHandling(fc.handling, p.Name)
+		}
 		if err := m.insertRow(ctx, "mail__part", map[string]any{"company_code": b.CC, "msg_id": id, "part_no": p.No, "name": p.Name,
 			"content_type": nilIfEmpty(p.ContentType), "content_id": nilIfEmpty(p.ContentID), "size": p.Size, "inline": p.Inline,
-			"take": take, "workflow": b.DmsInbox != "" && !p.Inline && !strings.HasPrefix(p.ContentType, "image/")}); err != nil {
+			"take": take, "workflow": b.DmsInbox != "" && !p.Inline && !strings.HasPrefix(p.ContentType, "image/"),
+			"handling": nilIfEmpty(hd)}); err != nil {
 			return err
 		}
 	}

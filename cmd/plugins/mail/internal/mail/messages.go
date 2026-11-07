@@ -88,6 +88,7 @@ func (m *Module) message() *crud.Entity {
 			{Key: "sel_subject", Label: "Betreff des Vorgangs", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "sel_contract", Label: "Vertrag", Type: tText, ActionOnly: true, Lookup: lookupContract},
 			{Key: "sel_partner", Label: "Geschäftspartner", Type: tText, ActionOnly: true, Lookup: lookupPartner},
+			{Key: "sel_handling", Label: "Verfahren für alle Anhänge", Type: tText, ActionOnly: true, Required: true, Lookup: lookupHandling},
 			{Key: "sel_delete", Label: "Danach im Postfach löschen (vormerken)", Type: tBool, ActionOnly: true},
 			{Key: "sel_note", Label: "Bemerkung (im DMS)", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "sel_target", Label: "Weiterer Bezug (Zuordnungsziel)", Short: "Ziel", Type: tSel, ActionOnly: true, Trigger: true},
@@ -106,7 +107,7 @@ func (m *Module) message() *crud.Entity {
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "teile", Title: "Anhänge und Bilder", Relation: &metamodel.Relation{Object: partObject, ForeignKey: "msg_id",
-				Match: map[string]string{"company_code": "company_code", "msg_id": "msg_id"}, Columns: []string{"part_no", "name", "content_type", "size", "inline", "take", "workflow", "doc_type"}}},
+				Match: map[string]string{"company_code": "company_code", "msg_id": "msg_id"}, Columns: []string{"part_no", "name", "size", "inline", "handling", "take", "doc_type", "contract_id"}}},
 			{Key: "weitergeleitet", Title: "Weitergeleitete Mails", Relation: &metamodel.Relation{Object: messageObject, ForeignKey: "parent_id",
 				Match: map[string]string{"company_code": "company_code", "parent_id": "msg_id"}, Columns: []string{"datum", "von", "subject", "status", "partner_id"}}},
 		},
@@ -136,6 +137,8 @@ func (m *Module) message() *crud.Entity {
 				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(true)},
 			{ActionConfig: metamodel.ActionConfig{Name: "partnerAdd", Label: "Adresse an Partner …", Icon: "icon-user", Record: true, FormState: true, Fields: partnerAddFields,
 				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(false)},
+			{ActionConfig: metamodel.ActionConfig{Name: "handlingAll", Label: "Verfahren für Anhänge …", Icon: "icon-paperclip", Record: true, Fields: []string{"sel_handling"}},
+				Handle: m.handlingAllAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "original", Label: "Original herunterladen (.eml)", Icon: "icon-download", Record: true}, Handle: m.originalAction},
 		},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
@@ -164,6 +167,7 @@ func (m *Module) part() *crud.Entity {
 			{Key: "size_label", Label: "Größe", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
 			{Key: "size", Label: "Größe (Bytes)", Type: tNum, ReadOnly: true},
 			{Key: "inline", Label: "Eingebettet", Type: tBool, ReadOnly: true, Listable: true},
+			{Key: "handling", Label: "Verfahren (leer = Übernehmen/Workflow wie unten)", Short: "Verfahren", Type: tText, Listable: true, Lookup: lookupHandling},
 			{Key: "take", Label: "Beim Zuordnen ins DMS übernehmen", Short: "Übernehmen", Type: tBool, Listable: true},
 			{Key: "workflow", Label: "Über den DMS-Eingang (Workflow: Erkennung, Rechnung, Buchung) statt direkt ablegen", Short: "Workflow", Type: tBool, Listable: true},
 			{Key: "doc_type", Label: "Dokumentart beim direkten Ablegen (leer = wie die Mail)", Short: "Dokumentart", Type: tText, Listable: true, Lookup: lookupDocType},
@@ -181,7 +185,7 @@ func (m *Module) part() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "ansicht", Title: "Ansicht", Viewer: true},
 			{Key: "datei", Title: "Datei", Fields: []string{"company_code", "msg_id", "part_no", "name", "content_type", "size_label", "inline", "content_id"}},
-			{Key: "ablage", Title: "Ablage im DMS", Fields: []string{"take", "workflow", "doc_type", "note"}},
+			{Key: "ablage", Title: "Ablage im DMS", Fields: []string{"handling", "take", "workflow", "doc_type", "note"}},
 			{Key: "bezuege", Title: "Eigene Bezüge (zusätzlich zu denen der Mail)", Fields: []string{"contract_id", "equipment_id", "point_id", "asset_id"}},
 		},
 		Routes: map[string]module.HandlerFunc{metamodel.ContentAction: m.partContentAction},
