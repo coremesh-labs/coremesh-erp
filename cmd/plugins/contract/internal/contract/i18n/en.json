@@ -599,6 +599,7 @@
   "contract.navigation.auswertungen": "Reports",
   "contract.navigation.buchung": "Posting",
   "contract.navigation.einstellungen": "Settings",
+  "contract.navigation.vertragstexte": "Contract texts",
   "contract.navigation.vertraege": "Contracts",
   "contract.Contract.actions.loanStatus": "Loan balance …",
   "contract.Contract.actions.contractAccount": "Contract account …",
