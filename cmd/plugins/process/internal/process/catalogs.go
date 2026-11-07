@@ -39,6 +39,10 @@ const (
 var (
 	statusKinds = []metamodel.Option{{Value: kindOpen, Label: "offen"}, {Value: kindWaiting, Label: "wartet (Erinnerungsdatum)"},
 		{Value: kindClosed, Label: "abgeschlossen"}}
+	// requiredRefs: Bezugsfelder des Vorgangs, die eine Vorgangsart zur Pflicht machen kann
+	requiredRefs = []metamodel.Option{{Value: "contract_id", Label: "Vertrag"}, {Value: "object_id", Label: "Mietobjekt / Einheit"},
+		{Value: "entity_id", Label: "Wirtschaftseinheit / WEG"}, {Value: "building_id", Label: "Gebäude"}, {Value: "asset_id", Label: "Objekt"},
+		{Value: "partner_id", Label: "Partner"}}
 	dueBases = []metamodel.Option{{Value: basisOpen, Label: "ab Eröffnung"}, {Value: basisPrev, Label: "ab dem vorigen Schritt"},
 		{Value: basisEvent, Label: "zum Stichtag (Tage vorher negativ)"}}
 )
@@ -65,6 +69,8 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "perspective", Label: "Perspektive", Type: tText, Listable: true, Lookup: catalogLookup("ProcessPerspective")},
 			crud.Field{Key: "children_first", Label: "Abschluss erst, wenn alle Teilvorgänge abgeschlossen sind", Short: "Teilvorgänge zuerst", Type: tBool},
 			crud.Field{Key: "event_label", Label: "Bedeutung des Stichtags (z. B. Auszugstermin, Versammlungstermin)", Short: "Stichtag", Type: tText},
+			crud.Field{Key: "no_follow_up", Label: "Ohne Wiedervorlage (laufendes Tagebuch: keine Wiedervorlage beim Eröffnen, kein Hinweis ohne Bewegung; eine Erinnerung von Hand bleibt möglich)",
+				Short: "Ohne Wiedervorlage", Type: tBool, Listable: true, Group: "Fristen"},
 			crud.Field{Key: "follow_up_days", Label: "Wiedervorlage nach Tagen (Vorschlag beim Eröffnen)", Short: "Wiedervorlage", Type: tNum, Group: "Fristen"},
 			crud.Field{Key: "ack_days", Label: "Eingangsbestätigung binnen Tagen (leer = keine)", Short: "Bestätigung", Type: tNum, Group: "Fristen"},
 			crud.Field{Key: "answer_days", Label: "Antwort bzw. Erledigung binnen Tagen (leer = keine)", Short: "Antwort", Type: tNum, Group: "Fristen"},
@@ -72,6 +78,10 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "escalate_days", Label: "Eskalation nach Tagen über der Frist (leer = keine)", Short: "Eskalation", Type: tNum, Group: "Fristen"},
 			crud.Field{Key: "escalate_to", Label: "Eskalation an (Benutzer, sonst der Vertreter des Vorgangs)", Short: "Eskalation an", Type: tText,
 				Group: "Fristen", Lookup: crud.LookupUser},
+			crud.Field{Key: "ref_required", Label: "Bezug Pflicht (z. B. Vertrag beim Tagebuch eines Mietverhältnisses; leer = keiner)", Short: "Bezug Pflicht",
+				Type: metamodel.TypeSelect, Options: requiredRefs, Group: "Bezug"},
+			crud.Field{Key: "one_per_ref", Label: "Je Bezug nur ein offener Vorgang dieser Art (z. B. ein Tagebuch je Mietvertrag)", Short: "Einer je Bezug",
+				Type: tBool, Group: "Bezug"},
 			crud.Field{Key: "keywords", Label: "Stichworte (für die spätere Zuordnung aus DMS und Mail, Komma)", Short: "Stichworte", Type: tText},
 			crud.Field{Key: "sheet_doc_type", Label: "Dokumentart, wenn der Vorgang als PDF ins DMS geht (z. B. für Sichten)", Short: "Dokumentart", Type: tText,
 				Lookup: lookupDocType},
@@ -140,6 +150,13 @@ func (m *Module) checkType(ctx context.Context, rec crud.Record) error {
 		if rec[k] != nil && toInt(rec[k]) < 0 {
 			return crud.Invalid("Tage dürfen nicht negativ sein")
 		}
+	}
+	rec["ref_required"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["ref_required"])))
+	if r := rec["ref_required"]; r != nil && !slices.ContainsFunc(requiredRefs, func(o metamodel.Option) bool { return o.Value == r }) {
+		return crud.Invalid("Bezug Pflicht %q: Vertrag, Mietobjekt, Wirtschaftseinheit, Gebäude, Objekt oder Partner", r)
+	}
+	if crud.AsBool(rec["one_per_ref"]) && rec["ref_required"] == nil {
+		return crud.Invalid("„Je Bezug nur ein offener Vorgang“ braucht „Bezug Pflicht“")
 	}
 	rec["escalate_to"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["escalate_to"])))
 	rec["sheet_doc_type"] = nilIfEmpty(trimUpper(rec["sheet_doc_type"]))
@@ -409,6 +426,9 @@ var catalogDefaults = map[string][]map[string]any{
 			"event_label": "Versammlungstermin", "follow_up_days": 14, "idle_days": 21, "escalate_days": 3},
 		{"code": "ETV_EIG", "name": "Eigentümerversammlung (Eigentümer)", "sheet_doc_type": "REPORT", "id_prefix": "EE", "perspective": "EIGENTUEMER",
 			"event_label": "Versammlungstermin", "follow_up_days": 7, "idle_days": 21, "escalate_days": 3, "keywords": "Einladung, Eigentümerversammlung, Tagesordnung"},
+		{"code": "MIETTAGEBUCH", "name": "Tagebuch Mietverhältnis", "sheet_doc_type": "REPORT", "id_prefix": "TB", "perspective": "VERWALTUNG",
+			"no_follow_up": true, "ref_required": "contract_id", "one_per_ref": true,
+			"note": "Laufende Notizen zum Mietvertrag (Anrufe, Absprachen, Beobachtungen) über „Eintrag …“; ohne Wiedervorlage und Fristen, bleibt offen, solange der Vertrag läuft"},
 		{"code": "AUSHANG", "name": "Aushang an die Mieter (z. B. Wasser abgestellt)", "sheet_doc_type": "REPORT", "id_prefix": "AH", "perspective": "VERWALTUNG",
 			"event_label": "Termin", "follow_up_days": 7, "tenant_notice": true, "keywords": "Aushang, Hinweis, abgestellt, Abschaltung, Unterbrechung",
 			"note": "Betreff und Beschreibung erscheinen in der Mieter-App beim Gebäude bzw. der Wirtschaftseinheit, im Zeitraum „Aushang von/bis“"},

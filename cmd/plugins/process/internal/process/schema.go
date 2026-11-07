@@ -33,7 +33,16 @@ var catalogTables = []catalogTable{
   column "tenant_notice" {
     type = boolean
     null = true
-  }` +
+  }
+  # seit 0.9.0: laufendes Tagebuch ohne Wiedervorlage; Bezug Pflicht; je Bezug ein offener Vorgang
+  column "no_follow_up" {
+    type = boolean
+    null = true
+  }
+  column "one_per_ref" {
+    type = boolean
+    null = true
+  }` + optional("ref_required") +
 
 		intCols("follow_up_days", "ack_days", "answer_days", "idle_days", "escalate_days")},
 	{Table: "status", Object: "ProcessStatus", Title: "Status der Vorgänge", Extra: `
