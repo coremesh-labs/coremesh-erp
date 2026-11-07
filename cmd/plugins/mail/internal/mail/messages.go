@@ -114,6 +114,8 @@ func (m *Module) message() *crud.Entity {
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Vorgang zuordnen …", Icon: "icon-link", Record: true, FormState: true, Fields: assignFields,
 				Requires: []string{"Process"}, Bulk: true}, Handle: m.decideAction(actAssign)},
+			// seit 0.5.6 vorn: ohne „Weitere ▾“ sichtbar
+			{ActionConfig: metamodel.ActionConfig{Name: "reply", Label: "Antworten …", Icon: "icon-reply", Record: true}, Handle: m.replyAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "diary", Label: "Ins Tagebuch …", Icon: "icon-book", Record: true, FormState: true, Fields: diaryFields,
 				Requires: []string{"Process", "Contract"}, Bulk: true}, Handle: m.decideAction(actDiary)},
 			{ActionConfig: metamodel.ActionConfig{Name: "newProcess", Label: "Neuer Vorgang …", Icon: "icon-plus", Record: true, FormState: true, Fields: newProcFields,
@@ -132,7 +134,6 @@ func (m *Module) message() *crud.Entity {
 				Handle: m.trashAllAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "always", Label: "Immer so …", Icon: "icon-filter", Record: true, FormState: true, Fields: alwaysFields},
 				Handle: m.alwaysAction},
-			{ActionConfig: metamodel.ActionConfig{Name: "reply", Label: "Antworten …", Icon: "icon-reply", Record: true}, Handle: m.replyAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "partnerNew", Label: "Partner anlegen …", Icon: "icon-user-plus", Record: true, FormState: true, Fields: partnerNewFields,
 				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(true)},
 			{ActionConfig: metamodel.ActionConfig{Name: "partnerAdd", Label: "Adresse an Partner …", Icon: "icon-user", Record: true, FormState: true, Fields: partnerAddFields,
