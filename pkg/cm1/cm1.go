@@ -236,6 +236,22 @@ func Open(path string, b []byte, sig map[string]ed25519.PublicKey, ids map[strin
 			return h, nil, ErrSig
 		}
 	}
+	return decode(f, ids)
+}
+
+// OpenUnverified entschlüsselt eine Datei ohne Signaturprüfung – nur zur Anzeige einer
+// Nachricht, die die Prüfung nicht bestanden hat (Kontrolle im Eingang). Das Ergebnis
+// ist nicht vertrauenswürdig und wird nie verarbeitet.
+func OpenUnverified(b []byte, ids map[string]age.Identity) (Header, []byte, error) {
+	f, err := Parse(b)
+	if err != nil {
+		return Header{}, nil, err
+	}
+	return decode(f, ids)
+}
+
+func decode(f *File, ids map[string]age.Identity) (Header, []byte, error) {
+	h := f.Header
 	packed := f.Body
 	if h.Key != "" {
 		id, ok := ids[h.Key]

@@ -1256,45 +1256,65 @@ func (m *Module) startTimer() {
 	if m.cfg.CheckMinutes < 0 {
 		return
 	}
-	every := time.Duration(m.cfg.CheckMinutes) * time.Minute
+	every := m.cfg.CheckMinutes
 	if every == 0 {
-		every = 15 * time.Minute
+		every = 15
 	}
 	m.stop = make(chan struct{})
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
 		first := time.NewTimer(2 * time.Minute) // nach dem Start (Schema angepasst)
-		tick := time.NewTicker(every)
+		tick := time.NewTicker(time.Minute)     // Rückkanal im Takt der Ablage; Sichten alle every Minuten
 		defer first.Stop()
 		defer tick.Stop()
+		started, n := false, 0
 		for {
 			select {
 			case <-m.stop:
 				return
 			case <-first.C:
-				m.systemTick()
+				started, n = true, 0
+				m.systemTick("")
 			case <-tick.C:
-				m.systemTick()
+				if !started {
+					continue
+				}
+				if n++; n%every == 0 {
+					m.systemTick("")
+				} else {
+					m.systemTick(tickInbox)
+				}
 			}
 		}
 	}()
 }
 
+const tickInbox = "inbox"
+
 // systemTick: Der Zeitgeber läuft außerhalb einer Anfrage – der Host nimmt Datenbank und
 // Dienste nur in einer Anfrage an. Darum eine eigene Systemanfrage (ingress: true) an
-// ExportSetup.tick; dort läuft tick wie jede Aktion (mit Transaktionen).
-func (m *Module) systemTick() {
+// ExportSetup.tick; dort läuft tick wie jede Aktion (mit Transaktionen). part "inbox":
+// nur der Rückkanal (jede Minute; je Ablage im eingestellten Takt).
+func (m *Module) systemTick(part string) {
 	ctx := sdk.WithCall(context.Background(), sdk.CallContext{RequestID: "export-timer-" + crud.NewID(), Metadata: map[string]string{"ingress": Name}})
-	if _, err := m.services.Call(ctx, setupObject, "tick", map[string]any{}); err != nil {
+	if _, err := m.services.Call(ctx, setupObject, "tick", map[string]any{"part": part}); err != nil {
 		m.log.Warn("Zeitgeber der Sichten", "error", err)
 	}
 }
 
 // tickAction: ExportSetup.tick – nur als Systemanfrage (Zeitgeber).
-func (m *Module) tickAction(ctx context.Context, _ sdk.Request) (sdk.Response, error) {
+func (m *Module) tickAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	if userOf(ctx) != "" {
 		return sdk.Response{}, fmt.Errorf("%w: ExportSetup.tick ist dem Zeitgeber vorbehalten – „Zusammenstellen …“ an der Sicht", sdk.ErrPermissionDenied)
+	}
+	var in struct {
+		Part string `json:"part"`
+	}
+	_ = sdk.Decode(req.Payload, &in)
+	if in.Part == tickInbox {
+		m.inboxTick(ctx)
+		return sdk.Response{Payload: map[string]any{"message": "Rückkanal geprüft"}}, nil
 	}
 	m.tick(ctx)
 	return sdk.Response{Payload: map[string]any{"message": "Sichten geprüft"}}, nil

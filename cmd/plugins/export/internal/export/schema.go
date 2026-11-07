@@ -111,7 +111,9 @@ table "export__target" {
 	// seit 0.5.0: Modulliste (Fassung, Inhalt) und App-Verzeichnis
 	"modules_hash", "app_path", "app_sha", "app_at",
 	// seit 0.7.0: Cloudflare R2 (Konto, Bucket, Access Key ID; das Secret in export__secret)
-	"r2_account", "r2_bucket", "r2_key_id") + intCols("keep_days", "warn_mb", "modules_version") + catalogTail + `
+	"r2_account", "r2_bucket", "r2_key_id") + intCols("keep_days", "warn_mb", "modules_version",
+	// seit 0.11.0: Rückkanal (abholen, wiederholen, aufbewahren)
+	"msg_minutes", "msg_retries", "msg_retry_minutes", "msg_keep_days") + catalogTail + `
 # Gespeicherte Sicht, z. B. „Steuerbüro 2025“.
 table "export__view" {
   schema = schema.main
@@ -261,8 +263,10 @@ table "export__message" {
   column "path"         { type = text }
   column "target"       { type = text }
   column "received_at"  { type = text }
-  column "status"       { type = text }` + optional("message_id", "participant_id", "art", "module_id", "object_id", "sent_at", "result", "processed_at") +
-	intCols("device_no", "attempts", "size") + `
+  column "status"       { type = text }` + optional("message_id", "participant_id", "art", "module_id", "object_id", "sent_at", "result", "processed_at",
+	// seit 0.11.0: Eingangsqueue (Objekt, Reihenfolge, Wiederholung, Inhalt)
+	"queue_key", "next_at", "signed_by", "content") +
+	intCols("device_no", "attempts", "size", "queue_ts") + `
   primary_key { columns = [column.company_code, column.path] }
 }
 
