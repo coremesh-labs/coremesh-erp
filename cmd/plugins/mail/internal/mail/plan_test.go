@@ -93,3 +93,28 @@ func TestPlanFields(t *testing.T) {
 		t.Fatalf("Häkchen löschen vorbelegt: %q", *v)
 	}
 }
+
+// seit 0.6.4: „Neuer Vorgang …“ legt den Vorgang gleich an und merkt die Mail ihm zugeordnet vor.
+func TestPlanNewProcessCreatesNow(t *testing.T) {
+	w := newWorld(t, 100)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	id := w.msgID("Weinprobe")
+	before := len(w.h.processes)
+	r := w.must(messageObject, "newProcess", map[string]any{"id": id, "data": map[string]any{"sel_type": "SCHADEN", "sel_subject": "Fass in Auerbachs Keller"}})
+	if len(w.h.processes) != before+1 {
+		t.Fatalf("Vorgang nicht angelegt: %v", r["message"])
+	}
+	if !strings.Contains(r["message"].(string), "angelegt") {
+		t.Fatalf("Meldung: %v", r["message"])
+	}
+	if s := w.str("SELECT plan_action || '|' || COALESCE(plan_process, '') FROM mail__message WHERE subject = 'Weinprobe'"); !strings.HasPrefix(s, "assign|") || s == "assign|" {
+		t.Fatalf("Vormerkung: %s", s)
+	}
+	if len(w.h.stored) != 0 {
+		t.Fatal("schon abgelegt")
+	}
+	w.must(messageObject, "file", map[string]any{"id": id})
+	if len(w.h.processes) != before+1 || len(w.h.entries) != 1 {
+		t.Fatalf("beim Ablegen: %d Vorgänge, %d Verlauf", len(w.h.processes), len(w.h.entries))
+	}
+}
