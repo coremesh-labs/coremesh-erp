@@ -81,7 +81,9 @@ table "mail__mailbox" {
 	// seit 0.3.4: Partner über die Domain; allgemeine Maildienste (Vorgabe, am Postfach änderbar)
 	flag("partner_exact_only", false) +
 	// seit 0.5.0: Empfangsbestätigung (Ablage des Moduls Sichten, Bestätigungslink) und Lesebestätigung
-	optional("track_target") + optNum("track_minutes") + flag("no_mdn", false) + flag("no_confirm_link", false) + `
+	optional("track_target") +
+	// 0.5.0 Signaturbild, seit 0.5.1 ungenutzt (Spalten bleiben – der Host löscht keine Spalten)
+	optional("sig_image", "sig_image_type") + optNum("track_minutes") + flag("no_mdn", false) + flag("no_confirm_link", false) + `
   column "confirm_text" {
     type    = text
     null    = true
@@ -201,7 +203,9 @@ table "mail__outgoing" {
 	"reply_msg", "in_reply_to", "refs_ident", "message_ident", "sent_at", "sent_by", "error", "document_id", "document_name", "seen_id",
 	"created_by", "changed_at", "changed_by",
 	// seit 0.5.0: Empfangsbestätigung
-	"track_id", "confirmed_at") + `
+	"track_id", "confirmed_at",
+	// 0.5.0 „geöffnet“, seit 0.5.1 ungenutzt
+	"opened_at") + optNum("open_count") + `
   primary_key { columns = [column.company_code, column.out_id] }
   index "mail__outgoing_track" {
     columns = [column.company_code, column.track_id]
