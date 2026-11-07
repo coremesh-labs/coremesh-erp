@@ -17,7 +17,7 @@ import (
 //   - STORE: direkt ablegen, mit Dokumentart (leer = wie die Mail) und Ablage: fest, „wie bei
 //     Dokumentart …“ (z. B. eine Vollmacht in die Ablage des Mietvertrags: Dokumentart
 //     Sonstiges, Ablage wie Vertrag) oder vom DMS ermittelt; Bezüge der Mail (Vorgang,
-//     Vertrag) und des Anhangs; „nur mit Vertrag“ verlangt einen Vertrag;
+//     Vertrag) und des Anhangs; „nur mit Vertrag“ bzw. „nur mit Vorgang“ (seit 0.4.1) verlangt ihn;
 //   - WORKFLOW: in einen DMS-Eingang (Workflow des Eingangs, z. B. SCANS oder PDF);
 //   - SKIP: nicht übernehmen.
 //
@@ -58,6 +58,8 @@ func (m *Module) handling() *crud.Entity {
 				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hdStore}}},
 			{Key: "need_contract", Label: "Nur mit Vertrag (Vertrag der Mail bzw. des Anhangs; Bezug am Dokument)", Short: "Vertrag nötig", Type: tBool, Listable: true,
 				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hdStore}}},
+			{Key: "need_process", Label: "Nur mit Vorgang (Vorgang der Mail; Bezug am Dokument, bei der Ablage mit Ordner je Vorgang dessen Ordner)", Short: "Vorgang nötig",
+				Type: tBool, Listable: true, ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hdStore}}},
 			{Key: "dms_inbox", Label: "DMS-Eingang (sein Workflow verarbeitet den Anhang)", Short: "DMS-Eingang", Type: tText, Listable: true, Lookup: lookupDmsInbox,
 				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hdWorkflow}}},
 			{Key: "match", Label: "Beim Abruf vorschlagen für Dateien (Muster, z. B. *.pdf, Rechnung*; durch Komma; leer = nie)", Short: "Vorschlag für", Type: tText, Listable: true},
@@ -107,20 +109,20 @@ func patterns(s string) []string {
 
 type mailHandling struct {
 	Code, Name, Kind, DocType, AccountDocType, FileAccount, Inbox string
-	NeedContract                                                  bool
+	NeedContract, NeedProcess                                     bool
 	Match                                                         []string
 }
 
 func (m *Module) handlings(ctx context.Context, cc string) (map[string]*mailHandling, []*mailHandling, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, kind, COALESCE(doc_type, ''), COALESCE(account_doc_type, ''), COALESCE(file_account, ''),
-		COALESCE(dms_inbox, ''), need_contract, COALESCE(match, '') FROM mail__handling WHERE company_code = ? AND is_active = ? ORDER BY sort_order, code`, cc, true)
+		COALESCE(dms_inbox, ''), need_contract, COALESCE(match, ''), need_process FROM mail__handling WHERE company_code = ? AND is_active = ? ORDER BY sort_order, code`, cc, true)
 	if err != nil {
 		return nil, nil, err
 	}
 	by := map[string]*mailHandling{}
 	var order []*mailHandling
 	for _, r := range res.Rows {
-		h := &mailHandling{crud.Str(r[0]), crud.Str(r[1]), crud.Str(r[2]), crud.Str(r[3]), crud.Str(r[4]), crud.Str(r[5]), crud.Str(r[6]), toBool(r[7]), patterns(crud.Str(r[8]))}
+		h := &mailHandling{crud.Str(r[0]), crud.Str(r[1]), crud.Str(r[2]), crud.Str(r[3]), crud.Str(r[4]), crud.Str(r[5]), crud.Str(r[6]), toBool(r[7]), toBool(r[9]), patterns(crud.Str(r[8]))}
 		by[h.Code] = h
 		order = append(order, h)
 	}
@@ -157,12 +159,17 @@ func (m *Module) handlingExamplesAction(ctx context.Context, req sdk.Request) (s
 		return sdk.Response{}, err
 	}
 	type ex struct {
-		code, name, kind, accountDocType, inbox, match string
-		needContract                                   bool
+		code, name, kind, accountDocType, inbox, match, account string
+		needContract, needProcess                               bool
 	}
 	list := []ex{{code: "DMS", name: "Ins DMS (Dokumentart wie die Mail)", kind: hdStore}}
 	if m.docTypeExists(ctx, "CONTRACT") {
 		list = append(list, ex{code: "VERTRAG", name: "Zum Vertrag (in die Ablage des Vertrags)", kind: hdStore, accountDocType: "CONTRACT", needContract: true})
+	}
+	// Ablage mit Ordner je Vorgang (z. B. 0.9.0 Vorgänge in Bearbeitung)
+	if accs, err := m.list(ctx, "DmsFileAccount", map[string]any{"folder_object": "Process"}, 5); err == nil && len(accs) > 0 {
+		list = append(list, ex{code: "VORGANG", name: "Zum Vorgang (Ordner des Vorgangs in " + crud.Str(accs[0]["number"]) + " " + crud.Str(accs[0]["name"]) + ")",
+			kind: hdStore, account: crud.Str(accs[0]["number"]), needProcess: true})
 	}
 	if inboxes, err := m.list(ctx, "DmsInbox", map[string]any{"company_code": cc}, 200); err == nil {
 		for _, ib := range inboxes {
@@ -186,7 +193,8 @@ func (m *Module) handlingExamplesAction(ctx context.Context, req sdk.Request) (s
 			continue
 		}
 		if err := m.insertRow(ctx, "mail__handling", map[string]any{"company_code": cc, "code": e.code, "name": e.name, "kind": e.kind,
-			"account_doc_type": nilIfEmpty(e.accountDocType), "dms_inbox": nilIfEmpty(e.inbox), "need_contract": e.needContract, "match": nilIfEmpty(e.match),
+			"account_doc_type": nilIfEmpty(e.accountDocType), "dms_inbox": nilIfEmpty(e.inbox), "need_contract": e.needContract, "need_process": e.needProcess,
+			"file_account": nilIfEmpty(e.account), "match": nilIfEmpty(e.match),
 			"sort_order": (i + 1) * 10, "is_active": true, "changed_at": m.stamp(), "changed_by": nilIfEmpty(userOf(ctx))}); err != nil {
 			return sdk.Response{}, err
 		}

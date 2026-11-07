@@ -223,7 +223,7 @@ table "mail__handling" {
   column "code"         { type = text }
   column "name"         { type = text }
   column "kind"         { type = text }` + optional("doc_type", "account_doc_type", "file_account", "dms_inbox", "match", "changed_at", "changed_by") +
-	flag("need_contract", false) + `
+	flag("need_contract", false) + flag("need_process", false) + `
   column "sort_order" {
     type    = bigint
     default = 0

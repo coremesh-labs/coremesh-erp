@@ -3,7 +3,7 @@
 # gezielt aufräumen (vormerken, dann in den Papierkorb). Setzt nur das DMS voraus.
 plugins:
   mail:
-    version: 0.4.0
+    version: 0.4.1
     # Zeitgeber: eigene Systemanfrage an MailSetup.tick („Abrufen alle … Minuten“ am Postfach).
     ingress: true
     databases:

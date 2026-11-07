@@ -339,6 +339,9 @@ func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbo
 			if h.NeedContract && !slices.ContainsFunc(refs, func(x ref) bool { return x.Object == "Contract" }) {
 				return n, docs, crud.Invalid("Anhang %s: Verfahren „%s“ braucht einen Vertrag – beim Zuordnen bzw. am Anhang den Vertrag wählen", p.Name, h.Name)
 			}
+			if h.NeedProcess && !slices.ContainsFunc(refs, func(x ref) bool { return x.Object == "Process" }) {
+				return n, docs, crud.Invalid("Anhang %s: Verfahren „%s“ braucht einen Vorgang – mit „Vorgang zuordnen …“, „Neuer Vorgang …“ bzw. „Ins Tagebuch …“ zuordnen", p.Name, h.Name)
+			}
 		}
 		var id string
 		if workflow {
