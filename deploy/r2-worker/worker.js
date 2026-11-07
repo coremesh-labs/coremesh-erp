@@ -8,54 +8,77 @@
 //        (cm1, Art message, verschlüsselt für den Server, signiert vom Gerät). Der Worker
 //        prüft nur Form und Größe und legt sie in r/ ab; lesen kann er sie nicht, prüfen
 //        (Gerät, Signatur, Berechtigung) tut der Server beim Abholen. Schon vorhanden: 200.
-//   GET  /t/<id>.png                         Nachverfolgung einer Mail (seit export 0.12.0): liefert das
-//        Signaturbild (bzw. ein unsichtbares Pixel) und legt e/<ms>-<id>-open ab – nur für
-//        Kennungen, die der Server beim Senden als k/<id> angelegt hat.
-//   POST /c/<id>                             Empfangsbestätigung (Seite app/receipt.html) → e/<ms>-<id>-confirm
+//   GET  /c/<id>                             Bestätigung (seit export 0.12.0, z. B. Empfang einer Mail):
+//        Seite mit Knopf; Texte aus k/<id> (JSON, legt der Server an), sonst Vorgaben.
+//   POST /c/<id>                             bestätigen → e/<ms>-<id>-confirm (einmal je Kennung);
+//        Linkprüfer der Mailprogramme rufen nur GET auf und bestätigen daher nichts.
 // Zwischenspeicher-Regeln kommen vom Server (Cache-Control beim Hochladen).
 // Bindung: ABLAGE = der Bucket (wrangler.toml bzw. Einstellungen des Workers).
 
 const ALLOWED = /^(i\/[A-Za-z0-9._-]+|[om]\/[0-9a-f]{64}|app\/[A-Za-z0-9._\/-]*)$/;
 const MESSAGE = /^r\/[A-Za-z0-9_-]{16,64}$/;
 const MAX_MESSAGE = 1024 * 1024; // 1 MB
-const TRACK_ID = /^[A-Za-z0-9_-]{16,64}$/;
-const MAX_EVENTS = 50; // je Kennung höchstens so viele Ereignisse (Schutz vor Missbrauch)
-// 1×1 transparentes PNG
-const PIXEL = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+const CONFIRM_ID = /^[A-Za-z0-9_-]{16,64}$/;
+// Vorgaben der Bestätigungsseite; k/<id> kann jeden Text ersetzen (title, text, button, done, again).
+const CONFIRM_TEXT = {
+  title: "Bestätigung",
+  text: "Mit einem Klick bestätigen Sie den Erhalt.",
+  button: "Bestätigen",
+  done: "Vielen Dank – bestätigt.",
+  again: "Das wurde bereits bestätigt – vielen Dank.",
+  unknown: "Dieser Link ist ungültig oder abgelaufen.",
+  privacy: "Gespeichert werden nur die Kennung, der Zeitpunkt und die Browserkennung.",
+};
 
-// trackEvent: Ereignis zu einer bekannten Kennung ablegen; liefert k/<id> (JSON) oder null.
-async function trackEvent(env, id, kind, request) {
-  const k = await env.ABLAGE.get("k/" + id);
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// confirmPage: HTML ohne Skript; state = form | done | again | unknown.
+function confirmPage(info, state, status) {
+  const t = { ...CONFIRM_TEXT, ...(info || {}) };
+  const rows = [];
+  if (t.from) rows.push(`<tr><th>Von</th><td>${esc(t.from)}</td></tr>`);
+  if (t.subject) rows.push(`<tr><th>Betreff</th><td>${esc(t.subject)}</td></tr>`);
+  if (t.sent) rows.push(`<tr><th>Gesendet</th><td>${esc(t.sent)}</td></tr>`);
+  let main;
+  if (state === "form") {
+    main = `<p>${esc(t.text)}</p><form method="post"><button type="submit">${esc(t.button)}</button></form>`;
+  } else {
+    main = `<p class="${state === "unknown" ? "err" : "ok"}">${esc(t[state])}</p>`;
+  }
+  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>${esc(t.title)}</title>
+<style>:root{color-scheme:light dark}body{font-family:system-ui,Arial,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.5}
+table{border-collapse:collapse;margin:1rem 0}th{text-align:left;padding:.2rem 1rem .2rem 0;font-weight:600}td{padding:.2rem 0}
+button{font-size:1.1rem;padding:.7rem 1.4rem;border-radius:8px;border:0;background:#2f6fd6;color:#fff;cursor:pointer}
+.ok{color:#1a7f37;font-weight:600}.err{color:#b42318}small{color:#777}</style></head>
+<body><h1>${esc(t.title)}</h1>${rows.length ? "<table>" + rows.join("") + "</table>" : ""}${main}<p><small>${esc(t.privacy)}</small></p></body></html>`;
+  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+}
+
+// confirm: GET zeigt die Seite, POST bestätigt (einmal; vermerkt in k/<id>).
+async function confirm(request, env, id) {
+  const k = CONFIRM_ID.test(id) ? await env.ABLAGE.get("k/" + id) : null;
   if (k === null) {
-    return null;
+    return confirmPage(null, "unknown", 404);
   }
   let info = {};
   try {
     info = JSON.parse(await k.text());
   } catch {}
-  const listed = await env.ABLAGE.list({ prefix: "e/", limit: 1000 });
-  const mine = listed.objects.filter((o) => o.key.includes("-" + id + "-")).length;
-  if (mine < MAX_EVENTS) {
-    const body = JSON.stringify({ kind, id, at: new Date().toISOString(), agent: (request.headers.get("User-Agent") || "").slice(0, 200) });
-    await env.ABLAGE.put("e/" + Date.now() + "-" + id + "-" + kind, body, { httpMetadata: { contentType: "application/json" } });
+  if (info.confirmed_at) {
+    return confirmPage(info, "again", 200);
   }
-  return info;
-}
-
-// trackImage: Signaturbild der Mail (s/… aus k/<id>) bzw. Pixel; nie zwischenspeichern.
-async function trackImage(env, id, request) {
-  const headers = new Headers({ "Cache-Control": "no-store, max-age=0", "X-Content-Type-Options": "nosniff" });
-  const info = TRACK_ID.test(id) ? await trackEvent(env, id, "open", request) : null;
-  if (info && info.img && /^s\/[0-9a-f]{64}\.(png|jpg|gif)$/.test(info.img)) {
-    const obj = await env.ABLAGE.get(info.img);
-    if (obj !== null) {
-      obj.writeHttpMetadata(headers);
-      headers.set("Cache-Control", "no-store, max-age=0");
-      return new Response(request.method === "HEAD" ? null : obj.body, { status: 200, headers });
-    }
+  if (request.method !== "POST") {
+    return confirmPage(info, "form", 200);
   }
-  headers.set("Content-Type", "image/png");
-  return new Response(request.method === "HEAD" ? null : PIXEL, { status: 200, headers });
+  const at = new Date().toISOString();
+  const body = JSON.stringify({ kind: "confirm", id, at, agent: (request.headers.get("User-Agent") || "").slice(0, 200) });
+  await env.ABLAGE.put("e/" + Date.now() + "-" + id + "-confirm", body, { httpMetadata: { contentType: "application/json" } });
+  info.confirmed_at = at;
+  await env.ABLAGE.put("k/" + id, JSON.stringify(info), { httpMetadata: { contentType: "application/json" } });
+  return confirmPage(info, "done", 200);
 }
 
 // postMessage: Form prüfen (cm1-Kopf: Art message, Pfad = Adresse, signiert), ablegen.
@@ -95,12 +118,8 @@ async function postMessage(request, env, key) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname.startsWith("/c/")) {
-      const id = url.pathname.slice(3);
-      if (!TRACK_ID.test(id) || (await trackEvent(env, id, "confirm", request)) === null) {
-        return new Response("Unbekannte Kennung", { status: 404 });
-      }
-      return new Response("Bestätigt", { status: 201 });
+    if (url.pathname.startsWith("/c/") && (request.method === "GET" || request.method === "POST")) {
+      return confirm(request, env, url.pathname.slice(3));
     }
     if (request.method === "POST") {
       const key = decodeURIComponent(url.pathname).replace(/^\/+/, "");
@@ -113,10 +132,6 @@ export default {
       return new Response("Nicht erlaubt", { status: 405, headers: { Allow: "GET, HEAD, POST" } });
     }
     let key = decodeURIComponent(url.pathname).replace(/^\/+/, "");
-    const track = /^t\/([A-Za-z0-9_-]+)\.(png|gif|jpg)$/.exec(key);
-    if (track) {
-      return trackImage(env, track[1], request);
-    }
     if (key === "" || key === "app") {
       return Response.redirect(url.origin + "/app/", 302);
     }

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -21,7 +22,7 @@ func TestTrack(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "k", "abcdefghijklmnop1234")); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"i/start", "../x", "k/kurz", "app/index.html"} {
+	for _, p := range []string{"i/start", "../x", "k/kurz", "app/index.html", "app/receipt.html", "s/" + strings.Repeat("a", 64) + ".png"} {
 		if _, err := e.call(targetObject, "trackPut", map[string]any{"company_code": "1000", "code": "APP", "path": p, "content": b64}); err == nil {
 			t.Errorf("Pfad %s angenommen", p)
 		}

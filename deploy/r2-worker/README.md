@@ -24,16 +24,17 @@ und legt sie unter `r/` in den Bucket. Lesen kann sie von außen niemand; der Se
 seinem R2-Token ab und löscht sie danach. Nach einer Änderung an `worker.js`: im Dashboard
 Worker `vuv` → „Code bearbeiten“ → Inhalt ersetzen → Bereitstellen.
 
-## Nachverfolgung von Mails (seit export 0.12.0, mail 0.5.0)
+## Bestätigungen (seit export 0.12.0, z. B. Empfang einer Mail, mail 0.5.0)
 
-- `GET /t/<Kennung>.png` – liefert das Signaturbild des Postfachs (`s/<sha256>.<ext>`) bzw. ein
-  unsichtbares Pixel und legt ein Ereignis `e/<ms>-<Kennung>-open` ab.
-- `POST /c/<Kennung>` – Empfangsbestätigung von der Seite `app/receipt.html` (Knopf, kein bloßer
-  Linkaufruf – Linkprüfer der Mailprogramme lösen nichts aus) → `e/<ms>-<Kennung>-confirm`.
+- `GET /c/<Kennung>` – Seite mit Knopf. Die Texte (title, text, button, done, again, dazu from,
+  subject, sent) kommen aus `k/<Kennung>`, einem kleinen JSON, das der Server anlegt. Fehlt ein
+  Text, gilt die Vorgabe im Worker. Eine Seite wird dafür nicht hochgeladen.
+- `POST /c/<Kennung>` – der Knopf (Formular, ohne Skript) → `e/<ms>-<Kennung>-confirm`, einmal je
+  Kennung (vermerkt in `k/<Kennung>`). Linkprüfer der Mailprogramme rufen nur GET auf.
 
-Ereignisse gibt es nur für Kennungen, die der Server beim Senden angelegt hat (`k/<Kennung>`),
-höchstens 50 je Kennung. Der Server holt `e/` ab und löscht die Einträge. Gespeichert werden
-Kennung, Zeitpunkt und Browserkennung, keine IP-Adresse.
+Unbekannte Kennungen zeigen „Link ungültig“. Der Server holt `e/` ab und löscht die Einträge.
+Gespeichert werden Kennung, Zeitpunkt und Browserkennung, keine IP-Adresse. `k/` ist von außen
+nicht lesbar.
 
 ## Alternativ mit wrangler (braucht Node.js)
 

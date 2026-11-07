@@ -12,20 +12,17 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 )
 
-// Nachverfolgung von Mails (seit 0.12.0) – Dienste für das Plugin mail an einer Ablage
-// (Ziel OBJECTSTORE). Der Worker vor dem Bucket (deploy/r2-worker) liefert
+// Bestätigungen (seit 0.12.0, z. B. Empfang einer Mail im Plugin mail) an einer Ablage
+// (Ziel OBJECTSTORE). Der Worker vor dem Bucket (deploy/r2-worker) zeigt unter GET /c/<id>
+// eine Seite mit Knopf (Texte aus k/<id>) und legt beim POST e/<ms>-<id>-confirm ab – nur,
+// wenn k/<id> existiert. Hochgeladen wird je Bestätigung nur dieses kleine JSON.
 //
-//	GET  /t/<id>.png   das Signaturbild der Mail (bzw. ein unsichtbares Pixel) und legt
-//	                   e/<ms>-<id>-open ab – nur, wenn k/<id> existiert;
-//	POST /c/<id>       Empfangsbestätigung von der Seite app/receipt.html → e/<ms>-<id>-confirm.
-//
-// trackPut: {company_code, code, path, content (Base64), content_type} – nur die Pfade
-// k/<id> (Kennung einer gesendeten Mail), s/<sha256>.<png|jpg|gif> (Signaturbild) und
-// app/receipt.html (Bestätigungsseite). Antwort {"public_url"}.
+// trackPut: {company_code, code, path, content (Base64), content_type} – nur Pfade k/<id>.
+// Antwort {"public_url"}.
 // trackEvents: {company_code, code} – Ereignisse e/… lesen und in der Ablage löschen.
 // Antwort {"items": [{"path", "body"}], "public_url"}.
 
-var trackPathRe = regexp.MustCompile(`^(k/[A-Za-z0-9_-]{16,64}|s/[0-9a-f]{64}\.(png|jpg|gif)|app/receipt\.html)$`)
+var trackPathRe = regexp.MustCompile(`^k/[A-Za-z0-9_-]{16,64}$`)
 
 const trackEventPrefix = "e/"
 
@@ -72,8 +69,8 @@ func (m *Module) trackPutAction(ctx context.Context, req sdk.Request) (sdk.Respo
 		return sdk.Response{}, crud.Invalid("Pfad %q ist für die Nachverfolgung nicht erlaubt", in.Path)
 	}
 	b, err := base64.StdEncoding.DecodeString(in.Content)
-	if err != nil || len(b) > 512*1024 {
-		return sdk.Response{}, crud.Invalid("Inhalt: Base64 bis 512 KB erwartet")
+	if err != nil || len(b) > 16*1024 {
+		return sdk.Response{}, crud.Invalid("Inhalt: Base64 bis 16 KB erwartet")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
