@@ -185,7 +185,7 @@
   "process.ProcessStep.fields.company_code": "Company code",
   "process.ProcessStep.fields.company_code.short": "CoCd",
   "process.ProcessStep.fields.done_by": "Done by",
-  "process.ProcessStep.fields.done_on": "Done on",
+  "process.ProcessStep.fields.done_on": "Completed on",
   "process.ProcessStep.fields.due_basis": "Deadline from",
   "process.ProcessStep.fields.due_date": "Deadline (empty = from the basis)",
   "process.ProcessStep.fields.due_date.short": "Deadline",
@@ -300,5 +300,18 @@
   "process.ProcessType.fields.tenant_notice.short": "Notice",
   "process.ProcessEntryKind.fields.app_note": "For notes from the app (back channel)",
   "process.ProcessEntryKind.fields.app_note.short": "App",
-  "process.ProcessNotice.options.kind.APP_NOTE": "Note from the app"
+  "process.ProcessNotice.options.kind.APP_NOTE": "Note from the app",
+  "process.ProcessType.fields.no_follow_up": "Without follow-up (ongoing diary: no follow-up when opened, no notice when inactive; a manual reminder remains possible)",
+  "process.ProcessType.fields.no_follow_up.short": "Without follow-up",
+  "process.ProcessType.fields.one_per_ref": "Only one open process of this type per reference (e.g. one diary per lease)",
+  "process.ProcessType.fields.one_per_ref.short": "One per reference",
+  "process.ProcessType.fields.ref_required": "Reference required (e.g. contract for the diary of a tenancy; empty = none)",
+  "process.ProcessType.fields.ref_required.short": "Reference required",
+  "process.ProcessType.groups.bezug": "Reference",
+  "process.ProcessType.options.ref_required.asset_id": "Asset",
+  "process.ProcessType.options.ref_required.building_id": "Building",
+  "process.ProcessType.options.ref_required.contract_id": "Contract",
+  "process.ProcessType.options.ref_required.entity_id": "Business entity / owners' association",
+  "process.ProcessType.options.ref_required.object_id": "Rental unit",
+  "process.ProcessType.options.ref_required.partner_id": "Partner"
 }

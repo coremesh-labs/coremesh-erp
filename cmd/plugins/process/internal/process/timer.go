@@ -86,11 +86,11 @@ func (m *Module) checkDue(ctx context.Context) (dueResult, error) {
 	var out dueResult
 	today := m.today()
 	res, err := m.db.Query(ctx, `SELECT p.company_code, p.process_id, p.subject, p.assignee, p.deputy, p.next_due, p.next_step, p.escalation,
-			p.last_activity, t.escalate_days, t.escalate_to, t.idle_days
+			p.last_activity, t.escalate_days, t.escalate_to, CASE WHEN t.no_follow_up = ? THEN NULL ELSE t.idle_days END
 		FROM process__process p
 		JOIN process__status s ON s.company_code = p.company_code AND s.code = p.status
 		JOIN process__type t ON t.company_code = p.company_code AND t.code = p.process_type
-		WHERE s.kind <> ? ORDER BY p.company_code, p.process_id`, kindClosed)
+		WHERE s.kind <> ? ORDER BY p.company_code, p.process_id`, true, kindClosed)
 	if err != nil {
 		return out, err
 	}

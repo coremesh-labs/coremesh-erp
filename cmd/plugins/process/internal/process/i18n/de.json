@@ -300,5 +300,18 @@
   "process.ProcessType.fields.tenant_notice.short": "Aushang",
   "process.ProcessEntryKind.fields.app_note": "Für Anmerkungen aus der App (Rückkanal)",
   "process.ProcessEntryKind.fields.app_note.short": "App",
-  "process.ProcessNotice.options.kind.APP_NOTE": "Anmerkung aus der App"
+  "process.ProcessNotice.options.kind.APP_NOTE": "Anmerkung aus der App",
+  "process.ProcessType.fields.no_follow_up": "Ohne Wiedervorlage (laufendes Tagebuch: keine Wiedervorlage beim Eröffnen, kein Hinweis ohne Bewegung; eine Erinnerung von Hand bleibt möglich)",
+  "process.ProcessType.fields.no_follow_up.short": "Ohne Wiedervorlage",
+  "process.ProcessType.fields.one_per_ref": "Je Bezug nur ein offener Vorgang dieser Art (z. B. ein Tagebuch je Mietvertrag)",
+  "process.ProcessType.fields.one_per_ref.short": "Einer je Bezug",
+  "process.ProcessType.fields.ref_required": "Bezug Pflicht (z. B. Vertrag beim Tagebuch eines Mietverhältnisses; leer = keiner)",
+  "process.ProcessType.fields.ref_required.short": "Bezug Pflicht",
+  "process.ProcessType.groups.bezug": "Bezug",
+  "process.ProcessType.options.ref_required.asset_id": "Objekt",
+  "process.ProcessType.options.ref_required.building_id": "Gebäude",
+  "process.ProcessType.options.ref_required.contract_id": "Vertrag",
+  "process.ProcessType.options.ref_required.entity_id": "Wirtschaftseinheit / WEG",
+  "process.ProcessType.options.ref_required.object_id": "Mietobjekt / Einheit",
+  "process.ProcessType.options.ref_required.partner_id": "Partner"
 }

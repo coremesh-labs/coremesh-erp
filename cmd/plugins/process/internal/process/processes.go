@@ -134,16 +134,23 @@ func (m *Module) process() *crud.Entity {
 type typeRow struct {
 	Name, Prefix, Perspective, EscalateTo string
 	ChildrenFirst                         bool // Abschluss erst nach den Teilvorgängen
+	NoFollowUp, OnePerRef                 bool   // seit 0.9.0: Tagebuch ohne Wiedervorlage; je Bezug ein offener Vorgang
+	RefRequired                           string // seit 0.9.0: Bezugsfeld, das Pflicht ist (z. B. contract_id)
 	FollowUp, Ack, Answer, Idle, Escalate *int
 }
 
 func (m *Module) typeOf(ctx context.Context, cc, code string) (*typeRow, error) {
-	row, err := m.one(ctx, `SELECT name, id_prefix, perspective, escalate_to, follow_up_days, ack_days, answer_days, idle_days, escalate_days, is_active, children_first
-		FROM process__type WHERE company_code = ? AND code = ?`, cc, code)
+	return m.typeRowOf(ctx, cc, code, true)
+}
+
+// typeRowOf: active = nur aktive Arten (beim Eröffnen); beim Ändern gilt auch eine inaktive.
+func (m *Module) typeRowOf(ctx context.Context, cc, code string, active bool) (*typeRow, error) {
+	row, err := m.one(ctx, `SELECT name, id_prefix, perspective, escalate_to, follow_up_days, ack_days, answer_days, idle_days, escalate_days, is_active, children_first,
+		no_follow_up, one_per_ref, ref_required FROM process__type WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
-	if row == nil || !crud.AsBool(row[9]) {
+	if row == nil || (active && !crud.AsBool(row[9])) {
 		return nil, crud.Invalid("Vorgangsart %q gibt es im Buchungskreis %s nicht (oder inaktiv) – Vorgänge → Einstellungen → Vorgangsarten", code, cc)
 	}
 	opt := func(v any) *int {
@@ -154,7 +161,8 @@ func (m *Module) typeOf(ctx context.Context, cc, code string) (*typeRow, error) 
 		return &n
 	}
 	return &typeRow{Name: crud.Str(row[0]), Prefix: crud.Str(row[1]), Perspective: crud.Str(row[2]), EscalateTo: crud.Str(row[3]),
-		FollowUp: opt(row[4]), Ack: opt(row[5]), Answer: opt(row[6]), Idle: opt(row[7]), Escalate: opt(row[8]), ChildrenFirst: crud.AsBool(row[10])}, nil
+		FollowUp: opt(row[4]), Ack: opt(row[5]), Answer: opt(row[6]), Idle: opt(row[7]), Escalate: opt(row[8]), ChildrenFirst: crud.AsBool(row[10]),
+		NoFollowUp: crud.AsBool(row[11]), OnePerRef: crud.AsBool(row[12]), RefRequired: crud.Str(row[13])}, nil
 }
 
 // statusKind: Art des Status aus dem Katalog (OPEN, WAITING, CLOSED).
@@ -227,7 +235,7 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 			}
 			return addDays(opened, *n)
 		}
-		if rec["follow_up"] == nil {
+		if rec["follow_up"] == nil && !typ.NoFollowUp {
 			if rec["follow_up"] = days(typ.FollowUp); rec["follow_up"] == nil {
 				rec["follow_up"] = opened
 			}
@@ -239,6 +247,11 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 			rec["answer_due"] = days(typ.Answer)
 		}
 		rec["created_by"], rec["escalation"] = nilIfEmpty(userOf(ctx)), 0
+	}
+	if typ == nil {
+		if typ, err = m.typeRowOf(ctx, cc, crud.Str(rec["process_type"]), false); err != nil {
+			return err
+		}
 	}
 	rec["status"] = trimUpper(rec["status"])
 	kind, err := m.statusKind(ctx, cc, crud.Str(rec["status"]))
@@ -263,6 +276,9 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 	if err := m.checkRefs(ctx, cc, rec, old); err != nil {
 		return err
 	}
+	if err := m.checkTypeRef(ctx, cc, typ, rec, kind); err != nil {
+		return err
+	}
 	switch kind {
 	case kindClosed:
 		if rec["resolution"] == nil {
@@ -285,7 +301,7 @@ func (m *Module) checkProcess(ctx context.Context, rec, old crud.Record) error {
 		if rec["assignee"] == nil {
 			return crud.Invalid("Verantwortlich ist Pflicht, solange der Vorgang offen ist")
 		}
-		if rec["follow_up"] == nil {
+		if rec["follow_up"] == nil && !typ.NoFollowUp {
 			return crud.Invalid("Wiedervorlage ist Pflicht, solange der Vorgang offen ist – damit nichts untergeht")
 		}
 		if kind == kindWaiting && rec["waiting_for"] == nil {
@@ -440,6 +456,37 @@ func (m *Module) name(ctx context.Context, table, cc, code string) string {
 		return crud.Str(row[0])
 	}
 	return code
+}
+
+// checkTypeRef: Bezug Pflicht und „je Bezug nur ein offener Vorgang“ laut Vorgangsart.
+func (m *Module) checkTypeRef(ctx context.Context, cc string, typ *typeRow, rec crud.Record, kind string) error {
+	f := typ.RefRequired
+	if f == "" {
+		return nil
+	}
+	label := f
+	for _, o := range requiredRefs {
+		if o.Value == f {
+			label = o.Label
+		}
+	}
+	ref := crud.Str(rec[f])
+	if ref == "" {
+		return crud.Invalid("%s ist bei der Vorgangsart %s Pflicht", label, typ.Name)
+	}
+	if !typ.OnePerRef || kind == kindClosed {
+		return nil
+	}
+	row, err := m.one(ctx, `SELECT p.process_id FROM process__process p JOIN process__status s ON s.company_code = p.company_code AND s.code = p.status
+		WHERE p.company_code = ? AND p.process_type = ? AND p.`+f+` = ? AND p.process_id <> ? AND s.kind <> ?`,
+		cc, rec["process_type"], ref, crud.Str(rec["process_id"]), kindClosed)
+	if err != nil {
+		return err
+	}
+	if row != nil {
+		return crud.Invalid("Zu %s %s gibt es schon %s %s – Einträge bitte dort", label, ref, typ.Name, crud.Str(row[0]))
+	}
+	return nil
 }
 
 // refresh: nächste Frist und nächster Schritt; die Eskalationsstufe fällt zurück,

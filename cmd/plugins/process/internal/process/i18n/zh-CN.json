@@ -185,7 +185,7 @@
   "process.ProcessStep.fields.company_code": "公司代码",
   "process.ProcessStep.fields.company_code.short": "公司代码",
   "process.ProcessStep.fields.done_by": "完成人",
-  "process.ProcessStep.fields.done_on": "完成日期",
+  "process.ProcessStep.fields.done_on": "完成时间",
   "process.ProcessStep.fields.due_basis": "期限起算",
   "process.ProcessStep.fields.due_date": "期限（空 = 按依据计算）",
   "process.ProcessStep.fields.due_date.short": "期限",
@@ -300,5 +300,18 @@
   "process.ProcessType.fields.tenant_notice.short": "公告",
   "process.ProcessEntryKind.fields.app_note": "用于来自应用的备注（回传通道）",
   "process.ProcessEntryKind.fields.app_note.short": "应用",
-  "process.ProcessNotice.options.kind.APP_NOTE": "来自应用的备注"
+  "process.ProcessNotice.options.kind.APP_NOTE": "来自应用的备注",
+  "process.ProcessType.fields.no_follow_up": "无跟进提醒（持续日志：创建时不设跟进，无动态时不提示；仍可手动设置提醒）",
+  "process.ProcessType.fields.no_follow_up.short": "无跟进提醒",
+  "process.ProcessType.fields.one_per_ref": "每个关联仅允许一个此类未结流程（例如每份租赁合同一本日志）",
+  "process.ProcessType.fields.one_per_ref.short": "每个关联一个",
+  "process.ProcessType.fields.ref_required": "必填关联（例如租赁日志的合同；空 = 无）",
+  "process.ProcessType.fields.ref_required.short": "必填关联",
+  "process.ProcessType.groups.bezug": "关联",
+  "process.ProcessType.options.ref_required.asset_id": "对象",
+  "process.ProcessType.options.ref_required.building_id": "建筑",
+  "process.ProcessType.options.ref_required.contract_id": "合同",
+  "process.ProcessType.options.ref_required.entity_id": "经济单元 / 业主共同体",
+  "process.ProcessType.options.ref_required.object_id": "租赁单元",
+  "process.ProcessType.options.ref_required.partner_id": "伙伴"
 }
