@@ -24,6 +24,17 @@ und legt sie unter `r/` in den Bucket. Lesen kann sie von außen niemand; der Se
 seinem R2-Token ab und löscht sie danach. Nach einer Änderung an `worker.js`: im Dashboard
 Worker `vuv` → „Code bearbeiten“ → Inhalt ersetzen → Bereitstellen.
 
+## Nachverfolgung von Mails (seit export 0.12.0, mail 0.5.0)
+
+- `GET /t/<Kennung>.png` – liefert das Signaturbild des Postfachs (`s/<sha256>.<ext>`) bzw. ein
+  unsichtbares Pixel und legt ein Ereignis `e/<ms>-<Kennung>-open` ab.
+- `POST /c/<Kennung>` – Empfangsbestätigung von der Seite `app/receipt.html` (Knopf, kein bloßer
+  Linkaufruf – Linkprüfer der Mailprogramme lösen nichts aus) → `e/<ms>-<Kennung>-confirm`.
+
+Ereignisse gibt es nur für Kennungen, die der Server beim Senden angelegt hat (`k/<Kennung>`),
+höchstens 50 je Kennung. Der Server holt `e/` ab und löscht die Einträge. Gespeichert werden
+Kennung, Zeitpunkt und Browserkennung, keine IP-Adresse.
+
 ## Alternativ mit wrangler (braucht Node.js)
 
     npx wrangler login

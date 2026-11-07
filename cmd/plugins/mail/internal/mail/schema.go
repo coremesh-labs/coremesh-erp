@@ -79,7 +79,14 @@ table "mail__mailbox" {
 	optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "smtp_port") +
 	flag("tls", true) + flag("delete_allowed", false) +
 	// seit 0.3.4: Partner über die Domain; allgemeine Maildienste (Vorgabe, am Postfach änderbar)
-	flag("partner_exact_only", false) + `
+	flag("partner_exact_only", false) +
+	// seit 0.5.0: Nachverfolgung (Ablage des Moduls Sichten, Signaturbild, Bestätigungslink, Lesebestätigung)
+	optional("track_target", "sig_image", "sig_image_type") + optNum("track_minutes") + flag("no_mdn", false) + flag("no_confirm_link", false) + `
+  column "confirm_text" {
+    type    = text
+    null    = true
+    default = "` + defaultConfirmText + `"
+  }
   column "public_domains" {
     type    = text
     null    = true
@@ -192,8 +199,13 @@ table "mail__outgoing" {
   }
   column "created_at" { type = text }` + optional("partner_id", "recipients", "cc", "bcc", "subject", "body", "contract_id", "process_id",
 	"reply_msg", "in_reply_to", "refs_ident", "message_ident", "sent_at", "sent_by", "error", "document_id", "document_name", "seen_id",
-	"created_by", "changed_at", "changed_by") + `
+	"created_by", "changed_at", "changed_by",
+	// seit 0.5.0: Nachverfolgung
+	"track_id", "opened_at", "confirmed_at") + optNum("open_count") + `
   primary_key { columns = [column.company_code, column.out_id] }
+  index "mail__outgoing_track" {
+    columns = [column.company_code, column.track_id]
+  }
   index "mail__outgoing_ident" {
     columns = [column.company_code, column.message_ident]
   }

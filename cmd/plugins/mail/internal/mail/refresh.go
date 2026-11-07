@@ -47,6 +47,13 @@ func (m *Module) refreshAction(ctx context.Context, _ sdk.Request) (sdk.Response
 		}
 		parts = append(parts, b[1]+": "+res.text())
 	}
+	if o, c, errs := m.trackPoll(ctx, boxes); o+c > 0 || len(errs) > 0 {
+		t := fmt.Sprintf("Nachverfolgung: %d geöffnet, %d bestätigt", o, c)
+		if len(errs) > 0 {
+			t += " – " + strings.Join(errs, "; ")
+		}
+		parts = append(parts, t)
+	}
 	return sdk.Response{Payload: map[string]any{"message": strings.Join(parts, " · ")}}, nil
 }
 

@@ -66,7 +66,13 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "body", Label: "Text", Type: metamodel.TypeMarkdown, Required: true, Snippets: snippetObject, Preview: true},
 			{Key: "process_id", Label: "Bezug: Vorgang (Verlaufseintrag, im DMS am Vorgang)", Short: "Vorgang", Type: tText, Listable: true, Lookup: lookupProcess, Group: "Bezug"},
 			{Key: "contract_id", Label: "Bezug: Vertrag (im DMS am Vertrag)", Short: "Vertrag", Type: tText, Lookup: lookupContract, Group: "Bezug"},
+			{Key: "empfang", Label: "Empfang", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
 			{Key: "sent_at", Label: "Gesendet am", Type: tText, ReadOnly: true, Group: "Stand"},
+			// Nachverfolgung (seit 0.5.0)
+			{Key: "confirmed_at", Label: "Empfang bestätigt am (Link in der Mail)", Short: "Bestätigt", Type: tText, ReadOnly: true, Group: "Nachverfolgung"},
+			{Key: "opened_at", Label: "Zuerst geöffnet am (Signaturbild geladen – ein Hinweis, kein Beweis)", Short: "Geöffnet", Type: tText, ReadOnly: true, Group: "Nachverfolgung"},
+			{Key: "open_count", Label: "Wie oft geöffnet", Short: "Geöffnet ×", Type: tNum, ReadOnly: true, Group: "Nachverfolgung"},
+			{Key: "track_id", Label: "Kennung der Nachverfolgung", Short: "Kennung", Type: tText, ReadOnly: true, Group: "Nachverfolgung"},
 			{Key: "sent_by", Label: "Gesendet von", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "document_name", Label: "Im DMS", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "error", Label: "Fehler", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
@@ -78,6 +84,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "send", Label: "Senden", Icon: "icon-send", Record: true,
 				Confirm: "Mail jetzt senden? Danach lässt sie sich nicht mehr ändern."}, Handle: m.sendAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "copy", Label: "Als neuen Entwurf kopieren", Icon: "icon-copy", Record: true}, Handle: m.copyOutgoingAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "trackPoll", Label: "Bestätigungen abholen", Icon: "icon-refresh"}, Handle: m.trackPollAction},
 		},
 		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
 		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction},
@@ -85,6 +92,12 @@ func (m *Module) outgoing() *crud.Entity {
 			t := firstNonEmpty(crud.Str(rec["sent_at"]), crud.Str(rec["created_at"]))
 			if d, err := time.Parse(time.RFC3339, t); err == nil {
 				rec["datum"] = germanTime(d)
+			}
+			rec["empfang"] = receiptStatus(rec)
+			for _, k := range []string{"confirmed_at", "opened_at"} {
+				if d, err := time.Parse(time.RFC3339, crud.Str(rec[k])); err == nil {
+					rec[k] = germanTime(d)
+				}
 			}
 			if crud.Str(rec["status"]) == outSent {
 				rec["_locked"] = true
@@ -284,11 +297,35 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	if o.Refs != "" {
 		out.References = strings.Fields(o.Refs)
 	}
-	text, err := m.resolveRefs(ctx, withSignature(o.Body, b.Signature), o.Partner)
+	if !b.NoMDN { // Lesebestätigung anfordern (seit 0.5.0)
+		out.NotifyTo = out.ReplyTo
+		if len(out.NotifyTo) == 0 {
+			out.NotifyTo = []mailbox.Address{out.From}
+		}
+	}
+	// Nachverfolgung (seit 0.5.0): Fehler verhindern den Versand nicht.
+	var trackProblem string
+	trackID, trackPub := "", ""
+	if b.TrackTarget != "" {
+		id := newTrackID()
+		if pub, err := m.trackArm(ctx, b, id); err != nil {
+			trackProblem = "ohne Nachverfolgung (" + err.Error() + ")"
+		} else {
+			trackID, trackPub = id, pub
+		}
+	}
+	body := o.Body
+	if trackID != "" && !b.NoConfirmLink {
+		body = strings.TrimRight(body, "\n") + "\n\n" + confirmText(b.ConfirmText, trackPub, trackID)
+	}
+	text, err := m.resolveRefs(ctx, withSignature(body, b.Signature), o.Partner)
 	if err != nil {
 		return sdk.Response{}, crud.Invalid("Nicht gesendet – %v", err)
 	}
 	out.Text, out.HTML = text, composeHTML(text)
+	if trackID != "" {
+		out.HTML = trackHTML(out.HTML, trackPub, trackID)
+	}
 	raw, err := out.Build()
 	if err != nil {
 		return sdk.Response{}, crud.Invalid("Mail %s: %v", o.ID, err)
@@ -308,6 +345,13 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		"error": nil, "changed_at": m.stamp()}
 	// DMS und Vorgang – die Mail ist schon unterwegs; Fehler hier nur melden.
 	var problems []string
+	if trackProblem != "" {
+		problems = append(problems, trackProblem)
+	}
+	if trackID != "" {
+		upd["track_id"] = trackID
+		done = append(done, "Nachverfolgung über "+b.TrackTarget)
+	}
 	var refs []ref
 	if o.Process != "" {
 		refs = append(refs, ref{"Process", o.CC + "|" + o.Process, "Process " + o.Process})

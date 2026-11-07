@@ -183,6 +183,29 @@ func (m *Module) tickAction(ctx context.Context, _ sdk.Request) (sdk.Response, e
 		}
 		n++
 	}
+	// Nachverfolgung (seit 0.5.0): Ereignisse je Postfach im eigenen Takt abholen
+	var due [][2]string
+	for _, bx := range m.trackBoxes(ctx) {
+		b, err := m.loadBox(ctx, bx[0], bx[1], false)
+		if err != nil {
+			continue
+		}
+		every := b.TrackMinutes
+		if every <= 0 {
+			every = defaultTrackMinutes
+		}
+		k := "track|" + bx[0] + "|" + bx[1]
+		if last, ok := m.fillAt[k]; ok && m.now().Sub(last) < time.Duration(every)*time.Minute-10*time.Second {
+			continue
+		}
+		m.fillAt[k] = m.now()
+		due = append(due, bx)
+	}
+	if len(due) > 0 {
+		if _, _, errs := m.trackPoll(ctx, due); len(errs) > 0 {
+			m.log.Warn("Bestätigungen abholen", "errors", strings.Join(errs, "; "))
+		}
+	}
 	return sdk.Response{Payload: map[string]any{"message": fmt.Sprintf("%d Postfächer abgerufen", n)}}, nil
 }
 
@@ -194,6 +217,7 @@ const (
 	tDate = metamodel.TypeDate
 	tBool = metamodel.TypeBoolean
 	tArea = metamodel.TypeTextarea
+	tFile = metamodel.TypeFile
 	tSel  = metamodel.TypeSelect
 	tPass = metamodel.TypePassword
 )
@@ -205,6 +229,7 @@ var ccFilter = map[string]string{"company_code": "company_code"}
 var (
 	lookupPartner     = &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"name1", "name2"}}
 	lookupContract    = &metamodel.Lookup{Object: "Contract", ValueField: "contract_id", LabelFields: []string{"designation"}, Filters: ccFilter}
+	lookupTrackTarget = &metamodel.Lookup{Object: "ExportTarget", ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code", "kind": "=OBJECTSTORE"}}
 	lookupProcess     = &metamodel.Lookup{Object: "Process", ValueField: "process_id", LabelFields: []string{"subject"}, Filters: ccFilter}
 	lookupProcessType = &metamodel.Lookup{Object: "ProcessType", ValueField: "code", LabelFields: []string{"name"}, Filters: ccFilter}
 	lookupEntryKind   = &metamodel.Lookup{Object: "ProcessEntryKind", ValueField: "code", LabelFields: []string{"name"}, Filters: ccFilter}
