@@ -358,5 +358,9 @@
   "mail.MailPart.sections.ansicht": "View",
   "mail.MailPart.sections.bezuege": "Own references (in addition to those of the mail)",
   "mail.MailPart.sections.datei": "File",
-  "mail.MailMessage.fields.von": "From / to"
+  "mail.MailMessage.fields.von": "From / to",
+  "mail.MailMailbox.fields.partner_exact_only": "Recognise business partners only by the exact address (otherwise also by domain: info@company.com on file → mail from employee@company.com, if the domain belongs to exactly one partner)",
+  "mail.MailMailbox.fields.partner_exact_only.short": "Exact address only",
+  "mail.MailMailbox.fields.public_domains": "Public mail services – only the exact address counts there (domains, comma-separated)",
+  "mail.MailMailbox.fields.public_domains.short": "Mail services"
 }

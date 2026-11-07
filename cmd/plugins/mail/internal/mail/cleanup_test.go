@@ -1,9 +1,12 @@
 package mail
 
 import (
-	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
 )
 
 // Irrelevant und löschen ohne Erlaubnis am Postfach: vorgemerkt, Löschen erst mit Erlaubnis.
@@ -108,5 +111,69 @@ func TestFromLabel(t *testing.T) {
 		if got := fromLabel(c.rec); got != c.want {
 			t.Errorf("fromLabel(%v) = %q, erwartet %q", c.rec, got, c.want)
 		}
+	}
+}
+
+// TestTrashSent: eine gesendete Mail geht aus „Gesendet“ in den Papierkorb, nicht aus dem Posteingang.
+func TestTrashSent(t *testing.T) {
+	w := newWorld(t, 10)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"delete_allowed": true}})
+	id := w.str("SELECT msg_id FROM mail__message WHERE subject = 'Re: Zählerstand Wohnung 3' AND direction = 'OUT'")
+	w.must(messageObject, "irrelevantDelete", map[string]any{"id": "2000|" + id})
+	w.must(messageObject, "trashAll", map[string]any{})
+	if s := w.str("SELECT folder || ':' || delete_status FROM mail__seen WHERE subject = 'Re: Zählerstand Wohnung 3'"); s != "[Gmail]/Gesendet:DONE" {
+		t.Fatalf("gesendet: %s", s)
+	}
+	if u := w.srv.UIDs("[Gmail]/Gesendet"); len(u) != 0 {
+		t.Fatalf("noch in Gesendet: %v", u)
+	}
+}
+
+// TestPartnerByDomain: Mitarbeiterin einer Partnerfirma, nicht bei allgemeinen Maildiensten;
+// Partner, die nach dem Abruf angelegt werden, trägt der nächste Abruf nach.
+func TestPartnerByDomain(t *testing.T) {
+	w := newWorld(t, 10)
+	w.h.contacts = append(w.h.contacts, map[string]any{"bp_id": "BP-AUERBACH", "comm_type_code": "EMAIL_WORK", "value": "info@auerbach.example"},
+		map[string]any{"bp_id": "BP-LIESCHEN", "comm_type_code": "EMAIL_WORK", "value": "lieschen@gmx.de"})
+	w.srv.Add("INBOX", mailText("Frosch <frosch@auerbach.example>", "faust@faust.example", "Tisch reserviert", "Mon, 2 Nov 2026 09:00:00 +0100", "Platz für vier"), time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC))
+	w.srv.Add("INBOX", mailText("Hans <hans@gmx.de>", "faust@faust.example", "Grüße", "Mon, 2 Nov 2026 10:00:00 +0100", "Hallo"), time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC))
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if s := w.str("SELECT status || '|' || COALESCE(partner_id, '') FROM mail__message WHERE subject = 'Tisch reserviert'"); s != "RELEVANT|BP-AUERBACH" {
+		t.Fatalf("Domain: %s", s)
+	}
+	if s := w.str("SELECT status || '|' || COALESCE(partner_id, '') FROM mail__message WHERE subject = 'Grüße'"); s != "OPEN|" {
+		t.Fatalf("gmx: %s", s)
+	}
+	// Valentin wird erst jetzt Partner – der nächste Abruf trägt nach
+	w.h.contacts = append(w.h.contacts, map[string]any{"bp_id": "BP-VALENTIN", "comm_type_code": "EMAIL_WORK", "value": "valentin@example.org"})
+	r := w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if !strings.Contains(r["message"].(string), "mit Geschäftspartner nachgetragen") {
+		t.Fatalf("nachtragen: %v", r["message"])
+	}
+	if s := w.str("SELECT COALESCE(partner_id, '') FROM mail__message WHERE subject = 'Alte Sache zwei'"); s != "BP-VALENTIN" {
+		t.Fatalf("Valentin: %s", s)
+	}
+	// aus: nur genaue Adressen
+	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"partner_exact_only": true}})
+	b, _ := w.m.loadBox(w.ctx, "2000", "FAUST", false)
+	if p, _ := w.m.partnerIdx(w.ctx).find(b, "wirt@auerbach.example"); p != "" {
+		t.Fatalf("Domain trotz aus: %s", p)
+	}
+}
+
+// TestOutgoingPartnerFromRecipient: bekannte Adresse bei „An“ → Partner vorausgewählt.
+func TestOutgoingPartnerFromRecipient(t *testing.T) {
+	w := newWorld(t, 10)
+	st, err := w.m.outgoingFormState(w.ctx, metamodel.FormStateRequest{Mode: "create",
+		Values: map[string]string{"company_code": "2000", "mailbox": "FAUST", "recipients": "Marthe <marthe@example.org>"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := st.Fields["partner_id"].Value; v == nil || *v != "BP-MARTHE" {
+		t.Fatalf("Partner: %v", st.Fields["partner_id"])
+	}
+	if _, ok := st.Fields["recipients"]; ok {
+		t.Fatal("An verändert")
 	}
 }

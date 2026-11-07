@@ -358,5 +358,9 @@
   "mail.MailPart.sections.ansicht": "查看",
   "mail.MailPart.sections.bezuege": "自身关联（除邮件的关联外）",
   "mail.MailPart.sections.datei": "文件",
-  "mail.MailMessage.fields.von": "发件人 / 收件人"
+  "mail.MailMessage.fields.von": "发件人 / 收件人",
+  "mail.MailMailbox.fields.partner_exact_only": "仅按完整地址识别业务伙伴（否则也按域名：已登记 info@firma.de → 来自 mitarbeiter@firma.de 的邮件，前提是该域名只属于一个伙伴）",
+  "mail.MailMailbox.fields.partner_exact_only.short": "仅完整地址",
+  "mail.MailMailbox.fields.public_domains": "公共邮件服务——仅按完整地址识别（域名，逗号分隔）",
+  "mail.MailMailbox.fields.public_domains.short": "邮件服务"
 }

@@ -358,5 +358,9 @@
   "mail.MailPart.sections.ansicht": "Ansicht",
   "mail.MailPart.sections.bezuege": "Eigene Bezüge (zusätzlich zu denen der Mail)",
   "mail.MailPart.sections.datei": "Datei",
-  "mail.MailMessage.fields.von": "Von / an"
+  "mail.MailMessage.fields.von": "Von / an",
+  "mail.MailMailbox.fields.partner_exact_only": "Geschäftspartner nur über die genaue Adresse erkennen (sonst auch über die Domain: info@firma.de hinterlegt → Mail von mitarbeiter@firma.de, wenn die Domain zu genau einem Partner gehört)",
+  "mail.MailMailbox.fields.partner_exact_only.short": "Nur genaue Adresse",
+  "mail.MailMailbox.fields.public_domains": "Allgemeine Maildienste – dort gilt nur die genaue Adresse (Domains, durch Komma)",
+  "mail.MailMailbox.fields.public_domains.short": "Maildienste"
 }
