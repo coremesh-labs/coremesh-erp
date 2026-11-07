@@ -156,6 +156,10 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	contract := strings.TrimSpace(crud.Str(d["sel_contract"]))
 	partner := firstNonEmpty(crud.Str(d["sel_partner"]), row.Partner)
 	note := strings.TrimSpace(crud.Str(d["sel_note"]))
+	tref, err := m.targetRef(ctx, cc, d) // vor dem Anlegen eines Vorgangs prüfen
+	if err != nil {
+		return "", err
+	}
 	process := ""
 	var done []string
 	switch a {
@@ -199,6 +203,9 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	}
 	if contract != "" {
 		refs = append(refs, ref{"Contract", cc + "|" + strings.TrimPrefix(contract, cc+"|"), "Contract " + strings.TrimPrefix(contract, cc+"|")})
+	}
+	if tref != nil {
+		refs = append(refs, *tref)
 	}
 	// 1. die Mail als .eml
 	eml := outerRaw

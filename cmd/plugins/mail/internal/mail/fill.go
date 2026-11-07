@@ -47,6 +47,7 @@ const (
 
 type fillResult struct {
 	New, Duplicate, Failed int
+	Ruled, Own             int // seit 0.3.0: per Regel entschieden; aus dem Postausgang gesendet
 	Folders                []string
 	Errors                 []string
 }
@@ -55,6 +56,12 @@ func (r fillResult) text() string {
 	s := fmt.Sprintf("%d neu in der Liste", r.New)
 	if r.Duplicate > 0 {
 		s += fmt.Sprintf(", %d doppelt (in einem anderen Ordner)", r.Duplicate)
+	}
+	if r.Ruled > 0 {
+		s += fmt.Sprintf(", %d per Regel aussortiert", r.Ruled)
+	}
+	if r.Own > 0 {
+		s += fmt.Sprintf(", %d aus dem Postausgang (schon verarbeitet)", r.Own)
 	}
 	if len(r.Folders) > 0 {
 		s += " – " + strings.Join(r.Folders, ", ")
@@ -119,10 +126,13 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 	}
 	// Gesendet zuerst: eine Mail an sich selbst liegt auch im Posteingang – sie gilt als gesendet.
 	sort.SliceStable(use, func(i, j int) bool { return use[i].Role == mailbox.RoleSent && use[j].Role != mailbox.RoleSent })
-	partners := m.partnerIndex(ctx)
+	fc := &fillCtx{partners: m.partnerIndex(ctx)}
+	if fc.rules, err = m.rules(ctx, b.CC); err != nil {
+		return err
+	}
 	deadline := m.now().Add(maxFillTime)
 	for _, f := range use {
-		n, err := m.fillFolder(ctx, s, b, f, partners, res, deadline)
+		n, err := m.fillFolder(ctx, s, b, f, fc, res, deadline)
 		if err != nil {
 			res.Errors = append(res.Errors, f.Display+": "+err.Error())
 			continue
@@ -132,7 +142,13 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 	return nil
 }
 
-func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f mailbox.Folder, partners map[string]string, res *fillResult, deadline time.Time) (int, error) {
+// fillCtx: beim Abruf einmal geladen – Partner je Mailadresse, Regeln.
+type fillCtx struct {
+	partners map[string]string
+	rules    []mailRule
+}
+
+func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f mailbox.Folder, fc *fillCtx, res *fillResult, deadline time.Time) (int, error) {
 	st, err := s.Open(ctx, f.Name)
 	if err != nil {
 		return 0, err
@@ -189,12 +205,19 @@ func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f ma
 			if err != nil {
 				return added, err
 			}
-			ok, err := m.addMail(ctx, b, f, st.Validity, it, raw, partners)
+			outcome, err := m.addMail(ctx, b, f, st.Validity, it, raw, fc)
 			if err != nil {
 				return added, err
 			}
-			if !ok {
+			switch outcome {
+			case addDuplicate:
 				res.Duplicate++
+				continue
+			case addRuled:
+				res.Ruled++
+				continue
+			case addOwn:
+				res.Own++
 				continue
 			}
 			need--
@@ -245,7 +268,16 @@ func (m *Module) insertRow(ctx context.Context, table string, rec map[string]any
 
 // addMail: Mail zerlegen und ins Fenster legen (Gedächtnis, Mail, weitergeleitete, Teile).
 // false: über die Message-ID schon aus einem anderen Ordner bekannt (ohne Gmail-Kennung).
-func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity uint32, it mailbox.Item, raw []byte, partners map[string]string) (bool, error) {
+// Ergebnis von addMail.
+const (
+	addNew       = "NEW"
+	addDuplicate = "DUPLICATE"
+	addRuled     = "RULE"
+	addOwn       = "OWN"
+)
+
+func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity uint32, it mailbox.Item, raw []byte, fc *fillCtx) (string, error) {
+	partners := fc.partners
 	pm, perr := mailbox.Parse(raw, mailbox.Options{})
 	if perr != nil {
 		pm = &mailbox.Mail{Subject: "(Mail nicht lesbar: " + perr.Error() + ")", Raw: raw}
@@ -260,7 +292,7 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 		r, err := m.one(ctx, "SELECT seen_id FROM mail__seen WHERE company_code = ? AND mailbox = ? AND message_ident = ? AND folder <> ? AND decision <> ?",
 			b.CC, b.Code, pm.MessageID, f.Name, decDuplicate)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		if r != nil {
 			dupOf = crud.Str(r[0])
@@ -272,13 +304,51 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 		"decision": decOpen, "first_seen_at": m.stamp()}
 	if dupOf != "" {
 		seen["decision"], seen["duplicate_of"] = decDuplicate, dupOf
-		return false, m.insertSeen(ctx, seen)
+		return addDuplicate, m.insertSeen(ctx, seen)
+	}
+	// aus dem Postausgang gesendet: gleich verarbeitet (DMS und Vorgang hat das Senden erledigt)
+	if pm.MessageID != "" {
+		r, err := m.one(ctx, "SELECT out_id, COALESCE(process_id, ''), COALESCE(contract_id, ''), COALESCE(document_id, '') FROM mail__outgoing WHERE company_code = ? AND message_ident = ? AND status = ?",
+			b.CC, pm.MessageID, outSent)
+		if err != nil {
+			return "", err
+		}
+		if r != nil {
+			var refs []string
+			if p := crud.Str(r[1]); p != "" {
+				refs = append(refs, "Process "+p)
+			}
+			if c := crud.Str(r[2]); c != "" {
+				refs = append(refs, "Contract "+c)
+			}
+			seen["decision"], seen["reason"], seen["refs"], seen["documents"] = decDone, "gesendet aus dem Postausgang ("+crud.Str(r[0])+")",
+				nilIfEmpty(strings.Join(refs, ", ")), nilIfEmpty(crud.Str(r[3]))
+			seen["decided_at"] = m.stamp()
+			if err := m.insertSeen(ctx, seen); err != nil {
+				return "", err
+			}
+			_, _ = m.db.Exec(ctx, "UPDATE mail__outgoing SET seen_id = ? WHERE company_code = ? AND out_id = ?", seenID, b.CC, crud.Str(r[0]))
+			return addOwn, nil
+		}
+	}
+	// Regeln: irrelevant (und löschen) gleich ins Gedächtnis, relevant markieren
+	var ruleHit *mailRule
+	if r := matchRule(fc.rules, b.Code, f.Role, pm); r != nil {
+		ruleHit = r
+		m.ruleHit(ctx, b.CC, r.Code)
+		if r.Result != resRelevant {
+			seen["decision"], seen["reason"], seen["decided_at"] = decIrrelevant, "Regel "+r.Name, m.stamp()
+			if r.Result == resDelete && b.DeleteAllowed {
+				seen["delete_status"], seen["delete_reason"] = delMarked, "Regel "+r.Name
+			}
+			return addRuled, m.insertSeen(ctx, seen)
+		}
 	}
 	gz, err := gzipB64(raw)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return true, m.db.InTx(ctx, nil, func(ctx context.Context) error {
+	return addNew, m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		if err := m.insertSeen(ctx, seen); err != nil {
 			return err
 		}
@@ -287,7 +357,11 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 			dir = dirOut
 		}
 		outer := crud.NewID()
-		if err := m.insertMessage(ctx, b, f, seenID, outer, "", "", dir, pm, partners, map[string]any{"raw_gz": gz, "size": len(raw)}); err != nil {
+		extra := map[string]any{"raw_gz": gz, "size": len(raw)}
+		if ruleHit != nil {
+			extra["status"], extra["reason"] = stRelevant, "Regel "+ruleHit.Name
+		}
+		if err := m.insertMessage(ctx, b, f, seenID, outer, "", "", dir, pm, partners, extra); err != nil {
 			return err
 		}
 		return m.insertForwarded(ctx, b, f, seenID, outer, "", pm, partners)

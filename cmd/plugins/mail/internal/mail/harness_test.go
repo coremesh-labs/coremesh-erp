@@ -28,6 +28,7 @@ type testHost struct {
 	// Protokoll
 	stored, uploaded, refs, entries, created []map[string]any
 	processes                                []map[string]any // für Process.list
+	contacts, partners                       []map[string]any // angelegte Kommunikation bzw. Partner
 	docNo                                    int
 }
 
@@ -93,11 +94,47 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "PartnerContact.list":
 		q, _ := p["query"].(map[string]any)
 		var items []any
-		if q["comm_type_code"] == "EMAIL_WORK" {
-			items = []any{map[string]any{"bp_id": "BP-MARTHE", "comm_type_code": "EMAIL_WORK", "value": "Marthe@Example.org"},
-				map[string]any{"bp_id": "BP-WAGNER", "comm_type_code": "EMAIL_WORK", "value": "wagner@example.org"}}
+		all := append([]map[string]any{{"bp_id": "BP-MARTHE", "comm_type_code": "EMAIL_WORK", "value": "Marthe@Example.org"},
+			{"bp_id": "BP-WAGNER", "comm_type_code": "EMAIL_WORK", "value": "wagner@example.org"}}, h.contacts...)
+		for _, c := range all {
+			if (q["comm_type_code"] == nil || q["comm_type_code"] == c["comm_type_code"]) && (q["bp_id"] == nil || q["bp_id"] == c["bp_id"]) {
+				items = append(items, c)
+			}
 		}
 		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "PartnerCommType.get":
+		if p["id"] == "EMAIL_WORK" {
+			return sdk.Response{Payload: map[string]any{"code": "EMAIL_WORK", "category_code": "EMAIL"}}, nil
+		}
+		return sdk.Response{}, sdk.ErrNotFound
+	case "PartnerContact.create":
+		h.contacts = append(h.contacts, data)
+		return sdk.Response{Payload: data}, nil
+	case "BusinessPartner.get":
+		switch p["id"] {
+		case "BP-MARTHE":
+			return sdk.Response{Payload: map[string]any{"id": "BP-MARTHE", "type": "PERSON", "name1": "Schwerdtlein", "name2": "Marthe",
+				"letter_salutation": "Sehr geehrte Frau Schwerdtlein"}}, nil
+		}
+		for _, bp := range h.partners {
+			if bp["id"] == p["id"] {
+				return sdk.Response{Payload: bp}, nil
+			}
+		}
+		return sdk.Response{}, sdk.ErrNotFound
+	case "BusinessPartner.create":
+		rec := maps.Clone(data)
+		rec["id"] = fmt.Sprintf("BP-%d", 100+len(h.partners))
+		h.partners = append(h.partners, rec)
+		return sdk.Response{Payload: rec}, nil
+	case "PartnerAddress.list":
+		q, _ := p["query"].(map[string]any)
+		if q["bp_id"] == "BP-MARTHE" {
+			return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"address_id": "A1", "address_role_code": "MAIN", "is_default": true}}}}, nil
+		}
+		return sdk.Response{Payload: map[string]any{"items": []any{}}}, nil
+	case "PartnerAddressData.get":
+		return sdk.Response{Payload: map[string]any{"street": "Am Brunnen", "house_no": "3", "zip_code": "04109", "city": "Leipzig", "country": "DE"}}, nil
 	case "DmsDocument.store":
 		h.docNo++
 		h.stored = append(h.stored, p)

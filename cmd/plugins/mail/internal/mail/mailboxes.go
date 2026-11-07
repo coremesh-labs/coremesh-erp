@@ -53,7 +53,7 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "code", Label: "Schlüssel (z. B. VERWALTUNG)", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "protocol", Label: "Protokoll", Type: tSel, Required: true, Options: protocolOptions(), Group: "Zugang"},
-			{Key: "host", Label: "Server (Gmail: imap.gmail.com)", Short: "Server", Type: tText, Required: true, Listable: true, Group: "Zugang"},
+			{Key: "host", Label: "Server (Gmail: imap.gmail.com)", Short: "Server", Type: tText, Required: true, Listable: true, Group: "Zugang", Trigger: true},
 			{Key: "port", Label: "Port (leer = 993 mit TLS)", Short: "Port", Type: tNum, Group: "Zugang"},
 			{Key: "tls", Label: "Verschlüsselt (TLS; ohne nur für localhost)", Short: "TLS", Type: tBool, Group: "Zugang"},
 			{Key: "user_name", Label: "Benutzer (Mailadresse)", Short: "Benutzer", Type: tText, Required: true, Listable: true, Group: "Zugang"},
@@ -79,6 +79,14 @@ func (m *Module) mailbox() *crud.Entity {
 				Type: tText, Lookup: lookupEntryKind, Group: "Zuordnen"},
 			{Key: "diary_type", Label: "Vorgangsart des Tagebuchs je Mietverhältnis", Short: "Tagebuch", Type: tText, Lookup: lookupProcessType, Group: "Zuordnen"},
 			{Key: "process_type", Label: "Vorgangsart für „Neuer Vorgang“ (Vorschlag)", Short: "Vorgangsart", Type: tText, Lookup: lookupProcessType, Group: "Zuordnen"},
+			// Versand (seit 0.3.0)
+			{Key: "smtp_host", Label: "Server für den Versand (SMTP; Gmail: smtp.gmail.com; leer = kein Versand)", Short: "SMTP", Type: tText, Group: "Versand"},
+			{Key: "smtp_port", Label: "Port (leer = 465 mit TLS; 587 = STARTTLS)", Short: "SMTP-Port", Type: tNum, Group: "Versand"},
+			{Key: "sender_name", Label: "Absendername (z. B. Hausverwaltung Faust)", Short: "Absender", Type: tText, Group: "Versand"},
+			{Key: "sender_email", Label: "Absenderadresse (leer = Benutzer; bei Gmail nur eigene Adressen bzw. Aliasse)", Short: "Absenderadresse", Type: tText, Group: "Versand"},
+			{Key: "reply_to", Label: "Antworten an (leer = Absender)", Type: tText, Group: "Versand"},
+			{Key: "signature", Label: "Signatur (Markdown, unter jeder Mail)", Type: metamodel.TypeMarkdown, Group: "Versand", Snippets: snippetObject},
+			{Key: "out_doc_type", Label: "Dokumentart gesendeter Mails im DMS (leer = wie empfangene)", Short: "Dokumentart gesendet", Type: tText, Lookup: lookupDocType, Group: "Versand"},
 			{Key: "last_fill_at", Label: "Zuletzt abgerufen", Type: tText, ReadOnly: true, Listable: true, Group: "Stand"},
 			{Key: "last_result", Label: "Ergebnis", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
 			{Key: "open_count", Label: "Offen in der Liste", Short: "Offen", Type: tNum, ReadOnly: true, Virtual: true, Listable: true, Group: "Stand"},
@@ -143,10 +151,21 @@ func (m *Module) mailbox() *crud.Entity {
 			} else {
 				rec["folders"] = nil
 			}
-			for _, k := range []string{"mail_doc_type", "dms_inbox", "entry_kind", "diary_type", "process_type"} {
+			rec["smtp_host"] = nilIfEmpty(strings.ToLower(strings.TrimSpace(crud.Str(rec["smtp_host"]))))
+			for _, k := range []string{"sender_email", "reply_to"} {
+				v := strings.TrimSpace(crud.Str(rec[k]))
+				if v != "" {
+					l, err := mailbox.ParseAddresses(v)
+					if err != nil || len(l) != 1 {
+						return crud.Invalid("%s: genau eine gültige Mailadresse", map[string]string{"sender_email": "Absenderadresse", "reply_to": "Antworten an"}[k])
+					}
+				}
+				rec[k] = nilIfEmpty(v)
+			}
+			for _, k := range []string{"mail_doc_type", "dms_inbox", "entry_kind", "diary_type", "process_type", "out_doc_type"} {
 				rec[k] = nilIfEmpty(trimUpper(rec[k]))
 			}
-			for _, k := range []string{"window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "port"} {
+			for _, k := range []string{"window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "port", "smtp_port"} {
 				if rec[k] != nil && crud.Str(rec[k]) != "" && toInt(rec[k]) < 0 {
 					return crud.Invalid("%s: keine negative Zahl", k)
 				}
@@ -178,6 +197,10 @@ func (m *Module) mailboxFormState(ctx context.Context, req metamodel.FormStateRe
 				st.Fields[k] = metamodel.FieldState{Value: ptr(v)}
 			}
 		}
+	}
+	// Versand: Vorschlag aus dem Server für den Abruf (imap.… → smtp.…)
+	if h := strings.ToLower(strings.TrimSpace(req.Values["host"])); req.Values["smtp_host"] == "" && strings.HasPrefix(h, "imap.") && req.Mode != "action" {
+		st.Fields["smtp_host"] = metamodel.FieldState{Value: ptr("smtp." + strings.TrimPrefix(h, "imap."))}
 	}
 	if req.Mode != "create" {
 		return st, nil
@@ -219,12 +242,18 @@ type box struct {
 	DocType, DmsInbox, EntryKind, DiaryType string
 	ProcessType                             string
 	OAuth                                   struct{ ClientID, AuthURL, TokenURL, Scope, Redirect string }
+	// Versand (seit 0.3.0)
+	SMTPHost                         string
+	SMTPPort                         int
+	SenderName, SenderEmail, ReplyTo string
+	Signature, OutDocType            string
 }
 
 func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) (*box, error) {
 	r, err := m.one(ctx, `SELECT name, protocol, host, port, tls, user_name, auth, timeout_seconds, folders, window_size, since_date, inline_limit_kb,
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
-		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
+		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -255,6 +284,8 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.DeleteAllowed = toBool(r[12])
 	b.DocType, b.DmsInbox, b.EntryKind, b.DiaryType, b.ProcessType = crud.Str(r[13]), crud.Str(r[14]), crud.Str(r[15]), crud.Str(r[16]), crud.Str(r[17])
 	b.OAuth.ClientID, b.OAuth.AuthURL, b.OAuth.TokenURL, b.OAuth.Scope, b.OAuth.Redirect = crud.Str(r[19]), crud.Str(r[20]), crud.Str(r[21]), crud.Str(r[22]), crud.Str(r[23])
+	b.SMTPHost, b.SMTPPort, b.SenderName, b.SenderEmail = crud.Str(r[24]), toInt(r[25]), crud.Str(r[26]), crud.Str(r[27])
+	b.ReplyTo, b.Signature, b.OutDocType = crud.Str(r[28]), crud.Str(r[29]), crud.Str(r[30])
 	if withSecret {
 		if !toBool(r[18]) {
 			return nil, crud.Invalid("Postfach %s ist inaktiv", code)

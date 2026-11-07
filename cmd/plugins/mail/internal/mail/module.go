@@ -1,4 +1,5 @@
-// Package mail ist der Posteingang (Konzept Posteingang_Konzept.txt, Stufe 1):
+// Package mail ist der Posteingang (Konzept Posteingang_Konzept.txt, Stufen 1 und 2,
+// Versand seit 0.3.0 – outgoing.go, rules.go, snippets.go, targets.go, partner.go):
 //
 //   - Postfach (MailMailbox) je Buchungskreis: Zugang über die Protokollschicht
 //     pkg/mailbox (zuerst IMAP mit App-Passwort; das Passwort trägt der Anwender in
@@ -59,7 +60,8 @@ type Module struct {
 	cfg       settings
 	now       func() time.Time
 	dial      func(ctx context.Context, a mailbox.Account) (mailbox.Session, error)
-	mu        sync.Mutex // Abrufen und Löschen je Installation nacheinander
+	smtp      func(ctx context.Context, s mailbox.Sender, from string, rcpts []string, raw []byte) error // Versand (Test: Testserver)
+	mu        sync.Mutex                                                                                 // Abrufen und Löschen je Installation nacheinander
 	keyMu     sync.Mutex
 	masterKey []byte
 	fillAt    map[string]time.Time // Zeitgeber: letzter Abruf je Postfach
@@ -85,14 +87,18 @@ var (
 
 // New erzeugt das Modul.
 func New() *Module {
-	m := &Module{now: time.Now, dial: mailbox.Dial, fillAt: map[string]time.Time{}, http: &http.Client{Timeout: 30 * time.Second}, tokens: map[string]token{}}
-	m.set = crud.NewSet(m.mailbox(), m.message(), m.part(), m.seen())
+	m := &Module{now: time.Now, dial: mailbox.Dial, smtp: sendSMTP, fillAt: map[string]time.Time{}, http: &http.Client{Timeout: 30 * time.Second}, tokens: map[string]token{}}
+	m.set = crud.NewSet(m.mailbox(), m.message(), m.outgoing(), m.part(), m.seen(), m.rule(), m.snippet(), m.target())
 	return m
+}
+
+func sendSMTP(ctx context.Context, s mailbox.Sender, from string, rcpts []string, raw []byte) error {
+	return s.Send(ctx, from, rcpts, raw)
 }
 
 func (m *Module) Descriptor() module.Descriptor {
 	return module.Descriptor{Name: Name, Title: "Posteingang", Icon: "icon-mail",
-		Description: "Mails sichten und zuordnen (Vorgang, Tagebuch, DMS), Postfach aufräumen"}
+		Description: "Mails sichten und zuordnen (Vorgang, Tagebuch, DMS), schreiben und senden, Postfach aufräumen"}
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {

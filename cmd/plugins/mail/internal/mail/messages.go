@@ -27,11 +27,21 @@ var fwdOptions = []metamodel.Option{{Value: "ATTACHED", Label: "als Anhang weite
 
 // Felder der Aktionen (Zuordnen …).
 var (
-	assignFields  = []string{"sel_process", "sel_contract", "sel_partner", "sel_delete", "sel_note"}
-	diaryFields   = []string{"sel_contract", "sel_partner", "sel_delete", "sel_note"}
-	newProcFields = []string{"sel_type", "sel_subject", "sel_contract", "sel_partner", "sel_delete", "sel_note"}
-	dmsFields     = []string{"sel_contract", "sel_partner", "sel_delete", "sel_note"}
+	assignFields  = []string{"sel_process", "sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
+	diaryFields   = []string{"sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
+	newProcFields = []string{"sel_type", "sel_subject", "sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
+	dmsFields     = []string{"sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
+	// seit 0.3.0
+	alwaysFields     = []string{"rule_criterion", "rule_value", "rule_result", "rule_this_box"}
+	partnerNewFields = []string{"pn_type", "pn_name1", "pn_name2", "pn_group", "pn_comm_type"}
+	partnerAddFields = []string{"sel_partner", "pn_comm_type"}
 )
+
+var alwaysCritOptions = []metamodel.Option{
+	{Value: critSender, Label: "dieser Absender (bei Gesendet: dieser Empfänger)"},
+	{Value: critDomain, Label: "diese Domain"},
+	{Value: critSubject, Label: "Betreff enthält …"},
+}
 
 func (m *Module) message() *crud.Entity {
 	return &crud.Entity{
@@ -74,6 +84,19 @@ func (m *Module) message() *crud.Entity {
 			{Key: "sel_partner", Label: "Geschäftspartner", Type: tText, ActionOnly: true, Lookup: lookupPartner},
 			{Key: "sel_delete", Label: "Danach im Postfach löschen (vormerken)", Type: tBool, ActionOnly: true},
 			{Key: "sel_note", Label: "Bemerkung (im DMS)", Type: tText, ActionOnly: true, Wide: true},
+			{Key: "sel_target", Label: "Weiterer Bezug (Zuordnungsziel)", Short: "Ziel", Type: tSel, ActionOnly: true, Trigger: true},
+			// „Immer so“ (seit 0.3.0)
+			{Key: "rule_criterion", Label: "Merkmal", Type: tSel, ActionOnly: true, Required: true, Options: alwaysCritOptions},
+			{Key: "rule_value", Label: "Text im Betreff (nur bei „Betreff enthält“)", Type: tText, ActionOnly: true, Wide: true,
+				ShowIf: &metamodel.Condition{Field: "rule_criterion", Values: []string{critSubject}}, RequiredIf: &metamodel.Condition{Field: "rule_criterion", Values: []string{critSubject}}},
+			{Key: "rule_result", Label: "Ergebnis", Type: tSel, ActionOnly: true, Required: true, Options: resultOptions},
+			{Key: "rule_this_box", Label: "Nur für dieses Postfach", Type: tBool, ActionOnly: true},
+			// Partner aus der Mail (seit 0.3.0)
+			{Key: "pn_type", Label: "Art", Type: tSel, ActionOnly: true, Required: true, Options: partnerTypeOptions},
+			{Key: "pn_name1", Label: "Name 1 (Nachname bzw. Firma)", Type: tText, ActionOnly: true, Required: true},
+			{Key: "pn_name2", Label: "Name 2 (Vorname bzw. Zusatz)", Type: tText, ActionOnly: true},
+			{Key: "pn_group", Label: "Partnergruppe (leer = Vorgabe)", Type: tText, ActionOnly: true, Lookup: lookupPartnerGroup},
+			{Key: "pn_comm_type", Label: "Kommunikationstyp der Mailadresse", Type: tText, ActionOnly: true, Required: true, Lookup: lookupCommType},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "teile", Title: "Anhänge und Bilder", Relation: &metamodel.Relation{Object: partObject, ForeignKey: "msg_id",
@@ -83,18 +106,25 @@ func (m *Module) message() *crud.Entity {
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Vorgang zuordnen …", Icon: "icon-link", Record: true, FormState: true, Fields: assignFields,
-				Requires: []string{"Process"}}, Handle: m.decideAction(actAssign)},
+				Requires: []string{"Process"}, Bulk: true}, Handle: m.decideAction(actAssign)},
 			{ActionConfig: metamodel.ActionConfig{Name: "diary", Label: "Ins Tagebuch …", Icon: "icon-book", Record: true, FormState: true, Fields: diaryFields,
-				Requires: []string{"Process", "Contract"}}, Handle: m.decideAction(actDiary)},
+				Requires: []string{"Process", "Contract"}, Bulk: true}, Handle: m.decideAction(actDiary)},
 			{ActionConfig: metamodel.ActionConfig{Name: "newProcess", Label: "Neuer Vorgang …", Icon: "icon-plus", Record: true, FormState: true, Fields: newProcFields,
 				Requires: []string{"Process"}}, Handle: m.decideAction(actNew)},
-			{ActionConfig: metamodel.ActionConfig{Name: "dmsOnly", Label: "Nur ins DMS …", Icon: "icon-file", Record: true, FormState: true, Fields: dmsFields},
+			{ActionConfig: metamodel.ActionConfig{Name: "dmsOnly", Label: "Nur ins DMS …", Icon: "icon-file", Record: true, FormState: true, Fields: dmsFields, Bulk: true},
 				Handle: m.decideAction(actDMS)},
 			{ActionConfig: metamodel.ActionConfig{Name: "irrelevant", Label: "Irrelevant", Icon: "icon-x", Record: true, Bulk: true},
 				Handle: m.decideAction(actIrrelevant)},
 			{ActionConfig: metamodel.ActionConfig{Name: "irrelevantDelete", Label: "Irrelevant und löschen", Icon: "icon-trash", Record: true, Bulk: true,
 				Confirm: "Aus der Liste nehmen und zum Löschen im Postfach vormerken? Gelöscht (in den Papierkorb) wird erst mit „Vorgemerkte im Postfach löschen“."},
 				Handle: m.decideAction(actIrrelevantDelete)},
+			{ActionConfig: metamodel.ActionConfig{Name: "always", Label: "Immer so …", Icon: "icon-filter", Record: true, FormState: true, Fields: alwaysFields},
+				Handle: m.alwaysAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "reply", Label: "Antworten …", Icon: "icon-reply", Record: true}, Handle: m.replyAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "partnerNew", Label: "Partner anlegen …", Icon: "icon-user-plus", Record: true, FormState: true, Fields: partnerNewFields,
+				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(true)},
+			{ActionConfig: metamodel.ActionConfig{Name: "partnerAdd", Label: "Adresse an Partner …", Icon: "icon-user", Record: true, FormState: true, Fields: partnerAddFields,
+				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(false)},
 			{ActionConfig: metamodel.ActionConfig{Name: "original", Label: "Original herunterladen (.eml)", Icon: "icon-download", Record: true}, Handle: m.originalAction},
 		},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
@@ -180,8 +210,24 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 			st.Fields[k] = metamodel.FieldState{Value: ptr(v)}
 		}
 	}
-	set("sel_partner", row.Partner)
 	var hints []string
+	switch req.Action {
+	case "always":
+		set("rule_criterion", critSender)
+		set("rule_result", resIrrelevant)
+		if _, email := mailAddress(row); email != "" {
+			st.Message = "Absender: " + email
+		}
+		return st, nil
+	case "partnerNew", "partnerAdd":
+		m.partnerFormState(ctx, row, &st, req.Values, req.Action)
+		if req.Action == "partnerAdd" {
+			st.Fields["sel_partner"] = metamodel.FieldState{Required: ptr(true)}
+		}
+		return st, nil
+	}
+	set("sel_partner", row.Partner)
+	m.targetState(ctx, &st, req.Values)
 	switch req.Action {
 	case "assign":
 		st.Fields["sel_process"] = metamodel.FieldState{Required: ptr(true)}
@@ -229,6 +275,11 @@ func (m *Module) suggestProcess(ctx context.Context, row *msgRow) (string, strin
 		}
 	}
 	if row.InReplyTo != "" {
+		// Antwort auf eine Mail aus dem Postausgang
+		if r, err := m.one(ctx, "SELECT process_id FROM mail__outgoing WHERE company_code = ? AND message_ident = ? AND process_id IS NOT NULL", row.CC, row.InReplyTo); err == nil && r != nil {
+			id := crud.Str(r[0])
+			return id, "Antwort auf die gesendete Mail im Vorgang " + id
+		}
 		r, err := m.one(ctx, "SELECT refs FROM mail__seen WHERE company_code = ? AND mailbox = ? AND message_ident = ? AND decision = ?", row.CC, row.Mailbox, row.InReplyTo, decDone)
 		if err == nil && r != nil {
 			for _, ref := range strings.Split(crud.Str(r[0]), ", ") {
