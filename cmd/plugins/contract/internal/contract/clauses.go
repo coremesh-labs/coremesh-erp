@@ -98,6 +98,8 @@ func (m *Module) clauseSet() *crud.Entity {
 		return nil
 	})
 	e.Icon = "icon-list"
+	// Vertragstexte sind Arbeit (wer Mietverträge erstellt, pflegt sie), keine Einstellung – seit 0.54.1
+	e.Customizing, e.Section = false, "Vertragstexte"
 	e.Fields = append(e.Fields, crud.Field{Key: clauseYAMLField, Label: "YAML-Datei (aus „Als YAML herunterladen“)", Type: metamodel.TypeFile,
 		Required: true, ActionOnly: true})
 	e.Actions = append(e.Actions, m.clauseSetActions()...)
@@ -112,7 +114,7 @@ func (m *Module) clauseSet() *crud.Entity {
 
 func (m *Module) clause() *crud.Entity {
 	return &crud.Entity{
-		Object: clauseObject, Customizing: true, Title: "Klauseln", Icon: "icon-list", Table: "contract__clause", Section: "Einstellungen",
+		Object: clauseObject, Title: "Klauseln", Icon: "icon-list", Table: "contract__clause", Section: "Vertragstexte",
 		Keys: []string{"company_code", "set_code", "clause_key"}, Order: "company_code, set_code, paragraph, subsection, sort_order, clause_key",
 		StatusField: "is_active", TitleField: "title",
 		Filters: []string{"company_code", "set_code", "rating", "cond_source"}, Search: []string{"clause_key", "title", "text", "note"},
