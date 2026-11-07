@@ -30,6 +30,9 @@ type testHost struct {
 	processes                                []map[string]any // für Process.list
 	contacts, partners                       []map[string]any // angelegte Kommunikation bzw. Partner
 	docNo                                    int
+	// Nachverfolgung: Ablage (Pfad → Inhalt) und wartende Ereignisse
+	trackStore  map[string]string
+	trackEvents []string
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -172,6 +175,22 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			}
 		}
 		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "ExportTarget.trackPut":
+		if p["code"] != "CFFAUST" {
+			return sdk.Response{}, fmt.Errorf("%w: Ablage %v gibt es nicht", sdk.ErrInvalidArgument, p["code"])
+		}
+		if h.trackStore == nil {
+			h.trackStore = map[string]string{}
+		}
+		h.trackStore[fmt.Sprint(p["path"])] = fmt.Sprint(p["content"])
+		return sdk.Response{Payload: map[string]any{"public_url": "https://faust.example/"}}, nil
+	case "ExportTarget.trackEvents":
+		var items []any
+		for _, e := range h.trackEvents {
+			items = append(items, map[string]any{"path": e, "body": "{}"})
+		}
+		h.trackEvents = nil
+		return sdk.Response{Payload: map[string]any{"items": items, "public_url": "https://faust.example/"}}, nil
 	case "Contract.get":
 		return sdk.Response{Payload: map[string]any{"contract_id": "MV-0003", "designation": "Wohnung 3 Schwerdtlein"}}, nil
 	case "Contract.list", "TechObject.list", "MeterPoint.list", "Asset.list", "BusinessPartner.list", "DmsDocType.list":

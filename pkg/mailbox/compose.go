@@ -20,6 +20,7 @@ type Outgoing struct {
 	To, Cc     []Address
 	Bcc        []Address // nur Umschlag, nicht im Kopf
 	ReplyTo    []Address
+	NotifyTo   []Address // Lesebestätigung anfordern (Disposition-Notification-To, RFC 8098)
 	Subject    string
 	Text       string // Klartext (Pflicht)
 	HTML       string // HTML-Fassung (leer = nur Text)
@@ -96,6 +97,7 @@ func (o *Outgoing) Build() ([]byte, error) {
 	h("To", formatList(o.To))
 	h("Cc", formatList(o.Cc))
 	h("Reply-To", formatList(o.ReplyTo))
+	h("Disposition-Notification-To", formatList(o.NotifyTo))
 	h("Subject", mime.QEncoding.Encode("utf-8", oneLine(o.Subject)))
 	h("Date", o.Date.Format(time.RFC1123Z))
 	h("Message-ID", "<"+o.MessageID+">")

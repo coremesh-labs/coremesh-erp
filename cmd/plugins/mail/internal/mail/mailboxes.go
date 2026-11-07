@@ -91,6 +91,15 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "reply_to", Label: "Antworten an (leer = Absender)", Type: tText, Group: "Versand"},
 			{Key: "signature", Label: "Signatur (Markdown, unter jeder Mail)", Type: metamodel.TypeMarkdown, Group: "Versand", Snippets: snippetObject},
 			{Key: "out_doc_type", Label: "Dokumentart gesendeter Mails im DMS (leer = wie empfangene)", Short: "Dokumentart gesendet", Type: tText, Lookup: lookupDocType, Group: "Versand"},
+			// Nachverfolgung (seit 0.5.0)
+			{Key: "track_target", Label: "Ablage für die Nachverfolgung (Modul Sichten, Objektspeicher mit Worker; leer = keine)", Short: "Nachverfolgung",
+				Help: "Signaturbild mit Kennung und Link zur Empfangsbestätigung in jeder gesendeten Mail", Type: tText, Lookup: lookupTrackTarget, Group: "Nachverfolgung"},
+			{Key: "no_confirm_link", Label: "Keinen Link zur Empfangsbestätigung einfügen", Short: "Ohne Bestätigungslink", Type: tBool, Group: "Nachverfolgung"},
+			{Key: "confirm_text", Label: "Text des Bestätigungslinks (Markdown, {link} = Adresse der Bestätigungsseite)", Short: "Bestätigungstext", Type: tArea, Group: "Nachverfolgung"},
+			{Key: "has_sig_image", Label: "Signaturbild hinterlegt (sonst unsichtbares Pixel)", Short: "Signaturbild", Type: tBool, ReadOnly: true, Virtual: true, Group: "Nachverfolgung"},
+			{Key: "track_minutes", Label: "Bestätigungen abholen alle … Minuten (leer = 15)", Short: "Abholen", Type: tNum, Group: "Nachverfolgung"},
+			{Key: "no_mdn", Label: "Keine Lesebestätigung anfordern (Kopfzeile Disposition-Notification-To)", Short: "Ohne Lesebestätigung", Type: tBool, Group: "Nachverfolgung"},
+			{Key: "sig_file", Label: "Signaturbild (PNG, JPG oder GIF, höchstens 200 KB)", Type: tFile, Required: true, ActionOnly: true, Binary: true},
 			{Key: "last_fill_at", Label: "Zuletzt abgerufen", Type: tText, ReadOnly: true, Listable: true, Group: "Stand"},
 			{Key: "last_result", Label: "Ergebnis", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
 			{Key: "open_count", Label: "Offen in der Liste", Short: "Offen", Type: tNum, ReadOnly: true, Virtual: true, Listable: true, Group: "Stand"},
@@ -109,11 +118,17 @@ func (m *Module) mailbox() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "trashMarked", Label: "Vorgemerkte im Postfach löschen", Icon: "icon-trash", Record: true,
 				Confirm: "Alle zum Löschen vorgemerkten Mails dieses Postfachs in den Papierkorb des Postfachs verschieben? Dort lassen sie sich noch zurückholen (Gmail leert ihn nach 30 Tagen)."},
 				Handle: m.trashMarkedAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "sigImage", Label: "Signaturbild hochladen …", Icon: "icon-upload", Record: true, Fields: []string{"sig_file"}}, Handle: m.sigImageAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "sigImageRemove", Label: "Signaturbild entfernen", Icon: "icon-trash", Record: true,
+				Confirm: "Signaturbild entfernen? Neue Mails tragen dann ein unsichtbares Pixel."}, Handle: m.sigImageAction},
 		},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
 			cc, code := crud.Str(rec["company_code"]), crud.Str(rec["code"])
 			rec["password"] = nil
 			rec["has_password"] = m.hasSecret(ctx, cc, code)
+			if r, err := m.one(ctx, "SELECT COALESCE(LENGTH(sig_image), 0) FROM mail__mailbox WHERE company_code = ? AND code = ?", cc, code); err == nil && r != nil {
+				rec["has_sig_image"] = toInt(r[0]) > 0
+			}
 			m.oauthDecorate(ctx, rec)
 			if r, err := m.one(ctx, "SELECT SUM(CASE WHEN decision = 'OPEN' THEN 1 ELSE 0 END), SUM(CASE WHEN delete_status = 'MARKED' THEN 1 ELSE 0 END) FROM mail__seen WHERE company_code = ? AND mailbox = ?", cc, code); err == nil && r != nil {
 				rec["open_count"], rec["marked_count"] = toInt(r[0]), toInt(r[1])
@@ -166,10 +181,10 @@ func (m *Module) mailbox() *crud.Entity {
 				}
 				rec[k] = nilIfEmpty(v)
 			}
-			for _, k := range []string{"mail_doc_type", "dms_inbox", "entry_kind", "diary_type", "process_type", "out_doc_type"} {
+			for _, k := range []string{"mail_doc_type", "dms_inbox", "entry_kind", "diary_type", "process_type", "out_doc_type", "track_target"} {
 				rec[k] = nilIfEmpty(trimUpper(rec[k]))
 			}
-			for _, k := range []string{"window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "port", "smtp_port"} {
+			for _, k := range []string{"window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "port", "smtp_port", "track_minutes"} {
 				if rec[k] != nil && crud.Str(rec[k]) != "" && toInt(rec[k]) < 0 {
 					return crud.Invalid("%s: keine negative Zahl", k)
 				}
@@ -254,13 +269,18 @@ type box struct {
 	// Partner über die Domain (seit 0.3.4)
 	PartnerExactOnly bool
 	PublicDomains    map[string]bool
+	// Nachverfolgung (seit 0.5.0)
+	TrackTarget, ConfirmText, SigImage, SigImageType string
+	NoMDN, NoConfirmLink                             bool
+	TrackMinutes                                     int
 }
 
 func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) (*box, error) {
 	r, err := m.one(ctx, `SELECT name, protocol, host, port, tls, user_name, auth, timeout_seconds, folders, window_size, since_date, inline_limit_kb,
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
 		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
-		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains,
+		track_target, confirm_text, sig_image, sig_image_type, no_mdn, track_minutes, no_confirm_link FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -294,6 +314,8 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.SMTPHost, b.SMTPPort, b.SenderName, b.SenderEmail = crud.Str(r[24]), toInt(r[25]), crud.Str(r[26]), crud.Str(r[27])
 	b.ReplyTo, b.Signature, b.OutDocType = crud.Str(r[28]), crud.Str(r[29]), crud.Str(r[30])
 	b.PartnerExactOnly, b.PublicDomains = toBool(r[31]), publicDomains(crud.Str(r[32]))
+	b.TrackTarget, b.ConfirmText, b.SigImage, b.SigImageType = crud.Str(r[33]), crud.Str(r[34]), crud.Str(r[35]), crud.Str(r[36])
+	b.NoMDN, b.TrackMinutes, b.NoConfirmLink = toBool(r[37]), toInt(r[38]), toBool(r[39])
 	if withSecret {
 		if !toBool(r[18]) {
 			return nil, crud.Invalid("Postfach %s ist inaktiv", code)

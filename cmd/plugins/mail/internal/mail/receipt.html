@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Empfangsbestätigung</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, Arial, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+  button { font-size: 1.1rem; padding: .7rem 1.4rem; border-radius: 8px; border: 0; background: #2f6fd6; color: #fff; cursor: pointer; }
+  button[disabled] { opacity: .6; cursor: default; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .err { color: #b42318; }
+  small { color: #777; }
+</style>
+</head>
+<body>
+<h1>Empfangsbestätigung</h1>
+<p>Mit einem Klick bestätigen Sie dem Absender, dass Sie seine Mail erhalten haben.</p>
+<p><button id="b" type="button">Empfang bestätigen</button></p>
+<p id="r" aria-live="polite"></p>
+<p><small>Gespeichert werden nur die Kennung der Mail, Zeitpunkt und Browserkennung – keine weiteren Daten.</small></p>
+<script>
+  (function () {
+    var id = new URLSearchParams(location.search).get("id") || "";
+    var b = document.getElementById("b"), r = document.getElementById("r");
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) { b.disabled = true; r.className = "err"; r.textContent = "Der Link ist unvollständig."; return; }
+    b.addEventListener("click", function () {
+      b.disabled = true;
+      fetch("../c/" + id, { method: "POST" }).then(function (x) {
+        if (x.ok) { r.className = "ok"; r.textContent = "Vielen Dank – der Empfang ist bestätigt."; }
+        else { b.disabled = false; r.className = "err"; r.textContent = "Bestätigung nicht möglich (" + x.status + ")."; }
+      }).catch(function () { b.disabled = false; r.className = "err"; r.textContent = "Keine Verbindung – bitte später erneut versuchen."; });
+    });
+  })();
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 // Parameter einer Sicht: Schlüssel im Katalog (params, ref_param) → Feld der Sicht.
@@ -259,6 +260,8 @@ func (m *Module) target() *crud.Entity {
 			return nil
 		},
 		Access: catalogAccess(),
+		// seit 0.12.0: Nachverfolgung von Mails (Plugin mail), ohne Schaltfläche
+		Routes: map[string]module.HandlerFunc{"trackPut": m.trackPutAction, "trackEvents": m.trackEventsAction},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, targetObject, action, crud.Str(rec["company_code"]))
 		},
