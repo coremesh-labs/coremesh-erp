@@ -42,7 +42,8 @@ var lookupHandling = &metamodel.Lookup{Object: handlingObject, ValueField: "code
 
 func (m *Module) handling() *crud.Entity {
 	return &crud.Entity{
-		Object: handlingObject, Customizing: true, Title: "Verfahren für Anhänge", Icon: "icon-paperclip", Table: "mail__handling", Section: "Einstellungen",
+		// seit 0.5.5 keine Einstellung (wie die Regeln)
+		Object: handlingObject, Title: "Verfahren für Anhänge", Icon: "icon-paperclip", Table: "mail__handling", Section: "Regeln",
 		Keys: []string{"company_code", "code"}, Order: "company_code, sort_order, code", StatusField: "is_active", TitleField: "name",
 		Filters: []string{"company_code", "kind"}, Search: []string{"code", "name"},
 		Fields: []crud.Field{

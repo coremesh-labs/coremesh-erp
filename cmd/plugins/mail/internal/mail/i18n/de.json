@@ -191,6 +191,7 @@
   "mail.module.description": "Mails sichten und zuordnen (Vorgang, Tagebuch, DMS), schreiben und senden, Postfach aufräumen",
   "mail.module.title": "Posteingang",
   "mail.navigation.einstellungen": "Einstellungen",
+  "mail.navigation.regeln": "Regeln",
   "mail.navigation.posteingang": "Posteingang",
   "mail.MailMailbox.actions.oauthFinish": "Anmeldung abschließen …",
   "mail.MailMailbox.actions.oauthStart": "Anmeldung starten (OAuth)",

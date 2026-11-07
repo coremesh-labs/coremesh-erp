@@ -191,6 +191,7 @@
   "mail.module.description": "Review and assign mails (case, diary, DMS), clean up the mailbox",
   "mail.module.title": "Mail inbox",
   "mail.navigation.einstellungen": "Settings",
+  "mail.navigation.regeln": "Rules",
   "mail.navigation.posteingang": "Mail inbox",
   "mail.MailMailbox.actions.oauthFinish": "Complete sign-in …",
   "mail.MailMailbox.actions.oauthStart": "Start sign-in (OAuth)",
