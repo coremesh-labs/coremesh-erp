@@ -67,6 +67,7 @@ func (m *Module) message() *crud.Entity {
 			{Key: "subject", Label: "Betreff", Type: tText, ReadOnly: true, Listable: true, Wide: true},
 			{Key: "status", Label: "Status", Type: tSel, ReadOnly: true, Listable: true, Options: msgStatus},
 			{Key: "partner_id", Label: "Geschäftspartner", Short: "Partner", Type: tText, ReadOnly: true, Listable: true, Lookup: lookupPartner},
+			{Key: "plan_label", Label: "Ablage (vorgemerkt)", Short: "Ablage", Help: "Mit „Vorgang zuordnen …“, „Ins Tagebuch …“, „Neuer Vorgang …“ oder „Nur ins DMS …“ vorgemerkt; „Ablegen“ legt die Mail so ab und nimmt sie aus der Liste", Type: tText, ReadOnly: true, Listable: true, Wide: true},
 			{Key: "reason", Label: "Begründung", Type: tText, ReadOnly: true},
 			{Key: "body", Label: "Text", Type: tArea, ReadOnly: true, Wide: true},
 			{Key: "parts", Label: "Anhänge und Bilder", Short: "Teile", Type: tNum, ReadOnly: true, Listable: true},
@@ -113,15 +114,18 @@ func (m *Module) message() *crud.Entity {
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Vorgang zuordnen …", Icon: "icon-link", Record: true, FormState: true, Fields: assignFields,
-				Requires: []string{"Process"}, Bulk: true}, Handle: m.decideAction(actAssign)},
+				Requires: []string{"Process"}, Bulk: true}, Handle: m.planAction(actAssign)},
+			// seit 0.6.0: vorgemerkte Ablage ausführen
+			{ActionConfig: metamodel.ActionConfig{Name: "file", Label: "Ablegen", Icon: "icon-archive", Record: true, Bulk: true}, Handle: m.fileAction},
 			// seit 0.5.6 vorn: ohne „Weitere ▾“ sichtbar
 			{ActionConfig: metamodel.ActionConfig{Name: "reply", Label: "Antworten …", Icon: "icon-reply", Record: true}, Handle: m.replyAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "diary", Label: "Ins Tagebuch …", Icon: "icon-book", Record: true, FormState: true, Fields: diaryFields,
-				Requires: []string{"Process", "Contract"}, Bulk: true}, Handle: m.decideAction(actDiary)},
+				Requires: []string{"Process", "Contract"}, Bulk: true}, Handle: m.planAction(actDiary)},
 			{ActionConfig: metamodel.ActionConfig{Name: "newProcess", Label: "Neuer Vorgang …", Icon: "icon-plus", Record: true, FormState: true, Fields: newProcFields,
-				Requires: []string{"Process"}}, Handle: m.decideAction(actNew)},
+				Requires: []string{"Process"}}, Handle: m.planAction(actNew)},
 			{ActionConfig: metamodel.ActionConfig{Name: "dmsOnly", Label: "Nur ins DMS …", Icon: "icon-file", Record: true, FormState: true, Fields: dmsFields, Bulk: true},
-				Handle: m.decideAction(actDMS)},
+				Handle: m.planAction(actDMS)},
+			{ActionConfig: metamodel.ActionConfig{Name: "unplan", Label: "Vormerkung aufheben", Icon: "icon-x", Record: true, Bulk: true}, Handle: m.unplanAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "irrelevant", Label: "Irrelevant", Icon: "icon-x", Record: true, Bulk: true},
 				Handle: m.decideAction(actIrrelevant)},
 			{ActionConfig: metamodel.ActionConfig{Name: "irrelevantDelete", Label: "Irrelevant und löschen", Icon: "icon-trash", Record: true, Bulk: true,
@@ -291,6 +295,19 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 	}
 	if takes, _ := m.partSummary(ctx, row); takes != "" {
 		hints = append(hints, takes)
+	}
+	// seit 0.6.0: vorgemerkte Ablage derselben Aktion vorbelegen (vor den Vorschlägen)
+	planned, planLabel := m.planValues(ctx, row, req.Action)
+	for k, v := range planned {
+		if v == "" || req.Values[k] != "" {
+			continue
+		}
+		fs := st.Fields[k]
+		fs.Value = ptr(v)
+		st.Fields[k] = fs
+	}
+	if planLabel != "" {
+		hints = append([]string{"Vorgemerkt: " + planLabel}, hints...)
 	}
 	st.Message = strings.Join(hints, " · ")
 	return st, nil

@@ -1,0 +1,44 @@
+package mail
+
+import (
+	"strings"
+	"testing"
+)
+
+// Seit 0.6.0: Zuordnen merkt vor (Mail bleibt in der Liste, Ablage steht an ihr), Ablegen führt aus.
+func TestPlanThenFile(t *testing.T) {
+	w := newWorld(t, 100)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.h.processes = append(w.h.processes, map[string]any{"process_id": "SM-2026-0001", "process_type": "SCHADEN"})
+	id := w.msgID("Zählerstand Wohnung 3")
+	if _, err := w.call(messageObject, "file", map[string]any{"id": id}); err == nil || !strings.Contains(err.Error(), "Noch nichts vorgemerkt") {
+		t.Fatalf("Ablegen ohne Vormerkung: %v", err)
+	}
+	if _, err := w.call(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{}}); err == nil {
+		t.Fatal("ohne Vorgang vorgemerkt")
+	}
+	r := w.must(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{"sel_process": "SM-2026-0001", "sel_contract": "MV-0003"}})
+	if !strings.Contains(r["message"].(string), "Vorgang SM-2026-0001") {
+		t.Fatalf("Meldung: %v", r["message"])
+	}
+	if len(w.h.stored) != 0 || len(w.h.entries) != 0 {
+		t.Fatal("Vormerken hat schon abgelegt")
+	}
+	if l := w.str("SELECT plan_label FROM mail__message WHERE subject = 'Zählerstand Wohnung 3'"); !strings.Contains(l, "Vorgang SM-2026-0001") || !strings.Contains(l, "Vertrag MV-0003") {
+		t.Fatalf("Ablage an der Mail: %q", l)
+	}
+	// Maske derselben Aktion: vorbelegt
+	st := w.formState(messageObject, "assign", id, nil)
+	if v := st.Fields["sel_contract"].Value; v == nil || *v != "MV-0003" || !strings.Contains(st.Message, "Vorgemerkt") {
+		t.Fatalf("Maske: %+v / %s", st.Fields["sel_contract"], st.Message)
+	}
+	w.must(messageObject, "unplan", map[string]any{"id": id})
+	if n := w.count("SELECT COUNT(*) FROM mail__message WHERE subject = 'Zählerstand Wohnung 3' AND plan_action IS NULL"); n != 1 {
+		t.Fatal("Vormerkung nicht aufgehoben")
+	}
+	w.must(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{"sel_process": "SM-2026-0001"}})
+	w.must(messageObject, "file", map[string]any{"id": id})
+	if len(w.h.entries) != 1 || w.count("SELECT COUNT(*) FROM mail__message WHERE subject = 'Zählerstand Wohnung 3'") != 0 {
+		t.Fatal("nicht abgelegt")
+	}
+}
