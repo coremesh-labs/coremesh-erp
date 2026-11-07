@@ -58,8 +58,10 @@ func (m *Module) message() *crud.Entity {
 			{Key: "msg_id", Label: "ID", Type: tText, ReadOnly: true},
 			{Key: "datum", Label: "Datum", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
 			{Key: "direction", Label: "Richtung", Type: tSel, ReadOnly: true, Listable: true, Options: dirOptions},
-			{Key: "sender_name", Label: "Von", Type: tText, ReadOnly: true, Listable: true},
-			{Key: "sender_email", Label: "Adresse", Type: tText, ReadOnly: true},
+			// seit 0.3.3: Name und Adresse zusammen; bei gesendeten Mails der Empfänger
+			{Key: "von", Label: "Von / an", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
+			{Key: "sender_name", Label: "Name des Absenders", Type: tText, ReadOnly: true},
+			{Key: "sender_email", Label: "Adresse des Absenders", Type: tText, ReadOnly: true},
 			{Key: "recipients", Label: "An", Type: tText, ReadOnly: true},
 			{Key: "cc", Label: "Kopie an", Type: tText, ReadOnly: true},
 			{Key: "subject", Label: "Betreff", Type: tText, ReadOnly: true, Listable: true, Wide: true},
@@ -106,7 +108,7 @@ func (m *Module) message() *crud.Entity {
 			{Key: "teile", Title: "Anhänge und Bilder", Relation: &metamodel.Relation{Object: partObject, ForeignKey: "msg_id",
 				Match: map[string]string{"company_code": "company_code", "msg_id": "msg_id"}, Columns: []string{"part_no", "name", "content_type", "size", "inline", "take", "workflow", "doc_type"}}},
 			{Key: "weitergeleitet", Title: "Weitergeleitete Mails", Relation: &metamodel.Relation{Object: messageObject, ForeignKey: "parent_id",
-				Match: map[string]string{"company_code": "company_code", "parent_id": "msg_id"}, Columns: []string{"datum", "sender_name", "subject", "status", "partner_id"}}},
+				Match: map[string]string{"company_code": "company_code", "parent_id": "msg_id"}, Columns: []string{"datum", "von", "subject", "status", "partner_id"}}},
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Vorgang zuordnen …", Icon: "icon-link", Record: true, FormState: true, Fields: assignFields,
@@ -140,6 +142,7 @@ func (m *Module) message() *crud.Entity {
 			if t, err := time.Parse(time.RFC3339, crud.Str(rec["mail_date"])); err == nil {
 				rec["datum"] = germanTime(t)
 			}
+			rec["von"] = fromLabel(rec)
 			return nil
 		},
 		FormState: m.messageFormState,
@@ -491,4 +494,27 @@ func emlName(subject string, d time.Time) string {
 		s = d.In(time.Local).Format("2006-01-02") + " " + s
 	}
 	return s + ".eml"
+}
+
+// fromLabel: Spalte „Von / an“ – Name und Adresse des Absenders (die Adresse allein,
+// wenn die Mail keinen Namen mitbringt oder der Name die Adresse ist); bei gesendeten
+// Mails „an “ und die Empfänger.
+func fromLabel(rec crud.Record) string {
+	if crud.Str(rec["direction"]) == dirOut {
+		if to := strings.TrimSpace(crud.Str(rec["recipients"])); to != "" {
+			return "an " + to
+		}
+	}
+	return nameAddress(crud.Str(rec["sender_name"]), crud.Str(rec["sender_email"]))
+}
+
+func nameAddress(name, email string) string {
+	name, email = strings.TrimSpace(name), strings.TrimSpace(email)
+	switch {
+	case name == "" || strings.EqualFold(name, email):
+		return email
+	case email == "":
+		return name
+	}
+	return name + " <" + email + ">"
 }

@@ -105,8 +105,8 @@
   "mail.MailMessage.fields.sel_process": "事项",
   "mail.MailMessage.fields.sel_subject": "事务主题",
   "mail.MailMessage.fields.sel_type": "事项类型",
-  "mail.MailMessage.fields.sender_email": "地址",
-  "mail.MailMessage.fields.sender_name": "操作人",
+  "mail.MailMessage.fields.sender_email": "发件人地址",
+  "mail.MailMessage.fields.sender_name": "发件人姓名",
   "mail.MailMessage.fields.size": "大小（字节）",
   "mail.MailMessage.fields.status": "状态",
   "mail.MailMessage.fields.subject": "主题",
@@ -357,5 +357,6 @@
   "mail.MailPart.sections.ablage": "存入DMS",
   "mail.MailPart.sections.ansicht": "查看",
   "mail.MailPart.sections.bezuege": "自身关联（除邮件的关联外）",
-  "mail.MailPart.sections.datei": "文件"
+  "mail.MailPart.sections.datei": "文件",
+  "mail.MailMessage.fields.von": "发件人 / 收件人"
 }

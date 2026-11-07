@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"strings"
 	"testing"
 )
@@ -89,6 +90,23 @@ func TestPartType(t *testing.T) {
 	} {
 		if got := partType(c.ct, c.name, png); got != c.want {
 			t.Errorf("partType(%q, %q) = %q, erwartet %q", c.ct, c.name, got, c.want)
+		}
+	}
+}
+
+// TestFromLabel: Spalte „Von / an“ auch ohne Namen bzw. bei gesendeten Mails.
+func TestFromLabel(t *testing.T) {
+	for _, c := range []struct {
+		rec  crud.Record
+		want string
+	}{
+		{crud.Record{"direction": dirIn, "sender_name": "Margarete Schwerdtlein", "sender_email": "gretchen@example.org"}, "Margarete Schwerdtlein <gretchen@example.org>"},
+		{crud.Record{"direction": dirIn, "sender_email": "marthe@example.org"}, "marthe@example.org"},
+		{crud.Record{"direction": dirIn, "sender_name": "Faust@example.org", "sender_email": "faust@example.org"}, "faust@example.org"},
+		{crud.Record{"direction": dirOut, "sender_name": "x@example.org", "sender_email": "x@example.org", "recipients": "Wagner <wagner@example.org>"}, "an Wagner <wagner@example.org>"},
+	} {
+		if got := fromLabel(c.rec); got != c.want {
+			t.Errorf("fromLabel(%v) = %q, erwartet %q", c.rec, got, c.want)
 		}
 	}
 }
