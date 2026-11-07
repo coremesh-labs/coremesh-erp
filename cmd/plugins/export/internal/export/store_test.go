@@ -248,14 +248,43 @@ func TestAblage(t *testing.T) {
 		t.Fatalf("Datendateien: %v", n)
 	}
 
-	// Wagner richtet ein neues Gerät ein: das alte sieht nichts mehr
+	// Wagner fügt ein zweites Gerät hinzu: beide sehen dasselbe, jedes mit eigenem Schlüssel
 	old := wagner
 	wagner = newDevice(t, dir, e.must(participantObject, "setup", map[string]any{"id": "1000|TN-2026-0001"}))
-	if st := old.start(); len(st.Datasets) != 0 {
-		t.Fatal("altes Gerät sieht noch Datasets")
+	if wagner.link.Start == old.link.Start || wagner.link.Key.Name == old.link.Key.Name {
+		t.Fatal("zweites Gerät ohne eigene Startdatei bzw. eigenen Schlüssel")
+	}
+	stOld, stNew := old.start(), wagner.start()
+	if len(stOld.Datasets) != 1 || len(stNew.Datasets) != 1 || len(stOld.Modules) != len(stNew.Modules) || len(stNew.Modules) == 0 {
+		t.Fatalf("zwei Geräte: alt %d/%v, neu %d/%v", len(stOld.Datasets), stOld.Modules, len(stNew.Datasets), stNew.Modules)
+	}
+	if n, _ := e.m.one(e.ctx, "SELECT COUNT(*) FROM export__device WHERE company_code = ? AND participant_id = ? AND status = ?", "1000", "TN-2026-0001", devActive); toInt(n[0]) != 2 {
+		t.Fatalf("Geräte: %v", n)
+	}
+	keysBefore := len(stNew.Datasets[0]["keys"].([]any))
+	// Gerät 1 geht verloren: gesperrt, leere Startdatei mit Hinweis; Gerät 2 bekommt neue Schlüssel
+	e.must(deviceObject, "lock", map[string]any{"id": "1000|TN-2026-0001|1"})
+	if st := old.start(); len(st.Datasets) != 0 || len(st.Modules) != 0 || len(st.Hinweise) != 1 {
+		t.Fatalf("gesperrtes Gerät: %+v", st)
+	}
+	stNew = wagner.start()
+	if len(stNew.Datasets) != 1 || len(stNew.Datasets[0]["keys"].([]any)) != keysBefore+1 {
+		t.Fatalf("Gerät 2 nach dem Sperren: %+v", stNew.Datasets)
+	}
+	if _, err := old.read("i/"+idx.ID, nil); err == nil {
+		t.Fatal("gesperrtes Gerät liest den neuen Index")
+	}
+	// Gerät 2 neu einrichten: der alte Link sieht nichts mehr, der neue alles
+	prev := wagner
+	wagner = newDevice(t, dir, e.must(deviceObject, "setup", map[string]any{"id": "1000|TN-2026-0001|2"}))
+	if st := prev.start(); len(st.Datasets) != 0 {
+		t.Fatal("ersetzter Link sieht noch Datasets")
 	}
 	if st := wagner.start(); len(st.Datasets) != 1 {
-		t.Fatal("neues Gerät")
+		t.Fatal("neu eingerichtetes Gerät")
+	}
+	if _, err := e.call(deviceObject, "delete", map[string]any{"id": "1000|TN-2026-0001|1"}); err == nil {
+		t.Fatal("Gerät gelöscht statt gesperrt")
 	}
 
 	// Aufräumen: nach der Aufbewahrung verschwinden die alten Startdateien
