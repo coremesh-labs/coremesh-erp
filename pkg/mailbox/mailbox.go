@@ -32,7 +32,7 @@ const (
 // Anmeldearten.
 const (
 	AuthPassword = "PASSWORD" // Passwort bzw. App-Passwort
-	AuthOAuth2   = "OAUTH2"   // später (XOAUTH2)
+	AuthOAuth2   = "OAUTH2"   // Secret = Zugriffstoken (IMAP: SASL XOAUTH2)
 )
 
 // Account: Zugang zu einem Postfach.
@@ -117,8 +117,8 @@ func Dial(ctx context.Context, a Account) (Session, error) {
 	if a.Auth == "" {
 		a.Auth = AuthPassword
 	}
-	if a.Auth != AuthPassword {
-		return nil, fmt.Errorf("Anmeldeart %s noch nicht unterstützt", a.Auth)
+	if a.Auth != AuthPassword && a.Auth != AuthOAuth2 {
+		return nil, fmt.Errorf("Anmeldeart %s nicht unterstützt", a.Auth)
 	}
 	if a.Timeout == 0 {
 		a.Timeout = 60 * time.Second

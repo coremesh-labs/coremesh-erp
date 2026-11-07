@@ -15,6 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
@@ -263,4 +264,8 @@ func expect(t *testing.T, err error, target error, what string) {
 	if !errors.Is(err, target) {
 		t.Fatalf("%s: erwartet %v, bekommen %v", what, target, err)
 	}
+}
+
+func metaReq(mode string, values map[string]string) metamodel.FormStateRequest {
+	return metamodel.FormStateRequest{Mode: mode, Values: values}
 }

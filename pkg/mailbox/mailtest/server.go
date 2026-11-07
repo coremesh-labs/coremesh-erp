@@ -6,6 +6,7 @@ package mailtest
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"sort"
@@ -42,12 +43,13 @@ type Server struct {
 	gmid       uint64
 	ln         net.Listener
 	Logins     int
-	Commands   []string // Befehle ohne Tag (LOGIN ohne Passwort)
+	Tokens     map[string]string // OAuth: Zugriffstoken → Benutzer (AUTHENTICATE XOAUTH2)
+	Commands   []string          // Befehle ohne Tag (LOGIN ohne Passwort)
 }
 
 // New: Server mit INBOX, Gesendet und Papierkorb (Gmail-Namen).
 func New(user, pass string, gmail bool) *Server {
-	s := &Server{User: user, Pass: pass, Gmail: gmail, folders: map[string]*Folder{}}
+	s := &Server{User: user, Pass: pass, Gmail: gmail, folders: map[string]*Folder{}, Tokens: map[string]string{}}
 	s.AddFolder("INBOX", "")
 	s.AddFolder("[Gmail]/Gesendet", `\Sent`)
 	s.AddFolder("[Gmail]/Papierkorb", `\Trash`)
@@ -133,7 +135,7 @@ func (s *Server) Close() {
 func (s *Server) caps() string {
 	c := "IMAP4rev1 UIDPLUS"
 	if s.Gmail {
-		c += " X-GM-EXT-1 SPECIAL-USE MOVE"
+		c += " X-GM-EXT-1 SPECIAL-USE MOVE AUTH=XOAUTH2 SASL-IR"
 	}
 	return c
 }
@@ -186,6 +188,28 @@ func (s *Server) serve(c net.Conn) {
 			} else {
 				out("%s NO [AUTHENTICATIONFAILED] Invalid credentials", tag)
 			}
+		case verb == "AUTHENTICATE" && len(args) == 2 && strings.EqualFold(args[0], "XOAUTH2"):
+			b, _ := base64.StdEncoding.DecodeString(args[1])
+			parts := strings.Split(string(b), "\x01")
+			user := strings.TrimPrefix(parts[0], "user=")
+			tok := ""
+			if len(parts) > 1 {
+				tok = strings.TrimPrefix(parts[1], "auth=Bearer ")
+			}
+			s.mu.Lock()
+			okTok := s.Tokens[tok] == user && user != ""
+			s.mu.Unlock()
+			if okTok {
+				authed = true
+				ok()
+				break
+			}
+			out("+ %s", base64.StdEncoding.EncodeToString([]byte(`{"status":"401","schemes":"Bearer","scope":"https://mail.google.com/"}`)))
+			w.Flush()
+			if _, err := r.ReadString('\n'); err != nil {
+				return
+			}
+			out("%s NO [AUTHENTICATIONFAILED] Invalid credentials", tag)
 		case verb == "LOGOUT":
 			out("* BYE bis bald")
 			ok()
