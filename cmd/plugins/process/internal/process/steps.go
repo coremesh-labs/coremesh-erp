@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -315,13 +316,15 @@ func (m *Module) partner() *crud.Entity {
 func (m *Module) entry() *crud.Entity {
 	return &crud.Entity{
 		Object: entryObject, Title: "Verlauf", Icon: "icon-message", Table: "process__entry", Section: "Vorgänge", CreateOnly: true,
-		Keys: []string{"company_code", "process_id", "entry_no"}, Order: "company_code, process_id, entry_no DESC",
+		Keys: []string{"company_code", "process_id", "entry_no"}, Order: "company_code, process_id, " + entryOrder + " DESC",
 		Filters: []string{"company_code", "process_id", "kind", "user_id"}, Search: []string{"text"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Immutable: true, Lookup: lookupCC},
 			{Key: "process_id", Label: "Vorgang", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupProcess},
 			{Key: "entry_no", Label: "Nr.", Type: tNum, ReadOnly: true},
-			{Key: "entry_at", Label: "Zeitpunkt", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "event_at", Label: "Zeitpunkt des Ereignisses (TT.MM.JJJJ oder TT.MM.JJJJ HH:MM; leer = jetzt)", Short: "Zeitpunkt", Type: tText,
+				Listable: true, Immutable: true},
+			{Key: "entry_at", Label: "Erfasst am", Short: "Erfasst", Type: tText, ReadOnly: true},
 			{Key: "kind", Label: "Art", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("ProcessEntryKind")},
 			{Key: "text", Label: "Text", Type: tArea, Listable: true},
 			{Key: "user_id", Label: "Benutzer", Type: tText, Listable: true, ReadOnly: true, Lookup: crud.LookupUser},
@@ -344,7 +347,9 @@ func (m *Module) entry() *crud.Entity {
 				return err
 			}
 			rec["entry_no"], rec["entry_at"], rec["user_id"] = no, m.stamp(), nilIfEmpty(userOf(ctx))
-			return nil
+			at, err := m.eventTime(rec["event_at"])
+			rec["event_at"] = firstNonEmpty(at, crud.Str(rec["entry_at"]))
+			return err
 		},
 		AfterCreate: func(ctx context.Context, rec crud.Record) error {
 			cc, id := crud.Str(rec["company_code"]), crud.Str(rec["process_id"])
@@ -366,12 +371,18 @@ func (m *Module) nextEntryNo(ctx context.Context, cc, id string) (int, error) {
 
 // addEntry: Eintrag im Verlauf, letzte Bewegung und Journal (für Aktionen).
 func (m *Module) addEntry(ctx context.Context, cc, id, kind, text, user string) error {
+	return m.addEntryAt(ctx, cc, id, kind, text, user, "")
+}
+
+// addEntryAt: Eintrag mit Zeitpunkt des Ereignisses (at, RFC3339; leer = jetzt).
+func (m *Module) addEntryAt(ctx context.Context, cc, id, kind, text, user, at string) error {
 	no, err := m.nextEntryNo(ctx, cc, id)
 	if err != nil {
 		return err
 	}
+	now := m.stamp()
 	if err := m.insertRow(ctx, "entry", map[string]any{"company_code": cc, "process_id": id, "entry_no": no, "kind": kind,
-		"entry_at": m.stamp(), "text": nilIfEmpty(text), "user_id": nilIfEmpty(user)}); err != nil {
+		"entry_at": now, "event_at": firstNonEmpty(at, now), "text": nilIfEmpty(text), "user_id": nilIfEmpty(user)}); err != nil {
 		return err
 	}
 	if err := m.journal(ctx, cc, id, "ENTRY", map[string]any{"kind": kind, "text": text}); err != nil {
@@ -394,7 +405,39 @@ func (m *Module) systemEntry(ctx context.Context, cc, id, text string) error {
 		return err
 	}
 	return m.insertRow(ctx, "entry", map[string]any{"company_code": cc, "process_id": id, "entry_no": no, "kind": crud.Str(row[0]),
-		"entry_at": m.stamp(), "text": text, "user_id": nilIfEmpty(sdk.CallFromContext(ctx).UserID)})
+		"entry_at": m.stamp(), "event_at": m.stamp(), "text": text, "user_id": nilIfEmpty(sdk.CallFromContext(ctx).UserID)})
+}
+
+// entryOrder: Reihenfolge im Verlauf – nach dem Zeitpunkt des Ereignisses, dann der Nummer
+// (Einträge vor 0.10.0 ohne event_at: Zeitpunkt der Erfassung).
+const entryOrder = "COALESCE(event_at, entry_at), entry_no"
+
+// eventTime: Eingabe „Zeitpunkt des Ereignisses“ (Ortszeit) → RFC3339 UTC; leer = "".
+// Nicht in der Zukunft (eine Stunde Spielraum für die Uhr).
+func (m *Module) eventTime(v any) (string, error) {
+	s := strings.TrimSpace(crud.Str(v))
+	if s == "" {
+		return "", nil
+	}
+	var t time.Time
+	if p, err := time.Parse(time.RFC3339, s); err == nil {
+		t = p
+	} else {
+		ok := false
+		for _, l := range noticeLayouts {
+			if p, err := time.ParseInLocation(l, s, time.Local); err == nil {
+				t, ok = p, true
+				break
+			}
+		}
+		if !ok {
+			return "", crud.Invalid("Zeitpunkt %q: TT.MM.JJJJ oder TT.MM.JJJJ HH:MM erwartet (z. B. 03.11.2026 14:30)", s)
+		}
+	}
+	if t.After(m.now().Add(time.Hour)) {
+		return "", crud.Invalid("Zeitpunkt %s liegt in der Zukunft", t.In(time.Local).Format("02.01.2006 15:04"))
+	}
+	return t.UTC().Format(time.RFC3339), nil
 }
 
 // firstEntryKind: erste Art, die nicht vom System ist (Standard für Einträge).

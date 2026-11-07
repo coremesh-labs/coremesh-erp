@@ -271,7 +271,9 @@ table "process__entry" {
   column "process_id"   { type = text }
   column "entry_no"     { type = bigint }
   column "kind"         { type = text }
-  column "entry_at"     { type = text }` + optional("text", "user_id", "author", "source_ref") + `
+  column "entry_at"     { type = text }` + optional("text", "user_id", "author", "source_ref",
+	// seit 0.10.0: Zeitpunkt des Ereignisses (Nachtrag bzw. auf dem Gerät geschrieben); leer = entry_at
+	"event_at") + `
   primary_key { columns = [column.company_code, column.process_id, column.entry_no] }
   foreign_key "process__entry_process_fk" {
     columns     = [column.company_code, column.process_id]

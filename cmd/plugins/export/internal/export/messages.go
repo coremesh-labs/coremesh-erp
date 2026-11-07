@@ -39,7 +39,8 @@ import (
 //
 // Nachricht (application/vnd.coremesh.message+json;v=1):
 //   {id, art, erstellt, modul, bezug {art, id, dataset}, daten {…}}
-// Aufruf des Fachmoduls: {company_code, object_id, data, author, partner_id, ref}
+// Aufruf des Fachmoduls: {company_code, object_id, data, author, partner_id, ref, erstellt}
+// (erstellt seit 0.11.1: Zeitpunkt auf dem Gerät, für die Reihenfolge im Verlauf)
 
 const (
 	msgTypeObject = "ExportMessageType"
@@ -637,7 +638,7 @@ func (m *Module) handleMessage(ctx context.Context, cc, content, pid string, dev
 		data = map[string]any{}
 	}
 	resp, err := m.services.Call(ctx, obj, act, map[string]any{"company_code": cc, "object_id": msg.Bezug.ID, "data": data,
-		"author": name, "partner_id": partner, "ref": msg.ID})
+		"author": name, "partner_id": partner, "ref": msg.ID, "erstellt": msg.Erstellt})
 	if err != nil {
 		if errors.Is(err, sdk.ErrInvalidArgument) {
 			return msgRejected, err.Error()

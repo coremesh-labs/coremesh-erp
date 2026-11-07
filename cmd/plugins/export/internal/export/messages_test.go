@@ -119,7 +119,7 @@ func TestRueckkanal(t *testing.T) {
 	send("1762509600004-aaaaaaaaaaaaaaaa0004", &cm1.Signer{Name: raw.Geraet.Signatur.Key, Key: other}, note("SM-2026-0001", "Gefälscht"))
 	run("Ablage APP: 4 abgeholt, 1 ungültig (nicht berücksichtigt), 1 verarbeitet, 2 abgewiesen")
 	if len(e.h.appNotes) != 1 || e.h.appNotes[0]["object_id"] != "SM-2026-0001" || e.h.appNotes[0]["author"] != "Gretchen" ||
-		e.h.appNotes[0]["ref"] != "1762509600001-aaaaaaaaaaaaaaaa0001" || texts()[0] != "Es tropft wieder." {
+		e.h.appNotes[0]["ref"] != "1762509600001-aaaaaaaaaaaaaaaa0001" || texts()[0] != "Es tropft wieder." || e.h.appNotes[0]["erstellt"] != "2026-11-07T10:00:00Z" {
 		t.Fatalf("an den Vorgang: %+v", e.h.appNotes)
 	}
 	if ents, _ := os.ReadDir(filepath.Join(dir, "r")); len(ents) != 0 {

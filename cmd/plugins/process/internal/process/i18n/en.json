@@ -83,7 +83,7 @@
   "process.Process.title": "Cases",
   "process.ProcessEntry.fields.company_code": "Company code",
   "process.ProcessEntry.fields.company_code.short": "CoCd",
-  "process.ProcessEntry.fields.entry_at": "Time",
+  "process.ProcessEntry.fields.entry_at": "Recorded on",
   "process.ProcessEntry.fields.entry_no": "No.",
   "process.ProcessEntry.fields.kind": "Kind",
   "process.ProcessEntry.fields.process_id": "Case",
@@ -313,5 +313,9 @@
   "process.ProcessType.options.ref_required.contract_id": "Contract",
   "process.ProcessType.options.ref_required.entity_id": "Business entity / owners' association",
   "process.ProcessType.options.ref_required.object_id": "Rental unit",
-  "process.ProcessType.options.ref_required.partner_id": "Partner"
+  "process.ProcessType.options.ref_required.partner_id": "Partner",
+  "process.Process.fields.entry_when": "Time of the event (DD.MM.YYYY or DD.MM.YYYY HH:MM; empty = now)",
+  "process.ProcessEntry.fields.entry_at.short": "Recorded",
+  "process.ProcessEntry.fields.event_at": "Time of the event (DD.MM.YYYY or DD.MM.YYYY HH:MM; empty = now)",
+  "process.ProcessEntry.fields.event_at.short": "Time"
 }

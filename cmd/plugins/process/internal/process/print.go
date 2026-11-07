@@ -183,7 +183,7 @@ func (m *Module) sheetProcess(ctx context.Context, cc, id string, level int, his
 
 	if history {
 		var entries []any
-		res, err = m.db.Query(ctx, "SELECT entry_at, kind, text, user_id FROM process__entry WHERE company_code = ? AND process_id = ? ORDER BY entry_no", cc, id)
+		res, err = m.db.Query(ctx, "SELECT COALESCE(event_at, entry_at), kind, text, user_id FROM process__entry WHERE company_code = ? AND process_id = ? ORDER BY "+entryOrder, cc, id)
 		if err != nil {
 			return nil, err
 		}
