@@ -407,3 +407,18 @@ func parseSet(s string) func(uint32) bool {
 		return false
 	}
 }
+
+// AddSent: Nachricht in den Ordner mit dem Kennzeichen \Sent (wie Gmail nach dem Versand).
+func (s *Server) AddSent(raw []byte) {
+	s.mu.Lock()
+	name := ""
+	for _, n := range s.order {
+		if s.folders[n].Attr == `\Sent` {
+			name = n
+		}
+	}
+	s.mu.Unlock()
+	if name != "" {
+		s.Add(name, raw, time.Now())
+	}
+}

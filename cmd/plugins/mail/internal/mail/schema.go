@@ -14,7 +14,9 @@ import (
 //   - message: Arbeitsfenster – aufbereitete Mails (Text, Kopf, Partner) mit dem
 //     Original (gzip) bis zur Entscheidung; weitergeleitete Mails als eigene Zeilen;
 //   - part: Anhänge und eingebettete Bilder einer Mail im Fenster mit der Auswahl
-//     fürs DMS (übernehmen, Weg, Dokumentart, eigene Bezüge).
+//     fürs DMS (übernehmen, Weg, Dokumentart, eigene Bezüge);
+//   - seit 0.3.0: outgoing (Postausgang: Entwürfe und gesendete Mails), rule (Regeln des
+//     Posteingangs), snippet (Textbausteine), target (Zuordnungsziele).
 
 func optional(cols ...string) string {
 	var b strings.Builder
@@ -64,7 +66,10 @@ table "mail__mailbox" {
   }` + optional("host", "user_name", "folders", "since_date", "mail_doc_type", "dms_inbox", "diary_type", "entry_kind",
 	"process_type", "last_fill_at", "last_result", "changed_at", "changed_by",
 	// seit 0.2.0: OAuth 2.0
-	"oauth_client_id", "oauth_auth_url", "oauth_token_url", "oauth_scope", "oauth_redirect") + optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds") +
+	"oauth_client_id", "oauth_auth_url", "oauth_token_url", "oauth_scope", "oauth_redirect",
+	// seit 0.3.0: Versand
+	"smtp_host", "sender_name", "sender_email", "reply_to", "signature", "out_doc_type") +
+	optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "smtp_port") +
 	flag("tls", true) + flag("delete_allowed", false) + `
   column "sort_order" {
     type    = bigint
@@ -157,5 +162,64 @@ table "mail__part" {
     columns     = [column.company_code, column.msg_id]
     ref_columns = [table.mail__message.column.company_code, table.mail__message.column.msg_id]
   }
+}
+
+# seit 0.3.0: Postausgang – Entwurf in Markdown, gesendet als Text und HTML.
+table "mail__outgoing" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "out_id"       { type = text }
+  column "mailbox"      { type = text }
+  column "status" {
+    type    = text
+    default = "DRAFT"
+  }
+  column "created_at" { type = text }` + optional("partner_id", "recipients", "cc", "bcc", "subject", "body", "contract_id", "process_id",
+	"reply_msg", "in_reply_to", "refs_ident", "message_ident", "sent_at", "sent_by", "error", "document_id", "document_name", "seen_id",
+	"created_by", "changed_at", "changed_by") + `
+  primary_key { columns = [column.company_code, column.out_id] }
+  index "mail__outgoing_ident" {
+    columns = [column.company_code, column.message_ident]
+  }
+}
+
+# seit 0.3.0: Regeln des Posteingangs (Reihenfolge; die erste passende gilt).
+table "mail__rule" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "code"         { type = text }
+  column "name"         { type = text }
+  column "criterion"    { type = text }
+  column "result"       { type = text }` + optional("value", "mailbox", "folder_role", "last_hit_at", "changed_at", "changed_by") + optNum("hits") + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.company_code, column.code] }
+}
+
+# seit 0.3.0: Textbausteine des Mail-Editors (Vorlage mit Platzhaltern).
+table "mail__snippet" {
+  schema = schema.main
+  column "code"  { type = text }
+  column "label" { type = text }` + optional("object", "template", "changed_at", "changed_by") + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.code] }
+}
+
+# seit 0.3.0: Zuordnungsziele (Object und Bezeichnung; vuv bzw. privat).
+table "mail__target" {
+  schema = schema.main
+  column "code"   { type = text }
+  column "name"   { type = text }
+  column "object" { type = text }` + optional("key_field", "label_field", "changed_at", "changed_by") + flag("per_company", true) + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.code] }
 }
 `
