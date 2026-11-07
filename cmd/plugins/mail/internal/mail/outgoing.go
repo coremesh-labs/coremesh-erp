@@ -238,7 +238,7 @@ func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
 // composeHTML: Markdown als HTML-Mail (schlichte Schrift, ohne externe Inhalte).
 func composeHTML(md string) string {
 	return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.4">` +
-		markdown.HTML(md, markdown.Options{}) + `</body></html>`
+		markdown.HTML(md, markdown.Options{Breaks: true}) + `</body></html>`
 }
 
 func withSignature(body, sig string) string {
