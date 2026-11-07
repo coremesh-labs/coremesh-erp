@@ -24,8 +24,8 @@ func TestRulesAtFillAndAlways(t *testing.T) {
 	if !strings.Contains(r["message"].(string), "2 per Regel aussortiert") {
 		t.Fatalf("Ergebnis: %v", r["message"])
 	}
-	if s := w.str("SELECT decision || '|' || delete_status || '|' || reason FROM mail__seen WHERE subject = 'Weinprobe'"); s != "IRRELEVANT|NONE|Regel Newsletter → irrelevant und löschen" {
-		t.Fatalf("Newsletter (Löschen am Postfach nicht erlaubt): %s", s)
+	if s := w.str("SELECT decision || '|' || delete_status || '|' || reason FROM mail__seen WHERE subject = 'Weinprobe'"); s != "IRRELEVANT|MARKED|Regel Newsletter → irrelevant und löschen" {
+		t.Fatalf("Newsletter (vorgemerkt, auch ohne Erlaubnis am Postfach): %s", s)
 	}
 	if n := w.count("SELECT COUNT(*) FROM mail__message WHERE subject IN ('Weinprobe', 'Alte Sache zwei')"); n != 0 {
 		t.Fatal("aussortierte Mails in der Liste")

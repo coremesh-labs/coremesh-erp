@@ -51,7 +51,7 @@ func (m *Module) rule() *crud.Entity {
 	return &crud.Entity{
 		Object: ruleObject, Customizing: true, Title: "Regeln des Posteingangs", Icon: "icon-filter", Table: "mail__rule", Section: "Einstellungen",
 		Keys: []string{"company_code", "code"}, Order: "company_code, sort_order, code", StatusField: "is_active", TitleField: "name",
-		Filters: []string{"company_code", "criterion", "result"}, Search: []string{"code", "name", "value"},
+		Filters: []string{"company_code", "criterion", "result", "proposal"}, Search: []string{"code", "name", "value"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "code", Label: "Schlüssel (leer = automatisch)", Short: "Schlüssel", Type: tText, Listable: true, Immutable: true},
@@ -66,10 +66,25 @@ func (m *Module) rule() *crud.Entity {
 			{Key: "hits", Label: "Angewandt (Mails)", Short: "Treffer", Type: tNum, ReadOnly: true, Listable: true},
 			{Key: "last_hit_at", Label: "Zuletzt angewandt", Type: tText, ReadOnly: true},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
+			// seit 0.3.1: Vorschläge
+			{Key: "proposal", Label: "Vorschlag", Type: tSel, ReadOnly: true, Listable: true, Options: proposalOptions},
+			{Key: "proposal_reason", Label: "Begründung des Vorschlags", Short: "Begründung", Type: tText, ReadOnly: true, Listable: true, Wide: true},
+			{Key: "sg_company", Label: "Buchungskreis", Type: tText, ActionOnly: true, Required: true, Lookup: lookupCC},
+			{Key: "sg_min", Label: "Vorschlag ab … Mails (leer = 3)", Type: tNum, ActionOnly: true},
 		},
 		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: "suggest", Label: "Regeln vorschlagen …", Icon: "icon-zap", Fields: []string{"sg_company", "sg_min"}},
+				Handle: m.suggestAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "accept", Label: "Übernehmen", Icon: "icon-check", Record: true, Bulk: true}, Handle: m.acceptAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "reject", Label: "Verwerfen", Icon: "icon-x", Record: true, Bulk: true}, Handle: m.rejectAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "apply", Label: "Auf die Liste anwenden", Icon: "icon-check", Record: true,
 				Confirm: "Regel auf die offenen Mails in der Liste anwenden?"}, Handle: m.applyRuleAction},
+		},
+		Decorate: func(ctx context.Context, rec crud.Record) error {
+			if crud.Str(rec["proposal"]) != propOpen {
+				rec["_hidden_actions"] = []any{"accept", "reject"}
+			}
+			return nil
 		},
 		Access: access(),
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
@@ -169,7 +184,7 @@ type mailRule struct {
 // rules: aktive Regeln des Buchungskreises in der Reihenfolge.
 func (m *Module) rules(ctx context.Context, cc string) ([]mailRule, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, criterion, COALESCE(value, ''), result, COALESCE(mailbox, ''), COALESCE(folder_role, '')
-		FROM mail__rule WHERE company_code = ? AND is_active = ? ORDER BY sort_order, code`, cc, true)
+		FROM mail__rule WHERE company_code = ? AND is_active = ? AND proposal IS NULL ORDER BY sort_order, code`, cc, true)
 	if err != nil {
 		return nil, err
 	}
@@ -291,12 +306,8 @@ func (m *Module) ruleDecide(ctx context.Context, row *msgRow, r mailRule) error 
 		_, err := m.db.Exec(ctx, "UPDATE mail__message SET status = ?, reason = ? WHERE company_code = ? AND msg_id = ?", stRelevant, "Regel "+r.Name, row.CC, row.ID)
 		return err
 	}
-	b, err := m.loadBox(ctx, row.CC, row.Mailbox, false)
-	if err != nil {
-		return err
-	}
 	upd := map[string]any{"decision": decIrrelevant, "reason": "Regel " + r.Name}
-	if r.Result == resDelete && b.DeleteAllowed {
+	if r.Result == resDelete {
 		upd["delete_status"], upd["delete_reason"] = delMarked, "Regel "+r.Name
 	}
 	return m.closeSeen(ctx, row, upd)

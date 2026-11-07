@@ -1,7 +1,7 @@
 {
   "mail.MailMailbox.actions.check": "Test connection",
   "mail.MailMailbox.actions.fill": "Fetch mailbox",
-  "mail.MailMailbox.actions.trashMarked": "Delete marked in mailbox",
+  "mail.MailMailbox.actions.trashMarked": "Delete marked emails in the mailbox",
   "mail.MailMailbox.actions.trashMarked.confirm": "Move all mails of this mailbox marked for deletion to the mailbox trash? They can still be restored there (Gmail empties it after 30 days).",
   "mail.MailMailbox.fields.auth": "Authentication",
   "mail.MailMailbox.fields.code": "Key (e.g. VERWALTUNG)",
@@ -142,7 +142,7 @@
   "mail.MailPart.fields.size": "Size (bytes)",
   "mail.MailPart.fields.size_label": "Quantity",
   "mail.MailPart.fields.take": "Take into the DMS when assigning",
-  "mail.MailPart.fields.take.short": "Take",
+  "mail.MailPart.fields.take.short": "Accept",
   "mail.MailPart.fields.workflow": "Via the DMS inbox (workflow: recognition, invoice, posting) instead of filing directly",
   "mail.MailPart.fields.workflow.short": "Workflow",
   "mail.MailPart.groups.eigene_bezuege_zusaetzlich_zu_denen_der_mail": "Own references (in addition to those of the mail)",
@@ -339,5 +339,19 @@
   "mail.MailTarget.fields.per_company": "Per company code (reference Object|company code|key)",
   "mail.MailTarget.fields.per_company.short": "Per CC",
   "mail.MailTarget.fields.sort_order": "Sort order",
-  "mail.MailTarget.title": "Assignment targets"
+  "mail.MailTarget.title": "Assignment targets",
+  "mail.MailMessage.actions.refresh": "Refresh",
+  "mail.MailMessage.actions.trashAll": "Delete marked emails in the mailbox",
+  "mail.MailMessage.actions.trashAll.confirm": "Move all emails marked for deletion to the mailbox trash (only mailboxes that allow deletion)? They can still be restored there.",
+  "mail.MailRule.actions.accept": "Accept",
+  "mail.MailRule.actions.reject": "Reject",
+  "mail.MailRule.actions.suggest": "Propose rules …",
+  "mail.MailRule.fields.proposal": "Proposal",
+  "mail.MailRule.fields.proposal_reason": "Reason for the proposal",
+  "mail.MailRule.fields.proposal_reason.short": "Reason",
+  "mail.MailRule.fields.sg_company": "Company code",
+  "mail.MailRule.fields.sg_min": "Propose from … emails (empty = 3)",
+  "mail.MailRule.options.proposal.OPEN": "Proposal",
+  "mail.MailRule.options.proposal.REJECTED": "rejected",
+  "mail.MailSeen.options.decision.GONE": "no longer in the mailbox"
 }

@@ -79,14 +79,13 @@ func (m *Module) irrelevant(ctx context.Context, b *box, row *msgRow, del bool) 
 		}
 		return "Weitergeleitete Mail aus der Liste genommen", m.removeRows(ctx, row.CC, row.ID)
 	}
-	if del && !b.DeleteAllowed {
-		return "", crud.Invalid("Postfach %s: Löschen im Postfach ist nicht erlaubt (Einstellung am Postfach)", b.Code)
-	}
 	upd := map[string]any{"decision": decIrrelevant, "reason": "von Hand"}
 	msg := "Irrelevant – aus der Liste genommen, im Postfach unverändert"
 	if del {
+		// Vormerken geht immer; gelöscht wird erst mit „Vorgemerkte im Postfach löschen“
+		// und nur, wenn das Postfach Löschen erlaubt (seit 0.3.1).
 		upd["delete_status"], upd["delete_reason"] = delMarked, "irrelevant"
-		msg = "Irrelevant – zum Löschen im Postfach vorgemerkt"
+		msg = "Irrelevant – zum Löschen im Postfach vorgemerkt" + deleteHint(b)
 	}
 	return msg, m.closeSeen(ctx, row, upd)
 }
@@ -146,9 +145,6 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 		}
 	}
 	del := toBool(d["sel_delete"]) && row.Parent == ""
-	if del && !b.DeleteAllowed {
-		return "", crud.Invalid("Postfach %s: Löschen im Postfach ist nicht erlaubt (Einstellung am Postfach)", b.Code)
-	}
 	if b.DocType == "" {
 		return "", crud.Invalid("Postfach %s: Dokumentart der Mail im DMS fehlt (Einstellung am Postfach)", b.Code)
 	}
@@ -253,7 +249,7 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	upd := map[string]any{"decision": decDone, "refs": nilIfEmpty(strings.Join(labels, ", ")), "documents": strings.Join(docs, ", ")}
 	if del {
 		upd["delete_status"], upd["delete_reason"] = delMarked, "verarbeitet"
-		done = append(done, "zum Löschen im Postfach vorgemerkt")
+		done = append(done, "zum Löschen im Postfach vorgemerkt"+deleteHint(b))
 	}
 	if row.Parent != "" {
 		// weitergeleitete Mail: nur sie verlässt die Liste; im Gedächtnis ergänzen
@@ -509,4 +505,12 @@ func sortedKeys(m map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// deleteHint: Hinweis zum zweiten Schritt des Löschens.
+func deleteHint(b *box) string {
+	if !b.DeleteAllowed {
+		return " (gelöscht wird erst, wenn am Postfach „Löschen im Postfach erlaubt“ angekreuzt ist – dann „Vorgemerkte im Postfach löschen“)"
+	}
+	return " (in den Papierkorb mit „Vorgemerkte im Postfach löschen“)"
 }

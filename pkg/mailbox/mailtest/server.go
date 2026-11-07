@@ -422,3 +422,16 @@ func (s *Server) AddSent(raw []byte) {
 		s.Add(name, raw, time.Now())
 	}
 }
+
+// Remove: Nachricht aus dem Ordner entfernen (z. B. in Gmail gelöscht bzw. archiviert).
+func (s *Server) Remove(folder string, uid uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.folders[folder]
+	for i, m := range f.Msgs {
+		if m.UID == uid {
+			f.Msgs = append(f.Msgs[:i], f.Msgs[i+1:]...)
+			return
+		}
+	}
+}

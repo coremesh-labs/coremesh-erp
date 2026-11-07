@@ -118,6 +118,11 @@ func (m *Module) message() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "irrelevantDelete", Label: "Irrelevant und löschen", Icon: "icon-trash", Record: true, Bulk: true,
 				Confirm: "Aus der Liste nehmen und zum Löschen im Postfach vormerken? Gelöscht (in den Papierkorb) wird erst mit „Vorgemerkte im Postfach löschen“."},
 				Handle: m.decideAction(actIrrelevantDelete)},
+			// seit 0.3.1: an der Liste
+			{ActionConfig: metamodel.ActionConfig{Name: "refresh", Label: "Aktualisieren", Icon: "icon-refresh"}, Handle: m.refreshAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "trashAll", Label: "Vorgemerkte im Postfach löschen", Icon: "icon-trash",
+				Confirm: "Alle zum Löschen vorgemerkten Mails in den Papierkorb des Postfachs verschieben (nur Postfächer, die Löschen erlauben)? Dort lassen sie sich noch zurückholen."},
+				Handle: m.trashAllAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "always", Label: "Immer so …", Icon: "icon-filter", Record: true, FormState: true, Fields: alwaysFields},
 				Handle: m.alwaysAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "reply", Label: "Antworten …", Icon: "icon-reply", Record: true}, Handle: m.replyAction},
@@ -245,7 +250,7 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 		set("sel_type", b.ProcessType)
 		set("sel_subject", row.Subject)
 	}
-	if !b.DeleteAllowed || row.Parent != "" {
+	if row.Parent != "" {
 		st.Fields["sel_delete"] = metamodel.FieldState{Visible: ptr(false)}
 	}
 	if !m.available(ctx, "Contract") {

@@ -190,7 +190,9 @@ table "mail__rule" {
   column "code"         { type = text }
   column "name"         { type = text }
   column "criterion"    { type = text }
-  column "result"       { type = text }` + optional("value", "mailbox", "folder_role", "last_hit_at", "changed_at", "changed_by") + optNum("hits") + `
+  column "result"       { type = text }` + optional("value", "mailbox", "folder_role", "last_hit_at", "changed_at", "changed_by",
+	// seit 0.3.1: Vorschläge (OPEN, REJECTED) mit Begründung
+	"proposal", "proposal_reason") + optNum("hits") + `
   column "sort_order" {
     type    = bigint
     default = 0
