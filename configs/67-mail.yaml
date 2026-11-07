@@ -1,0 +1,15 @@
+# Posteingang (Modul mail): Mails aus einem Postfach (IMAP, z. B. Gmail mit App-Passwort)
+# sichten und zuordnen – Vorgang, Tagebuch des Mietverhältnisses, DMS –, das Postfach
+# gezielt aufräumen (vormerken, dann in den Papierkorb). Setzt nur das DMS voraus.
+plugins:
+  mail:
+    version: 0.1.0
+    # Zeitgeber: eigene Systemanfrage an MailSetup.tick („Abrufen alle … Minuten“ am Postfach).
+    ingress: true
+    databases:
+      main: { access: write }        # Tabellen mail__* via DBSchema.Init
+    settings:
+      modules:
+        mail:
+          timer: true                # false = Postfächer nur von Hand abrufen
+          # key_file: data/keys/mail-master.key   # Hauptschlüssel der Passwörter (außerhalb der DB sichern!)

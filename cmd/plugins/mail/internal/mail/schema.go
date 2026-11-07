@@ -1,0 +1,150 @@
+package mail
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Schema des Posteingangs (Atlas HCL, Präfix mail__, keine DROPs).
+//
+//   - mailbox: Postfach je Buchungskreis (Zugang, Ordner, Fenster, Löschen erlaubt …),
+//     secret: Passwort bzw. App-Passwort, mit dem Hauptschlüssel verschlüsselt;
+//   - seen: Gedächtnis – je Mail und Ordner Kennungen, Kopf und Entscheidung, ohne Inhalt;
+//     bleibt dauerhaft, damit eine entschiedene Mail nie wieder in die Liste kommt;
+//   - message: Arbeitsfenster – aufbereitete Mails (Text, Kopf, Partner) mit dem
+//     Original (gzip) bis zur Entscheidung; weitergeleitete Mails als eigene Zeilen;
+//   - part: Anhänge und eingebettete Bilder einer Mail im Fenster mit der Auswahl
+//     fürs DMS (übernehmen, Weg, Dokumentart, eigene Bezüge).
+
+func optional(cols ...string) string {
+	var b strings.Builder
+	for _, c := range cols {
+		fmt.Fprintf(&b, `
+  column %q {
+    type = text
+    null = true
+  }`, c)
+	}
+	return b.String()
+}
+
+func optNum(cols ...string) string {
+	var b strings.Builder
+	for _, c := range cols {
+		fmt.Fprintf(&b, `
+  column %q {
+    type = bigint
+    null = true
+  }`, c)
+	}
+	return b.String()
+}
+
+func flag(col string, def bool) string {
+	return fmt.Sprintf(`
+  column %q {
+    type    = boolean
+    default = %t
+  }`, col, def)
+}
+
+var schemaHCL = `
+table "mail__mailbox" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "code"         { type = text }
+  column "name"         { type = text }
+  column "protocol" {
+    type    = text
+    default = "IMAP"
+  }
+  column "auth" {
+    type    = text
+    default = "PASSWORD"
+  }` + optional("host", "user_name", "folders", "since_date", "mail_doc_type", "dms_inbox", "diary_type", "entry_kind",
+	"process_type", "last_fill_at", "last_result", "changed_at", "changed_by") + optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds") +
+	flag("tls", true) + flag("delete_allowed", false) + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.company_code, column.code] }
+}
+
+table "mail__secret" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "mailbox"      { type = text }
+  column "value"        { type = text }
+  column "changed_at"   { type = text }
+  primary_key { columns = [column.company_code, column.mailbox] }
+}
+
+table "mail__seen" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "seen_id"      { type = text }
+  column "mailbox"      { type = text }
+  column "folder"       { type = text }
+  column "uid_validity" { type = bigint }
+  column "uid"          { type = bigint }
+  column "decision" {
+    type    = text
+    default = "OPEN"
+  }
+  column "delete_status" {
+    type    = text
+    default = "NONE"
+  }
+  column "first_seen_at" { type = text }` + optional("folder_role", "provider_id", "message_ident", "mail_date", "sender", "subject", "reason",
+	"decided_at", "decided_by", "refs", "documents", "delete_reason", "deleted_at", "delete_error", "duplicate_of") + `
+  primary_key { columns = [column.company_code, column.seen_id] }
+  index "mail__seen_uid" {
+    columns = [column.company_code, column.mailbox, column.folder, column.uid_validity, column.uid]
+  }
+  index "mail__seen_provider" {
+    columns = [column.company_code, column.mailbox, column.provider_id]
+  }
+  index "mail__seen_open" {
+    columns = [column.company_code, column.mailbox, column.decision]
+  }
+}
+
+table "mail__message" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "msg_id"       { type = text }
+  column "seen_id"      { type = text }
+  column "mailbox"      { type = text }
+  column "folder"       { type = text }
+  column "status" {
+    type    = text
+    default = "OPEN"
+  }
+  column "direction" {
+    type    = text
+    default = "IN"
+  }
+  column "fetched_at" { type = text }` + optional("folder_role", "parent_id", "fwd_path", "mail_date", "sender_name", "sender_email", "recipients",
+	"cc", "subject", "body", "partner_id", "reason", "message_ident", "in_reply_to", "raw_gz", "forward_kind") + optNum("size", "parts", "forwarded") +
+	flag("from_html", false) + flag("newsletter", false) + `
+  primary_key { columns = [column.company_code, column.msg_id] }
+  index "mail__message_seen" {
+    columns = [column.company_code, column.seen_id]
+  }
+}
+
+table "mail__part" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "msg_id"       { type = text }
+  column "part_no"      { type = bigint }
+  column "name"         { type = text }` + optional("content_type", "content_id", "doc_type", "contract_id", "equipment_id", "point_id", "asset_id", "note") +
+	optNum("size") + flag("inline", false) + flag("take", true) + flag("workflow", false) + `
+  primary_key { columns = [column.company_code, column.msg_id, column.part_no] }
+  foreign_key "mail__part_message" {
+    columns     = [column.company_code, column.msg_id]
+    ref_columns = [table.mail__message.column.company_code, table.mail__message.column.msg_id]
+  }
+}
+`

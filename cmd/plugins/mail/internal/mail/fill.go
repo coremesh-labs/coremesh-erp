@@ -1,0 +1,426 @@
+package mail
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+
+	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox"
+)
+
+// Füllen des Arbeitsfensters (Konzept 2): je Ordner bis zur Größe des Fensters offene
+// Mails – unter den noch nicht entschiedenen die neuesten zuerst (absteigende UID), also
+// erst Neues, dann Älteres. Bekannt ist eine Mail über ihre UID im Ordner (bei gleicher
+// UIDVALIDITY) bzw. über die Kennung des Anbieters (Gmail X-GM-MSGID: dieselbe Mail in
+// mehreren Labels, neue UIDVALIDITY). Geladen werden nur die Kennungen des Ordners und
+// die Mails, die ins Fenster kommen.
+
+const (
+	decOpen       = "OPEN"
+	decDone       = "DONE"
+	decIrrelevant = "IRRELEVANT"
+	decDuplicate  = "DUPLICATE"
+
+	delNone   = "NONE"
+	delMarked = "MARKED"
+	delDone   = "DONE"
+	delFailed = "FAILED"
+
+	stOpen     = "OPEN"
+	stRelevant = "RELEVANT"
+
+	dirIn  = "IN"
+	dirOut = "OUT"
+
+	fetchBatch  = 50
+	maxFillTime = 10 * time.Minute
+)
+
+type fillResult struct {
+	New, Duplicate, Failed int
+	Folders                []string
+	Errors                 []string
+}
+
+func (r fillResult) text() string {
+	s := fmt.Sprintf("%d neu in der Liste", r.New)
+	if r.Duplicate > 0 {
+		s += fmt.Sprintf(", %d doppelt (in einem anderen Ordner)", r.Duplicate)
+	}
+	if len(r.Folders) > 0 {
+		s += " – " + strings.Join(r.Folders, ", ")
+	}
+	if len(r.Errors) > 0 {
+		s += "; Fehler: " + strings.Join(r.Errors, "; ")
+	}
+	return s
+}
+
+func (m *Module) fillAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	cc, code, err := splitKey(in.ID, "Postfach")
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, mailboxObject, "update", cc); err != nil {
+		return sdk.Response{}, err
+	}
+	res, err := m.fill(ctx, cc, code)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"message": "Postfach " + code + ": " + res.text()}}, nil
+}
+
+// fill: Fenster aller Ordner eines Postfachs auffüllen; Ergebnis am Postfach.
+func (m *Module) fill(ctx context.Context, cc, code string) (fillResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var res fillResult
+	b, err := m.loadBox(ctx, cc, code, true)
+	if err == nil {
+		err = m.fillBox(ctx, b, &res)
+	}
+	result := res.text()
+	if err != nil {
+		result = "Fehler: " + strings.TrimPrefix(err.Error(), sdk.ErrInvalidArgument.Error()+": ")
+	}
+	if _, e := m.db.Exec(ctx, "UPDATE mail__mailbox SET last_fill_at = ?, last_result = ? WHERE company_code = ? AND code = ?", m.stamp(), result, cc, code); e != nil && err == nil {
+		err = e
+	}
+	return res, err
+}
+
+func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
+	s, err := m.connect(ctx, b)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	fs, err := s.Folders(ctx)
+	if err != nil {
+		return crud.Invalid("Postfach %s: Ordner nicht lesbar – %v", b.Code, err)
+	}
+	use, missing := resolveFolders(fs, b.Folders)
+	for _, f := range missing {
+		res.Errors = append(res.Errors, "Ordner "+f+" nicht gefunden")
+	}
+	// Gesendet zuerst: eine Mail an sich selbst liegt auch im Posteingang – sie gilt als gesendet.
+	sort.SliceStable(use, func(i, j int) bool { return use[i].Role == mailbox.RoleSent && use[j].Role != mailbox.RoleSent })
+	partners := m.partnerIndex(ctx)
+	deadline := m.now().Add(maxFillTime)
+	for _, f := range use {
+		n, err := m.fillFolder(ctx, s, b, f, partners, res, deadline)
+		if err != nil {
+			res.Errors = append(res.Errors, f.Display+": "+err.Error())
+			continue
+		}
+		res.Folders = append(res.Folders, fmt.Sprintf("%s %d", f.Display, n))
+	}
+	return nil
+}
+
+func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f mailbox.Folder, partners map[string]string, res *fillResult, deadline time.Time) (int, error) {
+	st, err := s.Open(ctx, f.Name)
+	if err != nil {
+		return 0, err
+	}
+	open, err := m.one(ctx, "SELECT COUNT(*) FROM mail__seen WHERE company_code = ? AND mailbox = ? AND folder = ? AND decision = ?", b.CC, b.Code, f.Name, decOpen)
+	if err != nil {
+		return 0, err
+	}
+	need := b.Window - toInt(open[0])
+	if need <= 0 {
+		return 0, nil
+	}
+	uids, err := s.UIDs(ctx, b.Since)
+	if err != nil {
+		return 0, err
+	}
+	known := map[uint32]bool{}
+	kr, err := m.db.Query(ctx, "SELECT uid FROM mail__seen WHERE company_code = ? AND mailbox = ? AND folder = ? AND uid_validity = ?", b.CC, b.Code, f.Name, int64(st.Validity))
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range kr.Rows {
+		known[uint32(toInt(r[0]))] = true
+	}
+	var cand []uint32
+	for i := len(uids) - 1; i >= 0; i-- {
+		if !known[uids[i]] {
+			cand = append(cand, uids[i])
+		}
+	}
+	added := 0
+	for len(cand) > 0 && need > 0 && m.now().Before(deadline) {
+		n := min(len(cand), max(need+need/2, 10), fetchBatch)
+		batch := cand[:n]
+		cand = cand[n:]
+		items, err := s.Items(ctx, batch)
+		if err != nil {
+			return added, err
+		}
+		sort.Slice(items, func(i, j int) bool { return items[i].UID > items[j].UID })
+		for _, it := range items {
+			if need <= 0 {
+				break
+			}
+			dup, err := m.knownElsewhere(ctx, b, f, st.Validity, it)
+			if err != nil {
+				return added, err
+			}
+			if dup {
+				res.Duplicate++
+				continue
+			}
+			raw, err := s.Fetch(ctx, it.UID)
+			if err != nil {
+				return added, err
+			}
+			ok, err := m.addMail(ctx, b, f, st.Validity, it, raw, partners)
+			if err != nil {
+				return added, err
+			}
+			if !ok {
+				res.Duplicate++
+				continue
+			}
+			need--
+			added++
+			res.New++
+		}
+	}
+	return added, nil
+}
+
+// knownElsewhere: Mail über die Kennung des Anbieters schon bekannt? Im selben Ordner
+// (neue UIDVALIDITY): Kennungen nachziehen; in einem anderen Ordner: als doppelt merken.
+func (m *Module) knownElsewhere(ctx context.Context, b *box, f mailbox.Folder, validity uint32, it mailbox.Item) (bool, error) {
+	if it.ProviderID == "" {
+		return false, nil
+	}
+	r, err := m.one(ctx, "SELECT seen_id, folder FROM mail__seen WHERE company_code = ? AND mailbox = ? AND provider_id = ? AND decision <> ? ORDER BY first_seen_at",
+		b.CC, b.Code, it.ProviderID, decDuplicate)
+	if err != nil || r == nil {
+		return false, err
+	}
+	if crud.Str(r[1]) == f.Name {
+		_, err := m.db.Exec(ctx, "UPDATE mail__seen SET uid = ?, uid_validity = ? WHERE company_code = ? AND seen_id = ?", int64(it.UID), int64(validity), b.CC, r[0])
+		return true, err
+	}
+	return true, m.insertSeen(ctx, map[string]any{"company_code": b.CC, "seen_id": crud.NewID(), "mailbox": b.Code, "folder": f.Name, "folder_role": nilIfEmpty(f.Role),
+		"uid_validity": int64(validity), "uid": int64(it.UID), "provider_id": it.ProviderID, "decision": decDuplicate, "duplicate_of": r[0],
+		"mail_date": it.Date.UTC().Format(time.RFC3339), "first_seen_at": m.stamp()})
+}
+
+func (m *Module) insertSeen(ctx context.Context, rec map[string]any) error {
+	return m.insertRow(ctx, "mail__seen", rec)
+}
+
+func (m *Module) insertRow(ctx context.Context, table string, rec map[string]any) error {
+	cols := make([]string, 0, len(rec))
+	for k := range rec {
+		cols = append(cols, k)
+	}
+	sort.Strings(cols)
+	args := make([]any, len(cols))
+	for i, c := range cols {
+		args[i] = rec[c]
+	}
+	_, err := m.db.Exec(ctx, "INSERT INTO "+table+" ("+strings.Join(cols, ", ")+") VALUES (?"+strings.Repeat(", ?", len(cols)-1)+")", args...)
+	return err
+}
+
+// addMail: Mail zerlegen und ins Fenster legen (Gedächtnis, Mail, weitergeleitete, Teile).
+// false: über die Message-ID schon aus einem anderen Ordner bekannt (ohne Gmail-Kennung).
+func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity uint32, it mailbox.Item, raw []byte, partners map[string]string) (bool, error) {
+	pm, perr := mailbox.Parse(raw, mailbox.Options{})
+	if perr != nil {
+		pm = &mailbox.Mail{Subject: "(Mail nicht lesbar: " + perr.Error() + ")", Raw: raw}
+	}
+	seenID := crud.NewID()
+	date := pm.Date
+	if date.IsZero() {
+		date = it.Date
+	}
+	dupOf := ""
+	if it.ProviderID == "" && pm.MessageID != "" {
+		r, err := m.one(ctx, "SELECT seen_id FROM mail__seen WHERE company_code = ? AND mailbox = ? AND message_ident = ? AND folder <> ? AND decision <> ?",
+			b.CC, b.Code, pm.MessageID, f.Name, decDuplicate)
+		if err != nil {
+			return false, err
+		}
+		if r != nil {
+			dupOf = crud.Str(r[0])
+		}
+	}
+	seen := map[string]any{"company_code": b.CC, "seen_id": seenID, "mailbox": b.Code, "folder": f.Name, "folder_role": nilIfEmpty(f.Role),
+		"uid_validity": int64(validity), "uid": int64(it.UID), "provider_id": nilIfEmpty(it.ProviderID), "message_ident": nilIfEmpty(pm.MessageID),
+		"mail_date": date.UTC().Format(time.RFC3339), "sender": nilIfEmpty(pm.From.String()), "subject": nilIfEmpty(pm.Subject),
+		"decision": decOpen, "first_seen_at": m.stamp()}
+	if dupOf != "" {
+		seen["decision"], seen["duplicate_of"] = decDuplicate, dupOf
+		return false, m.insertSeen(ctx, seen)
+	}
+	gz, err := gzipB64(raw)
+	if err != nil {
+		return false, err
+	}
+	return true, m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		if err := m.insertSeen(ctx, seen); err != nil {
+			return err
+		}
+		dir := dirIn
+		if f.Role == mailbox.RoleSent {
+			dir = dirOut
+		}
+		outer := crud.NewID()
+		if err := m.insertMessage(ctx, b, f, seenID, outer, "", "", dir, pm, partners, map[string]any{"raw_gz": gz, "size": len(raw)}); err != nil {
+			return err
+		}
+		return m.insertForwarded(ctx, b, f, seenID, outer, "", pm, partners)
+	})
+}
+
+func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, seenID, parent, path string, pm *mailbox.Mail, partners map[string]string) error {
+	for i, inner := range pm.Forwarded {
+		p := fmt.Sprint(i)
+		if path != "" {
+			p = path + "." + p
+		}
+		id := crud.NewID()
+		kind := "ATTACHED"
+		if inner.Inline {
+			kind = "INLINE"
+		}
+		if err := m.insertMessage(ctx, b, f, seenID, id, parent, p, dirIn, inner, partners, map[string]any{"forward_kind": kind}); err != nil {
+			return err
+		}
+		if err := m.insertForwarded(ctx, b, f, seenID, id, p, inner, partners); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, seenID, id, parent, path, dir string, pm *mailbox.Mail, partners map[string]string, extra map[string]any) error {
+	var to, cc []string
+	for _, a := range pm.To {
+		to = append(to, a.String())
+	}
+	for _, a := range pm.Cc {
+		cc = append(cc, a.String())
+	}
+	partner, reason := relevance(dir, pm, partners)
+	status := stOpen
+	if partner != "" {
+		status = stRelevant
+	}
+	rec := map[string]any{"company_code": b.CC, "msg_id": id, "seen_id": seenID, "mailbox": b.Code, "folder": f.Name, "folder_role": nilIfEmpty(f.Role),
+		"parent_id": nilIfEmpty(parent), "fwd_path": nilIfEmpty(path), "status": status, "direction": dir, "fetched_at": m.stamp(),
+		"sender_name": nilIfEmpty(pm.From.Name), "sender_email": nilIfEmpty(pm.From.Email), "recipients": nilIfEmpty(strings.Join(to, ", ")),
+		"cc": nilIfEmpty(strings.Join(cc, ", ")), "subject": nilIfEmpty(pm.Subject), "body": nilIfEmpty(pm.Text), "partner_id": nilIfEmpty(partner),
+		"reason": nilIfEmpty(reason), "message_ident": nilIfEmpty(pm.MessageID), "in_reply_to": nilIfEmpty(pm.InReplyTo),
+		"from_html": pm.FromHTML, "newsletter": pm.Newsletter, "parts": len(pm.Parts), "forwarded": len(pm.Forwarded)}
+	if !pm.Date.IsZero() {
+		rec["mail_date"] = pm.Date.UTC().Format(time.RFC3339)
+	}
+	for k, v := range extra {
+		rec[k] = v
+	}
+	if err := m.insertRow(ctx, "mail__message", rec); err != nil {
+		return err
+	}
+	if pm.Inline { // Teile gehören zur äußeren Mail
+		return nil
+	}
+	for _, p := range pm.Parts {
+		small := p.Inline && strings.HasPrefix(p.ContentType, "image/") && p.Size <= b.InlineKB*1024
+		take := !small && p.ContentType != "message/rfc822"
+		if err := m.insertRow(ctx, "mail__part", map[string]any{"company_code": b.CC, "msg_id": id, "part_no": p.No, "name": p.Name,
+			"content_type": nilIfEmpty(p.ContentType), "content_id": nilIfEmpty(p.ContentID), "size": p.Size, "inline": p.Inline,
+			"take": take, "workflow": b.DmsInbox != "" && !p.Inline && !strings.HasPrefix(p.ContentType, "image/")}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// relevance: Eingang – Absender ist Partner; Gesendet – ein Empfänger ist Partner.
+func relevance(dir string, pm *mailbox.Mail, partners map[string]string) (string, string) {
+	if dir == dirOut {
+		for _, a := range append(append([]mailbox.Address{}, pm.To...), pm.Cc...) {
+			if p := partners[a.Email]; p != "" {
+				return p, "Empfänger " + a.Email + " ist Geschäftspartner"
+			}
+		}
+		return "", ""
+	}
+	if p := partners[pm.From.Email]; p != "" {
+		return p, "Absender " + pm.From.Email + " ist Geschäftspartner"
+	}
+	return "", ""
+}
+
+// partnerIndex: Mailadresse → Partner (Kommunikationsarten der Kategorie EMAIL). Ohne
+// Partnermodul leer.
+func (m *Module) partnerIndex(ctx context.Context) map[string]string {
+	out := map[string]string{}
+	types, err := m.list(ctx, "PartnerCommType", map[string]any{}, 1000)
+	if err != nil {
+		return out
+	}
+	for _, t := range types {
+		if !strings.EqualFold(crud.Str(t["category_code"]), "EMAIL") {
+			continue
+		}
+		contacts, err := m.list(ctx, "PartnerContact", map[string]any{"comm_type_code": crud.Str(t["code"])}, 100000)
+		if err != nil {
+			continue
+		}
+		for _, c := range contacts {
+			e := strings.ToLower(strings.TrimSpace(crud.Str(c["value"])))
+			if e != "" && out[e] == "" {
+				out[e] = crud.Str(c["bp_id"])
+			}
+		}
+	}
+	return out
+}
+
+func gzipB64(b []byte) (string, error) {
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	if _, err := w.Write(b); err != nil {
+		return "", err
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+}
+
+func gunzipB64(s string) ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return nil, err
+	}
+	r, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
+}

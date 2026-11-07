@@ -461,6 +461,7 @@ var catalogDefaults = map[string][]map[string]any{
 	"entry_kind": {
 		{"code": "NOTE", "name": "Notiz", "is_public": false}, {"code": "CALL", "name": "Telefonat", "is_public": false},
 		{"code": "MAIL", "name": "E-Mail", "is_public": true}, {"code": "LETTER", "name": "Brief", "is_public": true},
+		{"code": "MAIL_INTERN", "name": "E-Mail (intern, aus dem Posteingang)", "is_public": false},
 		{"code": "MEETING", "name": "Termin / Besuch", "is_public": true},
 		{"code": "SYSTEM", "name": "Systemeintrag", "is_system": true, "is_public": true},
 		{"code": "APP", "name": "Anmerkung aus der App", "is_public": true, "app_note": true},
