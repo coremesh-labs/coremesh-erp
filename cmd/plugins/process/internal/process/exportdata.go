@@ -319,7 +319,8 @@ func (b *abbild) details(ctx context.Context, v map[string]any, id string) error
 		v["texte"] = list
 	}
 	if mode := b.s.Verlauf; mode == histSystem || mode == histPublic || mode == histPublicSys {
-		res, err := m.db.Query(ctx, "SELECT entry_no, entry_at, kind, text, user_id FROM process__entry WHERE company_code = ? AND process_id = ? ORDER BY entry_no", cc, id)
+		res, err := m.db.Query(ctx, `SELECT entry_no, entry_at, kind, text, user_id, COALESCE(author, ''), COALESCE(source_ref, '')
+			FROM process__entry WHERE company_code = ? AND process_id = ? ORDER BY entry_no`, cc, id)
 		if err != nil {
 			return err
 		}
@@ -333,7 +334,14 @@ func (b *abbild) details(ctx context.Context, v map[string]any, id string) error
 			e := map[string]any{"nr": toInt(r[0]), "zeit": normStamp(crud.Str(r[1])),
 				"art": compact(map[string]any{"code": crud.Str(r[2]), "name": k.name, "system": k.system}), "text": crud.Str(r[3])}
 			if !k.system {
-				e["von"] = named(m.userName(ctx, crud.Str(r[4])))
+				if a := crud.Str(r[5]); a != "" && crud.Str(r[4]) == "" {
+					e["von"] = named(a) // aus der App (Rückkanal)
+				} else {
+					e["von"] = named(m.userName(ctx, crud.Str(r[4])))
+				}
+			}
+			if ref := crud.Str(r[6]); ref != "" {
+				e["nachricht"] = ref // die App erkennt ihre gesendete Anmerkung wieder
 			}
 			list = append(list, e)
 		}

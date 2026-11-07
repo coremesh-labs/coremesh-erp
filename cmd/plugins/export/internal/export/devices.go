@@ -2,6 +2,8 @@ package export
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"fmt"
 	"strconv"
 	"strings"
@@ -78,20 +80,20 @@ func (m *Module) device() *crud.Entity {
 type devRow struct {
 	no                         int
 	status, key, public, start string
-	hash                       string
-	version                    int
+	hash, name, signKey        string
+	version, keyNo             int
 }
 
 func (m *Module) devicesOf(ctx context.Context, cc, pid string) ([]*devRow, error) {
 	res, err := m.db.Query(ctx, `SELECT device_no, status, COALESCE(user_key, ''), COALESCE(user_public, ''), COALESCE(start_id, ''), COALESCE(start_hash, ''),
-		COALESCE(start_version, 0) FROM export__device WHERE company_code = ? AND participant_id = ? ORDER BY device_no`, cc, pid)
+		COALESCE(start_version, 0), name, COALESCE(sign_key, ''), COALESCE(key_no, 0) FROM export__device WHERE company_code = ? AND participant_id = ? ORDER BY device_no`, cc, pid)
 	if err != nil {
 		return nil, err
 	}
 	var out []*devRow
 	for _, r := range res.Rows {
 		out = append(out, &devRow{no: toInt(r[0]), status: crud.Str(r[1]), key: crud.Str(r[2]), public: crud.Str(r[3]), start: crud.Str(r[4]),
-			hash: crud.Str(r[5]), version: toInt(r[6])})
+			hash: crud.Str(r[5]), version: toInt(r[6]), name: crud.Str(r[7]), signKey: crud.Str(r[8]), keyNo: toInt(r[9])})
 	}
 	return out, nil
 }
@@ -237,6 +239,9 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 		if err := m.insertKey(ctx, keyName, keyUser, keyNo, cc, "", id, public, ""); err != nil {
 			return err
 		}
+		if err := m.revokeDeviceSigner(ctx, cc, id, no); err != nil {
+			return err
+		}
 		if oldStart != "" {
 			if _, err := m.db.Exec(ctx, "UPDATE export__store_file SET unused_since = ? WHERE company_code = ? AND target = ? AND path = ? AND unused_since IS NULL",
 				now, cc, tgt.code, "i/"+oldStart); err != nil {
@@ -244,7 +249,7 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 			}
 		}
 		res, err := m.db.Exec(ctx, `UPDATE export__device SET status = ?, key_no = ?, user_key = ?, user_public = ?, start_id = ?, start_version = 0, start_hash = NULL,
-			start_at = NULL, setup_at = ?, setup_by = ?, locked_at = NULL WHERE company_code = ? AND participant_id = ? AND device_no = ?`,
+			start_at = NULL, sign_key = NULL, setup_at = ?, setup_by = ?, locked_at = NULL WHERE company_code = ? AND participant_id = ? AND device_no = ?`,
 			devActive, keyNo, keyName, public, startID, now, by, cc, id, no)
 		if err != nil {
 			return err
@@ -304,6 +309,9 @@ func (m *Module) deviceLockAction(ctx context.Context, req sdk.Request) (sdk.Res
 		devLocked, now, cc, pid, no); err != nil {
 		return sdk.Response{}, err
 	}
+	if err := m.revokeDeviceSigner(ctx, cc, pid, no); err != nil {
+		return sdk.Response{}, err
+	}
 	if _, err := m.db.Exec(ctx, `UPDATE export__participant SET log = CASE WHEN COALESCE(log, '') = '' THEN '' ELSE log || ? END || ?
 		WHERE company_code = ? AND participant_id = ?`, "\n", fmt.Sprintf("%s %s (Gerät %d) gesperrt von %s", now, crud.Str(d[1]), no, firstNonEmpty(userOf(ctx), "System")),
 		cc, pid); err != nil {
@@ -348,5 +356,57 @@ func (m *Module) writeEmptyStart(ctx context.Context, cc, pid string, no int, t 
 	}
 	_, err = m.db.Exec(ctx, "UPDATE export__store_file SET unused_since = ? WHERE company_code = ? AND target = ? AND path = ? AND unused_since IS NULL",
 		m.stamp(), cc, t.code, "i/"+crud.Str(r[4]))
+	return err
+}
+
+// devSigner: Signaturschlüssel eines Geräts für den Rückkanal (Ed25519, Name dev:<uid>:<n>,
+// n = Fassung des Benutzerschlüssels). Der Server erzeugt ihn und gibt ihn dem Gerät in
+// seiner Startdatei; so bekommen auch schon eingerichtete Geräte einen ohne neuen Link.
+type devSigner struct{ name, public, secret string }
+
+func (m *Module) deviceSigner(ctx context.Context, cc, pid, uid string, d *devRow) (devSigner, error) {
+	if d.signKey != "" {
+		r, err := m.one(ctx, "SELECT COALESCE(public, ''), COALESCE(secret, '') FROM export__key WHERE key_name = ? AND revoked_at IS NULL", d.signKey)
+		if err != nil {
+			return devSigner{}, err
+		}
+		if r != nil {
+			sec, err := m.unseal(ctx, crud.Str(r[1]))
+			if err != nil {
+				return devSigner{}, err
+			}
+			return devSigner{name: d.signKey, public: crud.Str(r[0]), secret: sec}, nil
+		}
+	}
+	seed := make([]byte, ed25519.SeedSize)
+	if _, err := rand.Read(seed); err != nil {
+		return devSigner{}, err
+	}
+	sec := cm1.B64(seed)
+	sealed, err := m.seal(ctx, sec)
+	if err != nil {
+		return devSigner{}, err
+	}
+	pub := cm1.B64(ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey))
+	name := fmt.Sprintf("dev:%s:%d", uid, d.keyNo)
+	if r, err := m.one(ctx, "SELECT 1 FROM export__key WHERE key_name = ?", name); err != nil {
+		return devSigner{}, err
+	} else if r != nil {
+		name = fmt.Sprintf("dev:%s:%d.%s", uid, d.keyNo, cm1.NewID()[:6]) // Name schon vergeben (widerrufen)
+	}
+	if err := m.insertKey(ctx, name, keyDevice, d.keyNo, cc, "", pid, pub, sealed); err != nil {
+		return devSigner{}, err
+	}
+	if _, err := m.db.Exec(ctx, "UPDATE export__device SET sign_key = ? WHERE company_code = ? AND participant_id = ? AND device_no = ?", name, cc, pid, d.no); err != nil {
+		return devSigner{}, err
+	}
+	d.signKey = name
+	return devSigner{name: name, public: pub, secret: sec}, nil
+}
+
+// revokeDeviceSigner: Signaturschlüssel des Geräts widerrufen (gesperrt bzw. neuer Schlüssel).
+func (m *Module) revokeDeviceSigner(ctx context.Context, cc, pid string, no int) error {
+	_, err := m.db.Exec(ctx, `UPDATE export__key SET revoked_at = ? WHERE revoked_at IS NULL AND key_name IN
+		(SELECT sign_key FROM export__device WHERE company_code = ? AND participant_id = ? AND device_no = ? AND sign_key IS NOT NULL)`, m.stamp(), cc, pid, no)
 	return err
 }

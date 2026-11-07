@@ -36,12 +36,14 @@ const (
 	noticeOverdue   = "OVERDUE"
 	noticeEscalated = "ESCALATED"
 	noticeIdle      = "IDLE"
+	noticeAppNote   = "APP_NOTE"
 )
 
 var (
 	stepStates  = []metamodel.Option{{Value: stepOpen, Label: "offen"}, {Value: stepDone, Label: "erledigt"}, {Value: stepSkipped, Label: "entfällt"}}
 	noticeKinds = []metamodel.Option{{Value: noticeAssigned, Label: "zugewiesen"}, {Value: noticeDue, Label: "heute fällig"},
-		{Value: noticeOverdue, Label: "überschritten"}, {Value: noticeEscalated, Label: "eskaliert"}, {Value: noticeIdle, Label: "ohne Bewegung"}}
+		{Value: noticeOverdue, Label: "überschritten"}, {Value: noticeEscalated, Label: "eskaliert"}, {Value: noticeIdle, Label: "ohne Bewegung"},
+		{Value: noticeAppNote, Label: "Anmerkung aus der App"}}
 )
 
 // stepDue: Frist eines Schritts ("" = noch offen, z. B. ohne Stichtag).

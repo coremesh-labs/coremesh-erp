@@ -297,5 +297,8 @@
   "process.Process.fields.notice_to.short": "公告截止",
   "process.Process.groups.aushang": "公告",
   "process.ProcessType.fields.tenant_notice": "租户应用中的公告（主题和描述发送给该楼租户）",
-  "process.ProcessType.fields.tenant_notice.short": "公告"
+  "process.ProcessType.fields.tenant_notice.short": "公告",
+  "process.ProcessEntryKind.fields.app_note": "用于来自应用的备注（回传通道）",
+  "process.ProcessEntryKind.fields.app_note.short": "应用",
+  "process.ProcessNotice.options.kind.APP_NOTE": "来自应用的备注"
 }

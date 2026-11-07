@@ -39,6 +39,7 @@ type testHost struct {
 	invoices  []map[string]any
 	sheets    int
 	exports   int
+	appNotes  []map[string]any // seit 0.10.0: Process.appNote (Rückkanal)
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -200,6 +201,12 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			items = []any{}
 		}
 		return sdk.Response{Payload: map[string]any{"items": items, "partner_id": pr["partner_id"]}}, nil
+	case "Process.appNote":
+		if fmt.Sprint(p["object_id"]) == "SM-2026-0099" {
+			return sdk.Response{}, fmt.Errorf("%w: Vorgang SM-2026-0099 gibt es nicht", sdk.ErrInvalidArgument)
+		}
+		h.appNotes = append(h.appNotes, maps.Clone(p))
+		return sdk.Response{Payload: map[string]any{"message": "Anmerkung im Verlauf"}}, nil
 	case "Process.storeSheet":
 		// Vorgang als PDF ins DMS (wie process: gleiche Datei, neues Dokument)
 		h.sheets++
