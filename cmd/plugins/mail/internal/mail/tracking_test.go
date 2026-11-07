@@ -2,6 +2,7 @@ package mail
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -9,8 +10,8 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox/mailtest"
 )
 
-// Nachverfolgung: Lesebestätigung in jeder Mail, Signaturbild mit Kennung, Bestätigungslink;
-// Ereignisse aus der Ablage landen an der gesendeten Mail und im Vorgang.
+// Lesebestätigung in jeder Mail; Empfangsbestätigung über einen Link (Seite im Worker, Texte
+// in k/<Kennung>); Bestätigungen aus der Ablage landen an der gesendeten Mail und im Vorgang.
 func TestTracking(t *testing.T) {
 	w := newWorld(t, 10)
 	smtpSrv := mailtest.NewSMTP("faust@faust.example", strings.ReplaceAll(pass, " ", ""))
@@ -45,19 +46,9 @@ func TestTracking(t *testing.T) {
 		t.Fatalf("ohne Ablage: %s", raw)
 	}
 
-	// Ablage und Signaturbild
-	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("x", 40)
-	if _, err := w.call(mailboxObject, "sigImage", map[string]any{"id": "2000|FAUST", "data": map[string]any{"sig_file": base64.StdEncoding.EncodeToString([]byte("kein Bild"))}}); err == nil {
-		t.Fatal("kein Bild angenommen")
-	}
-	w.must(mailboxObject, "sigImage", map[string]any{"id": "2000|FAUST", "data": map[string]any{"sig_file": base64.StdEncoding.EncodeToString([]byte(png))}})
-	mb = w.must(mailboxObject, "get", map[string]any{"id": "2000|FAUST"})
-	if mb["has_sig_image"] != true || mb["sig_image"] != nil {
-		t.Fatalf("Postfach: %v / %v", mb["has_sig_image"], mb["sig_image"] != nil)
-	}
+	// Ablage für Empfangsbestätigungen
 	mb["track_target"] = "cffaust"
 	delete(mb, "password")
-	delete(mb, "has_sig_image")
 	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": mb})
 
 	w.h.processes = append(w.h.processes, map[string]any{"process_id": "TK-2026-0009", "subject": "Abrechnung"})
@@ -66,32 +57,30 @@ func TestTracking(t *testing.T) {
 	if len(id) < 16 {
 		t.Fatalf("Kennung: %q", id)
 	}
-	if !strings.Contains(pm.Text, "[Empfang bestätigen](https://faust.example/app/receipt.html?id="+id+")") ||
+	if !strings.Contains(pm.Text, "[Empfang bestätigen](https://faust.example/c/"+id+")") ||
 		strings.Index(pm.Text, "Empfang bestätigen") > strings.Index(pm.Text, "\n--\n") {
 		t.Fatalf("Bestätigungslink vor der Signatur: %q", pm.Text)
 	}
-	if flat := strings.ReplaceAll(strings.ReplaceAll(raw, "=\r\n", ""), "=3D", "="); !strings.Contains(flat, `src="https://faust.example/t/`+id+`.png"`) {
-		t.Fatalf("Signaturbild: %s", raw)
+	if strings.Contains(raw, "<img") {
+		t.Fatalf("Bild in der Mail: %s", raw)
 	}
-	var img string
-	for k := range w.h.trackStore {
-		if strings.HasPrefix(k, "s/") && strings.HasSuffix(k, ".png") {
-			img = k
-		}
-	}
-	if img == "" || w.h.trackStore["app/receipt.html"] == "" || !strings.Contains(decodeB64(w.h.trackStore["k/"+id]), `"img":"`+img+`"`) {
+	info := map[string]string{}
+	if err := json.Unmarshal([]byte(decodeB64(w.h.trackStore["k/"+id])), &info); err != nil || len(w.h.trackStore) != 1 {
 		t.Fatalf("Ablage: %v", w.h.trackStore)
+	}
+	if info["subject"] != "Abrechnung 2025" || info["button"] != "Empfang bestätigen" || info["from"] == "" {
+		t.Fatalf("Seite: %v", info)
 	}
 
 	// Ereignisse abholen
 	before := len(w.h.entries)
-	w.h.trackEvents = []string{"e/1762500000000-" + id + "-open", "e/1762500060000-" + id + "-open", "e/1762500120000-" + id + "-confirm",
+	w.h.trackEvents = []string{"e/1762500000000-" + id + "-open", "e/1762500120000-" + id + "-confirm", "e/1762500180000-" + id + "-confirm",
 		"e/1762500120000-unbekannteKennung123-confirm", "e/kaputt"}
 	r := w.must(outgoingObject, "trackPoll", map[string]any{})
-	if r["message"] != "2 Mail(s) geöffnet, 1 Empfang bestätigt" {
+	if r["message"] != "1 Empfang bestätigt" {
 		t.Fatalf("abholen: %v", r["message"])
 	}
-	if s := w.str("SELECT opened_at || '|' || open_count || '|' || confirmed_at FROM mail__outgoing WHERE track_id = '" + id + "'"); s != "2025-11-07T07:20:00Z|2|2025-11-07T07:22:00Z" {
+	if s := w.str("SELECT confirmed_at FROM mail__outgoing WHERE track_id = '" + id + "'"); s != "2025-11-07T07:22:00Z" {
 		t.Fatalf("Stand: %s", s)
 	}
 	if len(w.h.entries) != before+1 || !strings.Contains(w.h.entries[before]["text"].(string), "Empfang bestätigt") {

@@ -69,10 +69,8 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "empfang", Label: "Empfang", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
 			{Key: "sent_at", Label: "Gesendet am", Type: tText, ReadOnly: true, Group: "Stand"},
 			// Nachverfolgung (seit 0.5.0)
-			{Key: "confirmed_at", Label: "Empfang bestätigt am (Link in der Mail)", Short: "Bestätigt", Type: tText, ReadOnly: true, Group: "Nachverfolgung"},
-			{Key: "opened_at", Label: "Zuerst geöffnet am (Signaturbild geladen – ein Hinweis, kein Beweis)", Short: "Geöffnet", Type: tText, ReadOnly: true, Group: "Nachverfolgung"},
-			{Key: "open_count", Label: "Wie oft geöffnet", Short: "Geöffnet ×", Type: tNum, ReadOnly: true, Group: "Nachverfolgung"},
-			{Key: "track_id", Label: "Kennung der Nachverfolgung", Short: "Kennung", Type: tText, ReadOnly: true, Group: "Nachverfolgung"},
+			{Key: "confirmed_at", Label: "Empfang bestätigt am (Link in der Mail)", Short: "Bestätigt", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
+			{Key: "track_id", Label: "Kennung der Empfangsbestätigung", Short: "Kennung", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
 			{Key: "sent_by", Label: "Gesendet von", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "document_name", Label: "Im DMS", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "error", Label: "Fehler", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
@@ -94,10 +92,8 @@ func (m *Module) outgoing() *crud.Entity {
 				rec["datum"] = germanTime(d)
 			}
 			rec["empfang"] = receiptStatus(rec)
-			for _, k := range []string{"confirmed_at", "opened_at"} {
-				if d, err := time.Parse(time.RFC3339, crud.Str(rec[k])); err == nil {
-					rec[k] = germanTime(d)
-				}
+			if d, err := time.Parse(time.RFC3339, crud.Str(rec["confirmed_at"])); err == nil {
+				rec["confirmed_at"] = germanTime(d)
 			}
 			if crud.Str(rec["status"]) == outSent {
 				rec["_locked"] = true
@@ -308,7 +304,7 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	trackID, trackPub := "", ""
 	if b.TrackTarget != "" {
 		id := newTrackID()
-		if pub, err := m.trackArm(ctx, b, id); err != nil {
+		if pub, err := m.trackArm(ctx, b, id, firstNonEmpty(b.SenderName, out.From.Email), o.Subject, m.now()); err != nil {
 			trackProblem = "ohne Nachverfolgung (" + err.Error() + ")"
 		} else {
 			trackID, trackPub = id, pub
@@ -323,9 +319,6 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		return sdk.Response{}, crud.Invalid("Nicht gesendet – %v", err)
 	}
 	out.Text, out.HTML = text, composeHTML(text)
-	if trackID != "" {
-		out.HTML = trackHTML(out.HTML, trackPub, trackID)
-	}
 	raw, err := out.Build()
 	if err != nil {
 		return sdk.Response{}, crud.Invalid("Mail %s: %v", o.ID, err)
