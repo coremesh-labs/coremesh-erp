@@ -345,7 +345,7 @@
   "mail.MailMessage.actions.trashAll": "删除邮箱中已标记的邮件",
   "mail.MailMessage.actions.trashAll.confirm": "将所有标记为删除的邮件移至邮箱回收站（仅限允许删除的邮箱）？在那里仍可恢复。",
   "mail.MailRule.actions.accept": "采用",
-  "mail.MailRule.actions.reject": "拒绝",
+  "mail.MailRule.actions.reject": "放弃",
   "mail.MailRule.actions.suggest": "建议规则 …",
   "mail.MailRule.fields.proposal": "建议",
   "mail.MailRule.fields.proposal_reason": "建议理由",
@@ -494,5 +494,7 @@
   "mail.MailMessage.fields.sel_process.help": "合同和业务伙伴为空时取自事务",
   "mail.MailMessage.fields.plan_contract": "合同（已预定）",
   "mail.MailMessage.fields.plan_contract.help": "已选择或取自事务",
-  "mail.MailMessage.fields.plan_process": "事务（已预定）"
+  "mail.MailMessage.fields.plan_process": "事务（已预定）",
+  "mail.MailOutgoing.actions.discard": "放弃",
+  "mail.MailOutgoing.actions.discard.confirm": "放弃草稿？草稿将被删除。"
 }

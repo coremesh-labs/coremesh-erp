@@ -83,6 +83,8 @@ func (m *Module) outgoing() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "send", Label: "Senden", Icon: "icon-send", Record: true,
 				Confirm: "Mail jetzt senden? Danach lässt sie sich nicht mehr ändern."}, Handle: m.sendAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "copy", Label: "Als neuen Entwurf kopieren", Icon: "icon-copy", Record: true}, Handle: m.copyOutgoingAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "discard", Label: "Verwerfen", Icon: "icon-trash", Record: true,
+				Confirm: "Entwurf verwerfen? Er wird gelöscht."}, Handle: m.discardOutgoingAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "trackPoll", Label: "Bestätigungen abholen", Icon: "icon-refresh"}, Handle: m.trackPollAction},
 		},
 		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
@@ -98,7 +100,7 @@ func (m *Module) outgoing() *crud.Entity {
 			}
 			if crud.Str(rec["status"]) == outSent {
 				rec["_locked"] = true
-				rec["_hidden_actions"] = []any{"send"}
+				rec["_hidden_actions"] = []any{"send", "discard"}
 			}
 			return nil
 		},
@@ -426,6 +428,28 @@ func (m *Module) copyOutgoingAction(ctx context.Context, req sdk.Request) (sdk.R
 		return sdk.Response{}, err
 	}
 	return sdk.Response{Payload: map[string]any{"message": "Entwurf " + id + " angelegt", "open": map[string]any{"object": outgoingObject, "id": o.CC + "|" + id}}}, nil
+}
+
+// discardOutgoingAction: noch nicht gesendete Mail (Entwurf, nicht gesendet) löschen (seit 0.6.3).
+func (m *Module) discardOutgoingAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	o, err := m.loadOutgoing(ctx, in.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, outgoingObject, "discard", o.CC); err != nil {
+		return sdk.Response{}, err
+	}
+	if o.Status == outSent {
+		return sdk.Response{}, crud.Invalid("Mail %s ist gesendet und bleibt erhalten", o.ID)
+	}
+	if _, err := m.db.Exec(ctx, "DELETE FROM mail__outgoing WHERE company_code = ? AND out_id = ? AND status <> ?", o.CC, o.ID, outSent); err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"message": "Entwurf " + o.ID + " verworfen"}}, nil
 }
 
 func (m *Module) insertDraft(ctx context.Context, o *outRow) (string, error) {
