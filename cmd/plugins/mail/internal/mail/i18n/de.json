@@ -119,7 +119,7 @@
   "mail.MailMessage.sections.teile": "Anhänge und Bilder",
   "mail.MailMessage.sections.weitergeleitet": "Weitergeleitete Mails",
   "mail.MailMessage.title": "Posteingang",
-  "mail.MailPart.actions.show": "Anzeigen",
+  "mail.MailPart.actions.show": "Herunterladen",
   "mail.MailPart.fields.asset_id": "Weiterer Bezug: Objekt",
   "mail.MailPart.fields.asset_id.short": "Objekt",
   "mail.MailPart.fields.company_code": "Buchungskreis",
@@ -353,5 +353,9 @@
   "mail.MailRule.fields.sg_min": "Vorschlag ab … Mails (leer = 3)",
   "mail.MailRule.options.proposal.OPEN": "Vorschlag",
   "mail.MailRule.options.proposal.REJECTED": "verworfen",
-  "mail.MailSeen.options.decision.GONE": "im Postfach nicht mehr vorhanden"
+  "mail.MailSeen.options.decision.GONE": "im Postfach nicht mehr vorhanden",
+  "mail.MailPart.sections.ablage": "Ablage im DMS",
+  "mail.MailPart.sections.ansicht": "Ansicht",
+  "mail.MailPart.sections.bezuege": "Eigene Bezüge (zusätzlich zu denen der Mail)",
+  "mail.MailPart.sections.datei": "Datei"
 }

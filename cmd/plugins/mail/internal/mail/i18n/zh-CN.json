@@ -119,7 +119,7 @@
   "mail.MailMessage.sections.teile": "附件和图片",
   "mail.MailMessage.sections.weitergeleitet": "转发的邮件",
   "mail.MailMessage.title": "邮件收件箱",
-  "mail.MailPart.actions.show": "显示",
+  "mail.MailPart.actions.show": "下载",
   "mail.MailPart.fields.asset_id": "其他关联：对象",
   "mail.MailPart.fields.asset_id.short": "对象",
   "mail.MailPart.fields.company_code": "公司代码",
@@ -145,7 +145,7 @@
   "mail.MailPart.fields.take.short": "采用",
   "mail.MailPart.fields.workflow": "通过文档收件箱（工作流：识别、发票、记账）而非直接归档",
   "mail.MailPart.fields.workflow.short": "工作流",
-  "mail.MailPart.groups.eigene_bezuege_zusaetzlich_zu_denen_der_mail": "自身关联（除邮件关联外）",
+  "mail.MailPart.groups.eigene_bezuege_zusaetzlich_zu_denen_der_mail": "自身关联（除邮件的关联外）",
   "mail.MailPart.title": "附件和图片",
   "mail.MailSeen.actions.mark": "标记删除",
   "mail.MailSeen.actions.reopen": "重新放回列表",
@@ -353,5 +353,9 @@
   "mail.MailRule.fields.sg_min": "从 … 封邮件起建议（空 = 3）",
   "mail.MailRule.options.proposal.OPEN": "建议",
   "mail.MailRule.options.proposal.REJECTED": "已拒绝",
-  "mail.MailSeen.options.decision.GONE": "邮箱中已不存在"
+  "mail.MailSeen.options.decision.GONE": "邮箱中已不存在",
+  "mail.MailPart.sections.ablage": "存入DMS",
+  "mail.MailPart.sections.ansicht": "查看",
+  "mail.MailPart.sections.bezuege": "自身关联（除邮件的关联外）",
+  "mail.MailPart.sections.datei": "文件"
 }

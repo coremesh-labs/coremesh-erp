@@ -77,3 +77,18 @@ func TestSuggestRules(t *testing.T) {
 		t.Fatal("zweimal übernommen")
 	}
 }
+
+// TestPartType: allgemein deklarierte Anhänge bekommen die Art nach Endung bzw. Inhalt (Viewer).
+func TestPartType(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\n0000")
+	for _, c := range []struct{ ct, name, want string }{
+		{"image/jpeg", "foto.jpg", "image/jpeg"},
+		{"application/octet-stream", "Zählerstand.JPG", "image/jpeg"},
+		{"", "scan", "image/png"},
+		{"application/pdf; name=a.pdf", "a.pdf", "application/pdf; name=a.pdf"},
+	} {
+		if got := partType(c.ct, c.name, png); got != c.want {
+			t.Errorf("partType(%q, %q) = %q, erwartet %q", c.ct, c.name, got, c.want)
+		}
+	}
+}
