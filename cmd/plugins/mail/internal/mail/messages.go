@@ -246,7 +246,11 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 		}
 		return st, nil
 	}
-	set("sel_partner", row.Partner)
+	partner := row.Partner
+	if partner == "" { // Partner bzw. Adresse inzwischen angelegt
+		partner = rowPartner(b, row, m.partnerIdx(ctx))
+	}
+	set("sel_partner", partner)
 	m.targetState(ctx, &st, req.Values)
 	switch req.Action {
 	case "assign":

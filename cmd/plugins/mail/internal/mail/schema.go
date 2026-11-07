@@ -50,6 +50,12 @@ func flag(col string, def bool) string {
   }`, col, def)
 }
 
+// defaultPublicDomains: Vorgabe der allgemeinen Maildienste für neue und bestehende
+// Postfächer (Spaltenvorgabe; am Postfach pflegbar).
+const defaultPublicDomains = "gmail.com, googlemail.com, gmx.de, gmx.net, gmx.at, gmx.ch, gmx.com, web.de, t-online.de, freenet.de, arcor.de, " +
+	"yahoo.com, yahoo.de, outlook.com, outlook.de, hotmail.com, hotmail.de, live.com, live.de, icloud.com, me.com, mac.com, " +
+	"aol.com, posteo.de, mailbox.org, mail.de, email.de, online.de, vodafone.de, kabelmail.de, proton.me, protonmail.com"
+
 var schemaHCL = `
 table "mail__mailbox" {
   schema = schema.main
@@ -70,7 +76,14 @@ table "mail__mailbox" {
 	// seit 0.3.0: Versand
 	"smtp_host", "sender_name", "sender_email", "reply_to", "signature", "out_doc_type") +
 	optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "smtp_port") +
-	flag("tls", true) + flag("delete_allowed", false) + `
+	flag("tls", true) + flag("delete_allowed", false) +
+	// seit 0.3.4: Partner über die Domain; allgemeine Maildienste (Vorgabe, am Postfach änderbar)
+	flag("partner_exact_only", false) + `
+  column "public_domains" {
+    type    = text
+    null    = true
+    default = "` + defaultPublicDomains + `"
+  }
   column "sort_order" {
     type    = bigint
     default = 0

@@ -57,7 +57,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "mailbox", Label: "Postfach (Absender)", Short: "Postfach", Type: tText, Required: true, Lookup: lookupMailbox},
 			{Key: "partner_id", Label: "Empfänger (Geschäftspartner – seine Mailadresse kommt nach „An“)", Short: "Partner", Type: tText, Listable: true,
 				Lookup: lookupPartner, Trigger: true},
-			{Key: "recipients", Label: "An (Mailadressen, durch Komma)", Short: "An", Type: tText, Required: true, Listable: true, Wide: true},
+			{Key: "recipients", Label: "An (Mailadressen, durch Komma)", Short: "An", Type: tText, Required: true, Listable: true, Wide: true, Trigger: true},
 			{Key: "cc", Label: "Kopie an", Type: tText, Wide: true},
 			{Key: "bcc", Label: "Blindkopie an", Type: tText, Wide: true},
 			{Key: "subject", Label: "Betreff", Type: tText, Required: true, Listable: true, Wide: true},
@@ -155,7 +155,20 @@ func (m *Module) outgoingFormState(ctx context.Context, req metamodel.FormStateR
 			st.Fields["mailbox"] = metamodel.FieldState{Value: ptr(crud.Str(r[0]))}
 		}
 	}
-	if p := strings.TrimSpace(req.Values["partner_id"]); p != "" && req.Mode != "action" {
+	// seit 0.3.4: bekannte Adresse bei „An“ → Geschäftspartner vorausgewählt
+	found := false
+	if strings.TrimSpace(req.Values["partner_id"]) == "" && strings.TrimSpace(req.Values["recipients"]) != "" && req.Mode != "action" {
+		var b *box
+		if code := req.Values["mailbox"]; code != "" && cc != "" {
+			b, _ = m.loadBox(ctx, cc, code, false)
+		}
+		to, _ := mailbox.ParseAddresses(req.Values["recipients"])
+		if p, _ := relevance(b, dirOut, mailbox.Address{}, to, m.partnerIdx(ctx)); p != "" {
+			st.Fields["partner_id"] = metamodel.FieldState{Value: ptr(p)}
+			found = true // „An“ bleibt, wie es ist
+		}
+	}
+	if p := strings.TrimSpace(req.Values["partner_id"]); p != "" && req.Mode != "action" && !found {
 		if email := m.partnerEmail(ctx, p); email != "" {
 			if !strings.Contains(strings.ToLower(req.Values["recipients"]), strings.ToLower(email)) {
 				to := email

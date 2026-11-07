@@ -50,6 +50,7 @@ type fillResult struct {
 	New, Duplicate, Failed int
 	Ruled, Own             int // seit 0.3.0: per Regel entschieden; aus dem Postausgang gesendet
 	Gone                   int // seit 0.3.1: aus der Liste, weil im Postfach nicht mehr vorhanden
+	Partners               int // seit 0.3.4: offenen Mails Partner nachgetragen
 	Folders                []string
 	Errors                 []string
 }
@@ -61,6 +62,9 @@ func (r fillResult) text() string {
 	}
 	if r.Ruled > 0 {
 		s += fmt.Sprintf(", %d per Regel aussortiert", r.Ruled)
+	}
+	if r.Partners > 0 {
+		s += fmt.Sprintf(", %d mit Geschäftspartner nachgetragen", r.Partners)
 	}
 	if r.Gone > 0 {
 		s += fmt.Sprintf(", %d aus der Liste (im Postfach nicht mehr vorhanden)", r.Gone)
@@ -131,7 +135,12 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 	}
 	// Gesendet zuerst: eine Mail an sich selbst liegt auch im Posteingang – sie gilt als gesendet.
 	sort.SliceStable(use, func(i, j int) bool { return use[i].Role == mailbox.RoleSent && use[j].Role != mailbox.RoleSent })
-	fc := &fillCtx{partners: m.partnerIndex(ctx)}
+	fc := &fillCtx{partners: m.partnerIdx(ctx)}
+	if n, err := m.matchOpen(ctx, b, fc.partners); err != nil {
+		res.Errors = append(res.Errors, "Partner nachtragen: "+err.Error())
+	} else {
+		res.Partners = n
+	}
 	if fc.rules, err = m.rules(ctx, b.CC); err != nil {
 		return err
 	}
@@ -149,7 +158,7 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 
 // fillCtx: beim Abruf einmal geladen – Partner je Mailadresse, Regeln.
 type fillCtx struct {
-	partners map[string]string
+	partners *partnerIdx
 	rules    []mailRule
 }
 
@@ -383,7 +392,7 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 	})
 }
 
-func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, seenID, parent, path string, pm *mailbox.Mail, partners map[string]string) error {
+func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, seenID, parent, path string, pm *mailbox.Mail, partners *partnerIdx) error {
 	for i, inner := range pm.Forwarded {
 		p := fmt.Sprint(i)
 		if path != "" {
@@ -404,7 +413,7 @@ func (m *Module) insertForwarded(ctx context.Context, b *box, f mailbox.Folder, 
 	return nil
 }
 
-func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, seenID, id, parent, path, dir string, pm *mailbox.Mail, partners map[string]string, extra map[string]any) error {
+func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, seenID, id, parent, path, dir string, pm *mailbox.Mail, partners *partnerIdx, extra map[string]any) error {
 	var to, cc []string
 	for _, a := range pm.To {
 		to = append(to, a.String())
@@ -412,7 +421,7 @@ func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, se
 	for _, a := range pm.Cc {
 		cc = append(cc, a.String())
 	}
-	partner, reason := relevance(dir, pm, partners)
+	partner, reason := relevance(b, dir, pm.From, append(append([]mailbox.Address{}, pm.To...), pm.Cc...), partners)
 	status := stOpen
 	if partner != "" {
 		status = stRelevant
@@ -445,22 +454,6 @@ func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, se
 		}
 	}
 	return nil
-}
-
-// relevance: Eingang – Absender ist Partner; Gesendet – ein Empfänger ist Partner.
-func relevance(dir string, pm *mailbox.Mail, partners map[string]string) (string, string) {
-	if dir == dirOut {
-		for _, a := range append(append([]mailbox.Address{}, pm.To...), pm.Cc...) {
-			if p := partners[a.Email]; p != "" {
-				return p, "Empfänger " + a.Email + " ist Geschäftspartner"
-			}
-		}
-		return "", ""
-	}
-	if p := partners[pm.From.Email]; p != "" {
-		return p, "Absender " + pm.From.Email + " ist Geschäftspartner"
-	}
-	return "", ""
 }
 
 // partnerIndex: Mailadresse → Partner (Kommunikationsarten der Kategorie EMAIL). Ohne

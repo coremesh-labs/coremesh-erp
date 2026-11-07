@@ -79,6 +79,10 @@ func (m *Module) mailbox() *crud.Entity {
 				Type: tText, Lookup: lookupEntryKind, Group: "Zuordnen"},
 			{Key: "diary_type", Label: "Vorgangsart des Tagebuchs je Mietverhältnis", Short: "Tagebuch", Type: tText, Lookup: lookupProcessType, Group: "Zuordnen"},
 			{Key: "process_type", Label: "Vorgangsart für „Neuer Vorgang“ (Vorschlag)", Short: "Vorgangsart", Type: tText, Lookup: lookupProcessType, Group: "Zuordnen"},
+			// seit 0.3.4
+			{Key: "partner_exact_only", Label: "Geschäftspartner nur über die genaue Adresse erkennen (sonst auch über die Domain: info@firma.de hinterlegt → Mail von mitarbeiter@firma.de, wenn die Domain zu genau einem Partner gehört)",
+				Short: "Nur genaue Adresse", Type: tBool, Group: "Zuordnen"},
+			{Key: "public_domains", Label: "Allgemeine Maildienste – dort gilt nur die genaue Adresse (Domains, durch Komma)", Short: "Maildienste", Type: tArea, Group: "Zuordnen"},
 			// Versand (seit 0.3.0)
 			{Key: "smtp_host", Label: "Server für den Versand (SMTP; Gmail: smtp.gmail.com; leer = kein Versand)", Short: "SMTP", Type: tText, Group: "Versand"},
 			{Key: "smtp_port", Label: "Port (leer = 465 mit TLS; 587 = STARTTLS)", Short: "SMTP-Port", Type: tNum, Group: "Versand"},
@@ -247,13 +251,16 @@ type box struct {
 	SMTPPort                         int
 	SenderName, SenderEmail, ReplyTo string
 	Signature, OutDocType            string
+	// Partner über die Domain (seit 0.3.4)
+	PartnerExactOnly bool
+	PublicDomains    map[string]bool
 }
 
 func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) (*box, error) {
 	r, err := m.one(ctx, `SELECT name, protocol, host, port, tls, user_name, auth, timeout_seconds, folders, window_size, since_date, inline_limit_kb,
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
 		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
-		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +293,7 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.OAuth.ClientID, b.OAuth.AuthURL, b.OAuth.TokenURL, b.OAuth.Scope, b.OAuth.Redirect = crud.Str(r[19]), crud.Str(r[20]), crud.Str(r[21]), crud.Str(r[22]), crud.Str(r[23])
 	b.SMTPHost, b.SMTPPort, b.SenderName, b.SenderEmail = crud.Str(r[24]), toInt(r[25]), crud.Str(r[26]), crud.Str(r[27])
 	b.ReplyTo, b.Signature, b.OutDocType = crud.Str(r[28]), crud.Str(r[29]), crud.Str(r[30])
+	b.PartnerExactOnly, b.PublicDomains = toBool(r[31]), publicDomains(crud.Str(r[32]))
 	if withSecret {
 		if !toBool(r[18]) {
 			return nil, crud.Invalid("Postfach %s ist inaktiv", code)
