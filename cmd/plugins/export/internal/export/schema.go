@@ -234,6 +234,21 @@ table "export__participant" {
   primary_key { columns = [column.company_code, column.participant_id] }
 }
 
+table "export__device" {
+  schema = schema.main
+  column "company_code"   { type = text }
+  column "participant_id" { type = text }
+  column "device_no"      { type = bigint }
+  column "name"           { type = text }
+  column "status"         { type = text }` +
+	optional("user_key", "user_public", "start_id", "start_hash", "start_at", "setup_at", "setup_by", "locked_at", "note") + intCols("key_no", "start_version") + `
+  primary_key { columns = [column.company_code, column.participant_id, column.device_no] }
+  foreign_key "export__device_fk" {
+    columns     = [column.company_code, column.participant_id]
+    ref_columns = [table.export__participant.column.company_code, table.export__participant.column.participant_id]
+  }
+}
+
 table "export__participant_role" {
   schema = schema.main
   column "company_code"   { type = text }

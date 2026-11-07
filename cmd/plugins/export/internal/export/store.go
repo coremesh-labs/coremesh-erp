@@ -533,6 +533,15 @@ type startJSON struct {
 // neuer Fassung des Dataset-Schlüssels beantworten, Startdateien schreiben (nur bei
 // Änderung, Fassung +1). Aufrufer halten m.mu.
 func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
+	return m.publishOpts(ctx, cc, code, "")
+}
+
+// publishOpts: wie publish; rekey = Teilnehmer, dessen Datasets und Module neue
+// Schlüssel bekommen (ein Gerät von ihm wurde gesperrt).
+func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (string, error) {
+	if err := m.migrateDevices(ctx, cc); err != nil {
+		return "", err
+	}
 	t, err := m.storeTarget(ctx, cc, code)
 	if err != nil {
 		return "", err
@@ -585,16 +594,15 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 		return p
 	}
 	// Teilnehmer
-	pres, err := m.db.Query(ctx, `SELECT participant_id, name, status, COALESCE(partner_id, ''), COALESCE(uid, ''), COALESCE(user_key, ''), COALESCE(user_public, ''),
-		COALESCE(start_id, ''), COALESCE(start_version, 0), COALESCE(start_hash, ''), COALESCE(app_context, '') FROM export__participant WHERE company_code = ? AND target = ? AND status IN (?, ?)
+	pres, err := m.db.Query(ctx, `SELECT participant_id, name, status, COALESCE(partner_id, ''), COALESCE(uid, ''), COALESCE(app_context, '') FROM export__participant WHERE company_code = ? AND target = ? AND status IN (?, ?)
 		ORDER BY participant_id`, cc, code, tnActive, tnLocked)
 	if err != nil {
 		return "", err
 	}
 	type part struct {
-		id, name, status, partner, uid, key, public, start, hash string
-		context                                                  string // Zusammenhang in der App
-		version                                                  int
+		id, name, status, partner, uid string
+		context                        string // Zusammenhang in der App
+		devices                        []*devRow
 		roles                                                    []map[string]any
 		roleCodes                                                []string
 		pin                                                      bool
@@ -603,8 +611,11 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 	}
 	var parts []*part
 	for _, r := range pres.Rows {
-		p := &part{id: crud.Str(r[0]), name: crud.Str(r[1]), status: crud.Str(r[2]), partner: crud.Str(r[3]), uid: crud.Str(r[4]), key: crud.Str(r[5]),
-			public: crud.Str(r[6]), start: crud.Str(r[7]), version: toInt(r[8]), hash: crud.Str(r[9]), context: crud.Str(r[10]), want: map[string]want{}}
+		p := &part{id: crud.Str(r[0]), name: crud.Str(r[1]), status: crud.Str(r[2]), partner: crud.Str(r[3]), uid: crud.Str(r[4]),
+			context: crud.Str(r[5]), want: map[string]want{}}
+		if p.devices, err = m.devicesOf(ctx, cc, p.id); err != nil {
+			return "", err
+		}
 		parts = append(parts, p)
 		if p.status != tnActive {
 			continue
@@ -689,6 +700,12 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 			}
 			granted++
 		}
+		// gesperrtes Gerät: alles, was der Teilnehmer sieht, bekommt einen neuen Schlüssel
+		if p.id == rekey {
+			for id := range p.want {
+				rotate[id] = true
+			}
+		}
 	}
 	// Module: wer welches bekommt; wer eins verliert, bekommt es mit neuem Schlüssel nicht mehr
 	mods, err := m.activeModules(ctx, cc)
@@ -716,6 +733,11 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 		for _, id := range lost {
 			modRotate[id] = true
 		}
+		if p.id == rekey {
+			for id := range p.mods {
+				modRotate[id] = true
+			}
+		}
 	}
 	if err := m.placeModules(ctx, t, w, mods, modRotate); err != nil {
 		return "", err
@@ -737,16 +759,24 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 	server["signatur"] = sigs
 	starts, noModule := 0, 0
 	for _, p := range parts {
-		if p.start == "" || p.public == "" {
-			continue
-		}
-		if p.status == tnLocked {
-			if p.hash != lockedHash {
-				if err := m.writeEmptyStart(ctx, cc, p.id, t, sk); err != nil {
-					return "", err
-				}
-				starts++
+		// gesperrte Geräte (bzw. alle eines gesperrten Teilnehmers): leere Startdatei, einmal
+		var active []*devRow
+		for _, d := range p.devices {
+			if d.start == "" || d.public == "" {
+				continue
 			}
+			if p.status == tnLocked || d.status == devLocked {
+				if d.hash != lockedHash {
+					if err := m.writeEmptyStart(ctx, cc, p.id, d.no, t, sk); err != nil {
+						return "", err
+					}
+					starts++
+				}
+				continue
+			}
+			active = append(active, d)
+		}
+		if len(active) == 0 {
 			continue
 		}
 		st := startJSON{Teilnehmer: map[string]any{"id": p.uid, "name": p.name, "rollen": orEmpty(p.roles), "pin_pflicht": p.pin}, Server: server,
@@ -795,18 +825,21 @@ func (m *Module) publish(ctx context.Context, cc, code string) (string, error) {
 		cj, _ := json.Marshal(st) // ohne Fassung und Zeitpunkt: erkennt „nichts geändert“
 		h := sha256.Sum256(cj)
 		hash := hex.EncodeToString(h[:])
-		if hash == p.hash {
-			continue
+		// je Gerät dieselbe Startdatei, mit dessen Schlüssel und eigener Fassung
+		for _, d := range active {
+			if hash == d.hash {
+				continue
+			}
+			st.Fassung, st.Erstellt = d.version+1, now
+			if err := m.writeStart(ctx, t, w, sk, d.start, d.key, d.public, st); err != nil {
+				return "", err
+			}
+			if _, err := m.db.Exec(ctx, "UPDATE export__device SET start_version = ?, start_hash = ?, start_at = ? WHERE company_code = ? AND participant_id = ? AND device_no = ?",
+				st.Fassung, hash, now, cc, p.id, d.no); err != nil {
+				return "", err
+			}
+			starts++
 		}
-		st.Fassung, st.Erstellt = p.version+1, now
-		if err := m.writeStart(ctx, t, w, sk, p.start, p.key, p.public, st); err != nil {
-			return "", err
-		}
-		if _, err := m.db.Exec(ctx, "UPDATE export__participant SET start_version = ?, start_hash = ?, start_at = ? WHERE company_code = ? AND participant_id = ?",
-			st.Fassung, hash, now, cc, p.id); err != nil {
-			return "", err
-		}
-		starts++
 	}
 	listNew, err := m.writeModuleList(ctx, t, w, sk, mods)
 	if err != nil {
@@ -879,34 +912,6 @@ func (m *Module) writeStart(ctx context.Context, t *storeTgt, w storeWriter, sk 
 	return m.recordFile(ctx, t, p, fileStart, "", "", "", keyName, cm1.TypeStart, "", int64(len(b)))
 }
 
-// writeEmptyStart: Startdatei mit leeren Listen (gesperrt bzw. Gerät neu eingerichtet) –
-// die App löscht dann alles; die Datei wird nach der Aufbewahrung gelöscht.
-func (m *Module) writeEmptyStart(ctx context.Context, cc, pid string, t *storeTgt, sk *serverKeys) error {
-	r, err := m.one(ctx, `SELECT name, COALESCE(uid, ''), COALESCE(user_key, ''), COALESCE(user_public, ''), COALESCE(start_id, ''), COALESCE(start_version, 0)
-		FROM export__participant WHERE company_code = ? AND participant_id = ?`, cc, pid)
-	if err != nil || r == nil || crud.Str(r[4]) == "" || crud.Str(r[3]) == "" {
-		return err
-	}
-	w, err := t.writer()
-	if err != nil {
-		return err
-	}
-	st := startJSON{Fassung: toInt(r[5]) + 1, Erstellt: m.stamp(), Teilnehmer: map[string]any{"id": crud.Str(r[1]), "name": crud.Str(r[0])},
-		Server: map[string]any{}, Schluessel: []map[string]any{}, Datasets: []map[string]any{}, Modules: []string{}, Hinweise: []any{}}
-	if err := m.writeStart(ctx, t, w, sk, crud.Str(r[4]), crud.Str(r[2]), crud.Str(r[3]), st); err != nil {
-		return err
-	}
-	if _, err := m.db.Exec(ctx, "UPDATE export__participant SET start_version = ?, start_hash = ?, start_at = ? WHERE company_code = ? AND participant_id = ?",
-		st.Fassung, lockedHash, m.stamp(), cc, pid); err != nil {
-		return err
-	}
-	if _, err := m.db.Exec(ctx, "UPDATE export__access SET until = ? WHERE company_code = ? AND participant_id = ? AND until IS NULL", m.stamp(), cc, pid); err != nil {
-		return err
-	}
-	_, err = m.db.Exec(ctx, "UPDATE export__store_file SET unused_since = ? WHERE company_code = ? AND target = ? AND path = ? AND unused_since IS NULL",
-		m.stamp(), cc, t.code, "i/"+crud.Str(r[4]))
-	return err
-}
 
 // reindex: letzten Index mit der neuesten Fassung des Dataset-Schlüssels neu schreiben
 // (nach einem Schlüsselwechsel); die Datendateien bleiben.

@@ -161,12 +161,8 @@ func (m *Module) participant() *crud.Entity {
 			{Key: "target", Label: "Ablage (Ziel der Art Objektspeicher)", Short: "Ablage", Type: tText, Required: true, Listable: true, Lookup: lookupStoreTarget},
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: participantStatus},
 			{Key: "note", Label: "Bemerkung", Type: tArea},
-			{Key: "setup_at", Label: "Eingerichtet am", Type: tText, Listable: true, ReadOnly: true, Group: "App"},
+			{Key: "setup_at", Label: "Zuletzt eingerichtet am", Type: tText, Listable: true, ReadOnly: true, Group: "App"},
 			{Key: "setup_by", Label: "Eingerichtet von", Type: tText, ReadOnly: true, Group: "App", Lookup: crud.LookupUser},
-			{Key: "key_no", Label: "Fassung des Benutzerschlüssels", Type: tNum, ReadOnly: true, Group: "App"},
-			{Key: "user_key", Label: "Benutzerschlüssel", Type: tText, ReadOnly: true, Group: "App"},
-			{Key: "start_version", Label: "Fassung der Startdatei", Type: tNum, ReadOnly: true, Group: "App"},
-			{Key: "start_at", Label: "Startdatei geschrieben am", Type: tText, ReadOnly: true, Group: "App"},
 			{Key: "locked_at", Label: "Gesperrt am", Type: tText, ReadOnly: true, Group: "App"},
 			{Key: "created_at", Label: "Angelegt am", Type: tText, ReadOnly: true},
 			{Key: "created_by", Label: "Angelegt von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
@@ -175,14 +171,16 @@ func (m *Module) participant() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "rollen", Title: "Rollen", Relation: &metamodel.Relation{Object: partRoleObject, ForeignKey: "participant_id",
 				Match: match("participant_id", "participant_id"), Columns: []string{"role_no", "role", "partner_id", "valid_from", "valid_to"}}},
+			{Key: "geraete", Title: "Geräte", Relation: &metamodel.Relation{Object: deviceObject, ForeignKey: "participant_id",
+				Match: match("participant_id", "participant_id"), Columns: []string{"device_no", "name", "status", "setup_at", "start_at"}}},
 			{Key: "sieht", Title: "Sieht (Datasets)", Relation: &metamodel.Relation{Object: accessObject, ForeignKey: "participant_id",
 				Match: match("participant_id", "participant_id"), Columns: []string{"dataset_id", "role", "since", "until"}}},
 		},
 		Actions: []crud.Action{
-			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Einrichten …", Icon: "icon-key", Record: true,
-				Confirm: "Neuen Einrichtungslink erzeugen? Ein bisheriges Gerät dieses Teilnehmers sieht danach nichts mehr."}, Handle: m.participantSetupAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Gerät hinzufügen …", Icon: "icon-key", Record: true,
+				Confirm: "Einrichtungslink für ein weiteres Gerät erzeugen? Die bisherigen Geräte bleiben eingerichtet (einzelne Geräte unter „Geräte“ neu einrichten oder sperren)."}, Handle: m.participantSetupAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "lock", Label: "Sperren", Icon: "icon-lock", Record: true,
-				Confirm: "Teilnehmer sperren? Die App löscht beim nächsten Öffnen alle Daten."}, Handle: m.participantLockAction},
+				Confirm: "Teilnehmer sperren? Die App löscht auf allen seinen Geräten beim nächsten Öffnen alle Daten."}, Handle: m.participantLockAction},
 		},
 		Prepare: func(ctx context.Context, rec crud.Record) error {
 			cc := strings.TrimSpace(crud.Str(rec["company_code"]))
@@ -354,90 +352,6 @@ func (m *Module) nextNumber(ctx context.Context, table, col, cc, prefix, year st
 	return fmt.Sprintf("%s%04d", stem, n+1), nil
 }
 
-// participantSetupAction: ExportParticipant.setup – Benutzerschlüssel (neue Fassung) und
-// Startdatei; der Einrichtungslink mit dem privaten Schlüssel erscheint einmal.
-func (m *Module) participantSetupAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
-	var in recordInput
-	if err := sdk.Decode(req.Payload, &in); err != nil {
-		return sdk.Response{}, err
-	}
-	cc, id, err := splitKey(in.ID, "Teilnehmer")
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	if err := requireWrite(ctx, participantObject, "setup", cc); err != nil {
-		return sdk.Response{}, err
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	p, err := m.one(ctx, `SELECT name, COALESCE(target, ''), status, COALESCE(uid, ''), COALESCE(key_no, 0), COALESCE(start_id, '')
-		FROM export__participant WHERE company_code = ? AND participant_id = ?`, cc, id)
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	if p == nil {
-		return sdk.Response{}, fmt.Errorf("%w: Teilnehmer %s", sdk.ErrNotFound, in.ID)
-	}
-	name, tgtCode, status, uid, keyNo, oldStart := crud.Str(p[0]), crud.Str(p[1]), crud.Str(p[2]), crud.Str(p[3]), toInt(p[4]), crud.Str(p[5])
-	tgt, err := m.storeTarget(ctx, cc, tgtCode)
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	if tgt.publicURL == "" || tgt.pwaURL == "" {
-		return sdk.Response{}, crud.Invalid("Ablage %s: Adresse der Ablage und Adresse der App fehlen (Ziel bearbeiten)", tgt.code)
-	}
-	sk, err := m.serverKeys(ctx)
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	// altes Gerät: Startdatei leeren (mit dem alten Schlüssel, den es noch hat)
-	if oldStart != "" && status == tnActive {
-		if err := m.writeEmptyStart(ctx, cc, id, tgt, sk); err != nil {
-			return sdk.Response{}, err
-		}
-	}
-	if uid == "" {
-		uid = cm1.NewID()
-	}
-	keyNo++
-	secret, public, err := cm1.NewAgeKey()
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	keyName := fmt.Sprintf("user:%s:%d", uid, keyNo)
-	startID := cm1.NewID()
-	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
-		if err := m.insertKey(ctx, keyName, keyUser, keyNo, cc, "", id, public, ""); err != nil {
-			return err
-		}
-		if oldStart != "" {
-			if _, err := m.db.Exec(ctx, "UPDATE export__store_file SET unused_since = ? WHERE company_code = ? AND target = ? AND path = ? AND unused_since IS NULL",
-				m.stamp(), cc, tgt.code, "i/"+oldStart); err != nil {
-				return err
-			}
-		}
-		_, err := m.db.Exec(ctx, `UPDATE export__participant SET status = ?, uid = ?, key_no = ?, user_key = ?, user_public = ?, start_id = ?, start_version = 0,
-			start_hash = NULL, setup_at = ?, setup_by = ?, locked_at = NULL, log = CASE WHEN COALESCE(log, '') = '' THEN '' ELSE log || ? END || ?
-			WHERE company_code = ? AND participant_id = ?`, tnActive, uid, keyNo, keyName, public, startID, m.stamp(), nilIfEmpty(userOf(ctx)), "\n",
-			fmt.Sprintf("%s eingerichtet von %s (Schlüssel %s)", m.stamp(), firstNonEmpty(userOf(ctx), "System"), keyName), cc, id)
-		return err
-	})
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	if _, err := m.publish(ctx, cc, tgt.code); err != nil {
-		return sdk.Response{}, err
-	}
-	sig := sk.sigs[0]
-	link := cm1.SetupLink{Ablage: tgt.publicURL, Start: startID, Name: name, Key: cm1.LinkKey{Name: keyName, Secret: secret},
-		Sig: cm1.LinkSigner{Key: sig.name, Public: sig.public}}.URL(tgt.pwaURL)
-	return sdk.Response{Payload: map[string]any{
-		"message": fmt.Sprintf("%s eingerichtet. Den QR-Code mit dem Handy scannen bzw. den Link weitergeben – er enthält den privaten Schlüssel und wird nur jetzt angezeigt.", name),
-		"qr":      []map[string]any{{"text": link, "caption": "Einrichtung für " + name, "level": "L"}},
-		"copy":    []map[string]any{{"label": "Einrichtungslink", "value": link}},
-	}}, nil
-}
-
 // participantLockAction: ExportParticipant.lock – Startdatei leeren, Zugriffe entziehen.
 func (m *Module) participantLockAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in recordInput
@@ -453,6 +367,9 @@ func (m *Module) participantLockAction(ctx context.Context, req sdk.Request) (sd
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.migrateDevices(ctx, cc); err != nil {
+		return sdk.Response{}, err
+	}
 	p, err := m.one(ctx, "SELECT status, COALESCE(target, '') FROM export__participant WHERE company_code = ? AND participant_id = ?", cc, id)
 	if err != nil {
 		return sdk.Response{}, err
@@ -465,6 +382,11 @@ func (m *Module) participantLockAction(ctx context.Context, req sdk.Request) (sd
 	}
 	if _, err := m.db.Exec(ctx, `UPDATE export__participant SET status = ?, locked_at = ?, log = CASE WHEN COALESCE(log, '') = '' THEN '' ELSE log || ? END || ?
 		WHERE company_code = ? AND participant_id = ?`, tnLocked, m.stamp(), "\n", fmt.Sprintf("%s gesperrt von %s", m.stamp(), firstNonEmpty(userOf(ctx), "System")), cc, id); err != nil {
+		return sdk.Response{}, err
+	}
+	// alle Geräte mit: ein späteres „Gerät hinzufügen“ belebt sie nicht wieder
+	if _, err := m.db.Exec(ctx, "UPDATE export__device SET status = ?, locked_at = ? WHERE company_code = ? AND participant_id = ? AND status = ?",
+		devLocked, m.stamp(), cc, id, devActive); err != nil {
 		return sdk.Response{}, err
 	}
 	msg := fmt.Sprintf("Teilnehmer %s gesperrt", id)
