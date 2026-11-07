@@ -79,7 +79,9 @@ func confirmText(tmpl, pub, id string) string {
 }
 
 // trackPoll: Bestätigungen der Ablagen abholen und an die gesendeten Mails schreiben.
-func (m *Module) trackPoll(ctx context.Context, boxes [][2]string) (confirmed int, errs []string) {
+// Verdächtige Bestätigungen (Linkprüfer o. Ä., Feld suspect vom Worker) stehen als Vermerk an der
+// Mail; eine spätere unverdächtige ersetzt sie. In den Vorgang kommen nur unverdächtige.
+func (m *Module) trackPoll(ctx context.Context, boxes [][2]string) (confirmed, suspect int, errs []string) {
 	seen := map[string]bool{}
 	for _, bx := range boxes {
 		b, err := m.loadBox(ctx, bx[0], bx[1], false)
@@ -95,6 +97,7 @@ func (m *Module) trackPoll(ctx context.Context, boxes [][2]string) (confirmed in
 		var out struct {
 			Items []struct {
 				Path string `json:"path"`
+				Body string `json:"body"`
 			} `json:"items"`
 		}
 		if err := sdk.Decode(resp.Payload, &out); err != nil {
@@ -108,7 +111,22 @@ func (m *Module) trackPoll(ctx context.Context, boxes [][2]string) (confirmed in
 			}
 			ms, _ := strconv.ParseInt(p[1], 10, 64)
 			at := time.UnixMilli(ms).UTC().Format(time.RFC3339)
-			res, err := m.db.Exec(ctx, "UPDATE mail__outgoing SET confirmed_at = ? WHERE company_code = ? AND track_id = ? AND confirmed_at IS NULL", at, b.CC, p[2])
+			var ev struct {
+				Suspect string `json:"suspect"`
+				Net     string `json:"net"`
+			}
+			_ = json.Unmarshal([]byte(it.Body), &ev)
+			if ev.Suspect != "" {
+				res, err := m.db.Exec(ctx, "UPDATE mail__outgoing SET confirmed_at = ?, confirm_note = ? WHERE company_code = ? AND track_id = ? AND confirmed_at IS NULL",
+					at, cut("automatisch? ("+ev.Suspect+")", 200), b.CC, p[2])
+				if err != nil {
+					errs = append(errs, err.Error())
+				} else if res.RowsAffected > 0 {
+					suspect++
+				}
+				continue
+			}
+			res, err := m.db.Exec(ctx, "UPDATE mail__outgoing SET confirmed_at = ?, confirm_note = NULL WHERE company_code = ? AND track_id = ? AND (confirmed_at IS NULL OR confirm_note IS NOT NULL)", at, b.CC, p[2])
 			if err != nil {
 				errs = append(errs, err.Error())
 				continue
@@ -119,7 +137,7 @@ func (m *Module) trackPoll(ctx context.Context, boxes [][2]string) (confirmed in
 			}
 		}
 	}
-	return confirmed, errs
+	return confirmed, suspect, errs
 }
 
 // confirmEntry: Empfangsbestätigung im Verlauf des Vorgangs der Mail (falls zugeordnet).
@@ -155,8 +173,11 @@ func (m *Module) trackPollAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	c, errs := m.trackPoll(ctx, boxes)
+	c, s, errs := m.trackPoll(ctx, boxes)
 	msg := fmt.Sprintf("%d Empfang bestätigt", c)
+	if s > 0 {
+		msg += fmt.Sprintf(", %d automatisch? (vermutlich Linkprüfer)", s)
+	}
 	if len(errs) > 0 {
 		msg += " – " + strings.Join(errs, "; ")
 	}
@@ -166,6 +187,9 @@ func (m *Module) trackPollAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 // receiptStatus: Spalte „Empfang“ im Postausgang.
 func receiptStatus(rec crud.Record) string {
 	if d, err := time.Parse(time.RFC3339, crud.Str(rec["confirmed_at"])); err == nil {
+		if note := crud.Str(rec["confirm_note"]); note != "" {
+			return "automatisch? " + germanTime(d)
+		}
 		return "bestätigt " + germanTime(d)
 	}
 	if crud.Str(rec["track_id"]) != "" {

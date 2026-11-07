@@ -202,7 +202,7 @@ func (m *Module) tickAction(ctx context.Context, _ sdk.Request) (sdk.Response, e
 		due = append(due, bx)
 	}
 	if len(due) > 0 {
-		if _, errs := m.trackPoll(ctx, due); len(errs) > 0 {
+		if _, _, errs := m.trackPoll(ctx, due); len(errs) > 0 {
 			m.log.Warn("Bestätigungen abholen", "errors", strings.Join(errs, "; "))
 		}
 	}

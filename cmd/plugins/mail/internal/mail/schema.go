@@ -203,7 +203,7 @@ table "mail__outgoing" {
 	"reply_msg", "in_reply_to", "refs_ident", "message_ident", "sent_at", "sent_by", "error", "document_id", "document_name", "seen_id",
 	"created_by", "changed_at", "changed_by",
 	// seit 0.5.0: Empfangsbestätigung
-	"track_id", "confirmed_at",
+	"track_id", "confirmed_at", "confirm_note",
 	// 0.5.0 „geöffnet“, seit 0.5.1 ungenutzt
 	"opened_at") + optNum("open_count") + `
   primary_key { columns = [column.company_code, column.out_id] }
