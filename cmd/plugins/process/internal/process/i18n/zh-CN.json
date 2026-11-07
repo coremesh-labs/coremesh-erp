@@ -83,7 +83,7 @@
   "process.Process.title": "事项",
   "process.ProcessEntry.fields.company_code": "公司代码",
   "process.ProcessEntry.fields.company_code.short": "公司代码",
-  "process.ProcessEntry.fields.entry_at": "时间",
+  "process.ProcessEntry.fields.entry_at": "录入时间",
   "process.ProcessEntry.fields.entry_no": "编号",
   "process.ProcessEntry.fields.kind": "类型",
   "process.ProcessEntry.fields.process_id": "事项",
@@ -313,5 +313,9 @@
   "process.ProcessType.options.ref_required.contract_id": "合同",
   "process.ProcessType.options.ref_required.entity_id": "经济单元 / 业主共同体",
   "process.ProcessType.options.ref_required.object_id": "租赁单元",
-  "process.ProcessType.options.ref_required.partner_id": "伙伴"
+  "process.ProcessType.options.ref_required.partner_id": "伙伴",
+  "process.Process.fields.entry_when": "事件时间（日.月.年 或 日.月.年 时:分；空 = 现在）",
+  "process.ProcessEntry.fields.entry_at.short": "录入时间",
+  "process.ProcessEntry.fields.event_at": "事件时间（日.月.年 或 日.月.年 时:分；空 = 现在）",
+  "process.ProcessEntry.fields.event_at.short": "时间"
 }

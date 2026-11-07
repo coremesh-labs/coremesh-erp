@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -27,8 +28,9 @@ func (m *Module) appNoteAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		Data        struct {
 			Text string `json:"text"`
 		} `json:"data"`
-		Author string `json:"author"`
-		Ref    string `json:"ref"`
+		Author   string `json:"author"`
+		Ref      string `json:"ref"`
+		Erstellt string `json:"erstellt"` // seit 0.10.0: auf dem Gerät geschrieben (Reihenfolge im Verlauf)
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
@@ -69,7 +71,7 @@ func (m *Module) appNoteAction(ctx context.Context, req sdk.Request) (sdk.Respon
 			return err
 		}
 		if err := m.insertRow(ctx, "entry", map[string]any{"company_code": cc, "process_id": id, "entry_no": no, "kind": kind[0],
-			"entry_at": m.stamp(), "text": text, "author": nilIfEmpty(strings.TrimSpace(in.Author)), "source_ref": ref}); err != nil {
+			"entry_at": m.stamp(), "event_at": m.deviceTime(in.Erstellt), "text": text, "author": nilIfEmpty(strings.TrimSpace(in.Author)), "source_ref": ref}); err != nil {
 			return err
 		}
 		if err := m.journal(ctx, cc, id, "ENTRY", map[string]any{"kind": kind[0], "text": text, "author": in.Author}); err != nil {
@@ -91,4 +93,14 @@ func (m *Module) appNoteAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		return sdk.Response{}, err
 	}
 	return sdk.Response{Payload: out}, nil
+}
+
+// deviceTime: Zeitpunkt vom Gerät (RFC3339) als Zeitpunkt des Ereignisses; fehlt er bzw.
+// liegt er (falsche Uhr) in der Zukunft, gilt jetzt.
+func (m *Module) deviceTime(s string) string {
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(s))
+	if err != nil || t.After(m.now()) {
+		return m.stamp()
+	}
+	return t.UTC().Format(time.RFC3339)
 }

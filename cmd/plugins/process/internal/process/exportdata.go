@@ -319,8 +319,8 @@ func (b *abbild) details(ctx context.Context, v map[string]any, id string) error
 		v["texte"] = list
 	}
 	if mode := b.s.Verlauf; mode == histSystem || mode == histPublic || mode == histPublicSys {
-		res, err := m.db.Query(ctx, `SELECT entry_no, entry_at, kind, text, user_id, COALESCE(author, ''), COALESCE(source_ref, '')
-			FROM process__entry WHERE company_code = ? AND process_id = ? ORDER BY entry_no`, cc, id)
+		res, err := m.db.Query(ctx, `SELECT entry_no, entry_at, kind, text, user_id, COALESCE(author, ''), COALESCE(source_ref, ''), COALESCE(event_at, entry_at)
+			FROM process__entry WHERE company_code = ? AND process_id = ? ORDER BY `+entryOrder, cc, id)
 		if err != nil {
 			return err
 		}
@@ -331,7 +331,7 @@ func (b *abbild) details(ctx context.Context, v map[string]any, id string) error
 			if !(mode == histSystem && k.system || mode == histPublic && k.isPublic || mode == histPublicSys && (k.isPublic || k.system)) {
 				continue
 			}
-			e := map[string]any{"nr": toInt(r[0]), "zeit": normStamp(crud.Str(r[1])),
+			e := map[string]any{"nr": toInt(r[0]), "zeit": normStamp(crud.Str(r[7])),
 				"art": compact(map[string]any{"code": crud.Str(r[2]), "name": k.name, "system": k.system}), "text": crud.Str(r[3])}
 			if !k.system {
 				if a := crud.Str(r[5]); a != "" && crud.Str(r[4]) == "" {
@@ -339,6 +339,9 @@ func (b *abbild) details(ctx context.Context, v map[string]any, id string) error
 				} else {
 					e["von"] = named(m.userName(ctx, crud.Str(r[4])))
 				}
+			}
+			if at, done := normStamp(crud.Str(r[7])), normStamp(crud.Str(r[1])); at != done && at[:min(10, len(at))] != done[:min(10, len(done))] {
+				e["erfasst"] = done // nachgetragen (anderer Tag)
 			}
 			if ref := crud.Str(r[6]); ref != "" {
 				e["nachricht"] = ref // die App erkennt ihre gesendete Anmerkung wieder

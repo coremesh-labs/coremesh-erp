@@ -79,6 +79,7 @@ func (m *Module) process() *crud.Entity {
 			{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
 			{Key: "entry_kind", Label: "Art des Eintrags", Type: tText, ActionOnly: true, Lookup: catalogLookup("ProcessEntryKind")},
 			{Key: "entry_text", Label: "Text", Type: tArea, ActionOnly: true},
+			{Key: "entry_when", Label: "Zeitpunkt des Ereignisses (TT.MM.JJJJ oder TT.MM.JJJJ HH:MM; leer = jetzt)", Type: tText, ActionOnly: true},
 			{Key: "new_follow_up", Label: "Neue Wiedervorlage (leer = unverändert)", Type: tDate, ActionOnly: true},
 			{Key: "transfer_account", Label: "Ziel-Ablage (leer = Vorschlags-Ablage der Dokumentart)", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
 			{Key: "transfer_doc_type", Label: "Nur Dokumentart (leer = alle)", Type: tText, ActionOnly: true, Lookup: lookupDocType},
@@ -96,12 +97,12 @@ func (m *Module) process() *crud.Entity {
 			{Key: "partner", Title: "Partner", Relation: &metamodel.Relation{Object: partnerObject, ForeignKey: "process_id",
 				Match: match("process_id", "process_id"), Columns: []string{"role_code", "partner_id", "note"}}},
 			{Key: "verlauf", Title: "Verlauf", Relation: &metamodel.Relation{Object: entryObject, ForeignKey: "process_id",
-				Match: match("process_id", "process_id"), Columns: []string{"entry_at", "kind", "text", "user_id"}}},
+				Match: match("process_id", "process_id"), Columns: []string{"event_at", "kind", "text", "user_id"}}},
 			{Key: "dokumente", Title: "Dokumente", Documents: true},
 			{Key: "texte", Title: "Texte", Collapsed: true, Texts: true},
 		},
 		Actions: []crud.Action{
-			{ActionConfig: metamodel.ActionConfig{Name: "note", Label: "Eintrag …", Record: true, Fields: []string{"entry_kind", "entry_text", "new_follow_up"}},
+			{ActionConfig: metamodel.ActionConfig{Name: "note", Label: "Eintrag …", Record: true, Fields: []string{"entry_kind", "entry_when", "entry_text", "new_follow_up"}},
 				Handle: m.noteAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "transferDocs", Label: "Dokumente übernehmen …", Record: true,
 				Fields: []string{"transfer_account", "transfer_doc_type"}}, Handle: m.transferDocsAction},
@@ -133,7 +134,7 @@ func (m *Module) process() *crud.Entity {
 // typeRow: was eine Vorgangsart für den Vorgang festlegt.
 type typeRow struct {
 	Name, Prefix, Perspective, EscalateTo string
-	ChildrenFirst                         bool // Abschluss erst nach den Teilvorgängen
+	ChildrenFirst                         bool   // Abschluss erst nach den Teilvorgängen
 	NoFollowUp, OnePerRef                 bool   // seit 0.9.0: Tagebuch ohne Wiedervorlage; je Bezug ein offener Vorgang
 	RefRequired                           string // seit 0.9.0: Bezugsfeld, das Pflicht ist (z. B. contract_id)
 	FollowUp, Ack, Answer, Idle, Escalate *int
@@ -600,7 +601,7 @@ func processKey(id string) (string, string, error) {
 	return cc, pid, nil
 }
 
-// noteAction: Process.note {id, data: {entry_kind, entry_text, new_follow_up}}.
+// noteAction: Process.note {id, data: {entry_kind, entry_when, entry_text, new_follow_up}}.
 func (m *Module) noteAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in recordInput
 	if err := sdk.Decode(req.Payload, &in); err != nil {
@@ -622,6 +623,10 @@ func (m *Module) noteAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		return sdk.Response{}, crud.Invalid("Text oder neue Wiedervorlage angeben")
 	}
 	kind := trimUpper(in.Data["entry_kind"])
+	at, err := m.eventTime(in.Data["entry_when"])
+	if err != nil {
+		return sdk.Response{}, err
+	}
 	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		if err := m.mustExist(ctx, cc, id); err != nil {
 			return err
@@ -641,7 +646,7 @@ func (m *Module) noteAction(ctx context.Context, req sdk.Request) (sdk.Response,
 				text += " (Wiedervorlage " + crud.Str(follow) + ")"
 			}
 		}
-		if err := m.addEntry(ctx, cc, id, kind, text, userOf(ctx)); err != nil {
+		if err := m.addEntryAt(ctx, cc, id, kind, text, userOf(ctx), at); err != nil {
 			return err
 		}
 		return m.refresh(ctx, cc, id)

@@ -83,7 +83,7 @@
   "process.Process.title": "Vorgänge",
   "process.ProcessEntry.fields.company_code": "Buchungskreis",
   "process.ProcessEntry.fields.company_code.short": "BuKr",
-  "process.ProcessEntry.fields.entry_at": "Zeitpunkt",
+  "process.ProcessEntry.fields.entry_at": "Erfasst am",
   "process.ProcessEntry.fields.entry_no": "Nr.",
   "process.ProcessEntry.fields.kind": "Art",
   "process.ProcessEntry.fields.process_id": "Vorgang",
@@ -313,5 +313,9 @@
   "process.ProcessType.options.ref_required.contract_id": "Vertrag",
   "process.ProcessType.options.ref_required.entity_id": "Wirtschaftseinheit / WEG",
   "process.ProcessType.options.ref_required.object_id": "Mietobjekt / Einheit",
-  "process.ProcessType.options.ref_required.partner_id": "Partner"
+  "process.ProcessType.options.ref_required.partner_id": "Partner",
+  "process.Process.fields.entry_when": "Zeitpunkt des Ereignisses (TT.MM.JJJJ oder TT.MM.JJJJ HH:MM; leer = jetzt)",
+  "process.ProcessEntry.fields.entry_at.short": "Erfasst",
+  "process.ProcessEntry.fields.event_at": "Zeitpunkt des Ereignisses (TT.MM.JJJJ oder TT.MM.JJJJ HH:MM; leer = jetzt)",
+  "process.ProcessEntry.fields.event_at.short": "Zeitpunkt"
 }
