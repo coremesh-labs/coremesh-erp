@@ -166,8 +166,8 @@ table "mail__message" {
   }
   column "fetched_at" { type = text }` + optional("folder_role", "parent_id", "fwd_path", "mail_date", "sender_name", "sender_email", "recipients",
 	"cc", "subject", "body", "partner_id", "reason", "message_ident", "in_reply_to", "raw_gz", "forward_kind",
-		// seit 0.6.0: vorgemerkte Ablage (zwei Schritte: zuordnen, dann ablegen)
-		"plan_action", "plan_data", "plan_label") + optNum("size", "parts", "forwarded") +
+	// seit 0.6.0: vorgemerkte Ablage (zwei Schritte: zuordnen, dann ablegen)
+	"plan_action", "plan_data", "plan_label") + optNum("size", "parts", "forwarded") +
 	flag("from_html", false) + flag("newsletter", false) + `
   primary_key { columns = [column.company_code, column.msg_id] }
   index "mail__message_seen" {
