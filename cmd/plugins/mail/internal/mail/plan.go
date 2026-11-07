@@ -55,9 +55,25 @@ func (m *Module) planAction(a action) func(ctx context.Context, req sdk.Request)
 			return sdk.Response{}, err
 		}
 		raw, _ := json.Marshal(d)
+		// seit 0.6.2: Vorgang, Vertrag und Partner an der Mail – Vertrag und Partner, wenn leer,
+		// aus dem Vorgang bzw. dem Vertrag
+		cc := row.CC
+		process := ""
+		if a == actAssign {
+			process = strings.TrimPrefix(strings.TrimSpace(crud.Str(d["sel_process"])), cc+"|")
+		}
+		contract := strings.TrimPrefix(strings.TrimSpace(crud.Str(d["sel_contract"])), cc+"|")
 		partner := strings.TrimSpace(crud.Str(d["sel_partner"]))
-		if _, err := m.db.Exec(ctx, `UPDATE mail__message SET plan_action = ?, plan_data = ?, plan_label = ?, partner_id = COALESCE(?, partner_id)
-			WHERE company_code = ? AND msg_id = ?`, planNames[a], string(raw), label, nilIfEmpty(partner), row.CC, row.ID); err != nil {
+		pc, pp := m.processRefs(ctx, cc, process)
+		if contract == "" {
+			contract = pc
+		}
+		if partner == "" && row.Partner == "" {
+			partner = firstNonEmpty(pp, m.contractPartner(ctx, cc, contract))
+		}
+		if _, err := m.db.Exec(ctx, `UPDATE mail__message SET plan_action = ?, plan_data = ?, plan_label = ?, plan_process = ?, plan_contract = ?,
+			partner_id = COALESCE(?, partner_id) WHERE company_code = ? AND msg_id = ?`, planNames[a], string(raw), label, nilIfEmpty(process), nilIfEmpty(contract),
+			nilIfEmpty(partner), row.CC, row.ID); err != nil {
 			return sdk.Response{}, err
 		}
 		return sdk.Response{Payload: map[string]any{"message": "Vorgemerkt: " + label + " – mit „Ablegen“ abschließen"}}, nil
@@ -186,7 +202,7 @@ func (m *Module) unplanAction(ctx context.Context, req sdk.Request) (sdk.Respons
 	if err := requireWrite(ctx, messageObject, "assign", row.CC); err != nil {
 		return sdk.Response{}, err
 	}
-	if _, err := m.db.Exec(ctx, "UPDATE mail__message SET plan_action = NULL, plan_data = NULL, plan_label = NULL WHERE company_code = ? AND msg_id = ?", row.CC, row.ID); err != nil {
+	if _, err := m.db.Exec(ctx, "UPDATE mail__message SET plan_action = NULL, plan_data = NULL, plan_label = NULL, plan_process = NULL, plan_contract = NULL WHERE company_code = ? AND msg_id = ?", row.CC, row.ID); err != nil {
 		return sdk.Response{}, err
 	}
 	return sdk.Response{Payload: map[string]any{"message": "Vormerkung aufgehoben"}}, nil
@@ -206,7 +222,12 @@ func (m *Module) planValues(ctx context.Context, row *msgRow, actionName string)
 	_ = json.Unmarshal([]byte(crud.Str(r[1])), &d)
 	out := map[string]string{}
 	for k, v := range d {
-		out[k] = crud.Str(v)
+		if b, ok := v.(bool); ok && !b {
+			continue // Häkchen aus: kein Wert (sonst zeigt die Maske „false“ als gesetzt)
+		}
+		if s := crud.Str(v); s != "" && s != "false" {
+			out[k] = s
+		}
 	}
 	return out, label
 }
@@ -226,4 +247,21 @@ func (m *Module) processRefs(ctx context.Context, cc, process string) (contract,
 		return "", ""
 	}
 	return strings.TrimPrefix(strings.TrimSpace(crud.Str(rec["contract_id"])), cc+"|"), strings.TrimSpace(crud.Str(rec["partner_id"]))
+}
+
+// contractPartner: Geschäftspartner des Vertrags (Feld partner_id), leer ohne Vertrag.
+func (m *Module) contractPartner(ctx context.Context, cc, contract string) string {
+	contract = strings.TrimPrefix(strings.TrimSpace(contract), cc+"|")
+	if contract == "" {
+		return ""
+	}
+	resp, err := m.services.Call(ctx, "Contract", "get", map[string]any{"id": cc + "|" + contract})
+	if err != nil {
+		return ""
+	}
+	var rec map[string]any
+	if sdk.Decode(resp.Payload, &rec) != nil {
+		return ""
+	}
+	return strings.TrimSpace(crud.Str(rec["partner_id"]))
 }

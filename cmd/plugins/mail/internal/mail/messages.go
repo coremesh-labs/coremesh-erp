@@ -68,6 +68,8 @@ func (m *Module) message() *crud.Entity {
 			{Key: "status", Label: "Status", Type: tSel, ReadOnly: true, Listable: true, Options: msgStatus},
 			{Key: "partner_id", Label: "Geschäftspartner", Short: "Partner", Type: tText, ReadOnly: true, Listable: true, Lookup: lookupPartner},
 			{Key: "plan_label", Label: "Ablage (vorgemerkt)", Short: "Ablage", Help: "Mit „Vorgang zuordnen …“, „Ins Tagebuch …“, „Neuer Vorgang …“ oder „Nur ins DMS …“ vorgemerkt; „Ablegen“ legt die Mail so ab und nimmt sie aus der Liste", Type: tText, ReadOnly: true, Listable: true, Wide: true},
+			{Key: "plan_process", Label: "Vorgang (vorgemerkt)", Type: tText, ReadOnly: true, Lookup: lookupProcess},
+			{Key: "plan_contract", Label: "Vertrag (vorgemerkt)", Help: "Gewählt oder aus dem Vorgang", Type: tText, ReadOnly: true, Lookup: lookupContract},
 			{Key: "reason", Label: "Begründung", Type: tText, ReadOnly: true},
 			{Key: "body", Label: "Text", Type: tArea, ReadOnly: true, Wide: true},
 			{Key: "parts", Label: "Anhänge und Bilder", Short: "Teile", Type: tNum, ReadOnly: true, Listable: true},
@@ -265,6 +267,9 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 	case "assign":
 		st.Fields["sel_process"] = metamodel.FieldState{Required: ptr(true)}
 		pid := req.Values["sel_process"]
+		if pv, _ := m.planValues(ctx, row, req.Action); pid == "" {
+			pid = pv["sel_process"]
+		}
 		if id, why := m.suggestProcess(ctx, row); id != "" {
 			set("sel_process", id)
 			hints = append(hints, why)
@@ -275,6 +280,12 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 		// seit 0.6.1: Vertrag und Partner aus dem Vorgang (nur leere Felder)
 		if pid != "" {
 			contract, partner := m.processRefs(ctx, row.CC, pid)
+			if c := req.Values["sel_contract"]; c != "" {
+				contract = c
+			}
+			if partner == "" {
+				partner = m.contractPartner(ctx, row.CC, contract)
+			}
 			set("sel_contract", contract)
 			set("sel_partner", partner)
 		}

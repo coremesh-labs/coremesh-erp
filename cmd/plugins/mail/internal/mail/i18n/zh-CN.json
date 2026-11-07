@@ -491,5 +491,8 @@
   "mail.MailMessage.fields.plan_label": "归档（已预定）",
   "mail.MailMessage.fields.plan_label.help": "通过“分配事务 …”、“记入日志 …”、“新建事务 …”或“仅存入 DMS …”预定；“归档”按此归档邮件并将其移出列表",
   "mail.MailMessage.fields.plan_label.short": "归档",
-  "mail.MailMessage.fields.sel_process.help": "合同和业务伙伴为空时取自事务"
+  "mail.MailMessage.fields.sel_process.help": "合同和业务伙伴为空时取自事务",
+  "mail.MailMessage.fields.plan_contract": "合同（已预定）",
+  "mail.MailMessage.fields.plan_contract.help": "已选择或取自事务",
+  "mail.MailMessage.fields.plan_process": "事务（已预定）"
 }

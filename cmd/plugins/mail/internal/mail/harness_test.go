@@ -196,7 +196,7 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		h.trackEvents = nil
 		return sdk.Response{Payload: map[string]any{"items": items, "public_url": "https://faust.example/"}}, nil
 	case "Contract.get":
-		return sdk.Response{Payload: map[string]any{"contract_id": "MV-0003", "designation": "Wohnung 3 Schwerdtlein"}}, nil
+		return sdk.Response{Payload: map[string]any{"contract_id": "MV-0003", "designation": "Wohnung 3 Schwerdtlein", "partner_id": "4712"}}, nil
 	case "Contract.list", "TechObject.list", "MeterPoint.list", "Asset.list", "BusinessPartner.list", "DmsDocType.list":
 		return sdk.Response{Payload: map[string]any{"items": []any{}}}, nil
 	case "DmsDocType.get", "ProcessType.get", "ProcessEntryKind.get":

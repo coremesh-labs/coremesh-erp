@@ -73,3 +73,23 @@ func TestProcessDefaults(t *testing.T) {
 		t.Fatalf("Mail nicht am Vertrag des Vorgangs: %v", w.h.stored)
 	}
 }
+
+// Seit 0.6.2: Vorgang/Vertrag als Felder, Partner aus dem Vertrag, Häkchen aus bleibt aus,
+// Vertrag des Vorgangs auch beim erneuten Öffnen der Maske.
+func TestPlanFields(t *testing.T) {
+	w := newWorld(t, 100)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.h.processes = append(w.h.processes, map[string]any{"process_id": "TB-2026-0009", "process_type": "MIETTAGEBUCH", "contract_id": "MV-0003"})
+	id := w.msgID("Weinprobe")
+	w.must(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{"sel_process": "TB-2026-0009", "sel_delete": false}})
+	if s := w.str("SELECT plan_process || '|' || plan_contract || '|' || COALESCE(partner_id, '') FROM mail__message WHERE subject = 'Weinprobe'"); s != "TB-2026-0009|MV-0003|4712" {
+		t.Fatalf("Felder an der Mail: %s", s)
+	}
+	st := w.formState(messageObject, "assign", id, nil)
+	if v := st.Fields["sel_contract"].Value; v == nil || *v != "MV-0003" {
+		t.Fatalf("Vertrag beim erneuten Öffnen: %+v", st.Fields["sel_contract"])
+	}
+	if v := st.Fields["sel_delete"].Value; v != nil {
+		t.Fatalf("Häkchen löschen vorbelegt: %q", *v)
+	}
+}

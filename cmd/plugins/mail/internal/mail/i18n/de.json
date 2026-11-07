@@ -491,5 +491,8 @@
   "mail.MailMessage.fields.plan_label": "Ablage (vorgemerkt)",
   "mail.MailMessage.fields.plan_label.help": "Mit „Vorgang zuordnen …“, „Ins Tagebuch …“, „Neuer Vorgang …“ oder „Nur ins DMS …“ vorgemerkt; „Ablegen“ legt die Mail so ab und nimmt sie aus der Liste",
   "mail.MailMessage.fields.plan_label.short": "Ablage",
-  "mail.MailMessage.fields.sel_process.help": "Vertrag und Geschäftspartner kommen aus dem Vorgang, wenn sie leer sind"
+  "mail.MailMessage.fields.sel_process.help": "Vertrag und Geschäftspartner kommen aus dem Vorgang, wenn sie leer sind",
+  "mail.MailMessage.fields.plan_contract": "Vertrag (vorgemerkt)",
+  "mail.MailMessage.fields.plan_contract.help": "Gewählt oder aus dem Vorgang",
+  "mail.MailMessage.fields.plan_process": "Vorgang (vorgemerkt)"
 }
