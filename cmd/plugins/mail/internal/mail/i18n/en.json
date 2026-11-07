@@ -491,5 +491,8 @@
   "mail.MailMessage.fields.plan_label": "Filing (planned)",
   "mail.MailMessage.fields.plan_label.help": "Planned with “Assign case …”, “To diary …”, “New case …” or “DMS only …”; “File” files the mail this way and removes it from the list",
   "mail.MailMessage.fields.plan_label.short": "Filing",
-  "mail.MailMessage.fields.sel_process.help": "Contract and business partner are taken from the case if empty"
+  "mail.MailMessage.fields.sel_process.help": "Contract and business partner are taken from the case if empty",
+  "mail.MailMessage.fields.plan_contract": "Contract (planned)",
+  "mail.MailMessage.fields.plan_contract.help": "Selected or taken from the case",
+  "mail.MailMessage.fields.plan_process": "Case (planned)"
 }
