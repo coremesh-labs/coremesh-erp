@@ -95,7 +95,7 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		}...),
 		Sections: []metamodel.SectionDefinition{{Key: "mails", Title: "Mails in der Liste", Relation: &metamodel.Relation{Object: messageObject, ForeignKey: "mailbox",
-			Match: map[string]string{"company_code": "company_code", "mailbox": "code"}, Columns: []string{"mail_date", "folder", "sender_name", "subject", "status", "partner_id"}}}},
+			Match: map[string]string{"company_code": "company_code", "mailbox": "code"}, Columns: []string{"datum", "folder", "von", "subject", "status", "partner_id"}}}},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "fill", Label: "Postfach abrufen", Icon: "icon-refresh", Record: true}, Handle: m.fillAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "check", Label: "Verbindung prüfen", Icon: "icon-check", Record: true}, Handle: m.checkAction},

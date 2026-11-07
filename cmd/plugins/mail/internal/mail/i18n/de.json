@@ -105,8 +105,8 @@
   "mail.MailMessage.fields.sel_process": "Vorgang",
   "mail.MailMessage.fields.sel_subject": "Betreff des Vorgangs",
   "mail.MailMessage.fields.sel_type": "Vorgangsart",
-  "mail.MailMessage.fields.sender_email": "Adresse",
-  "mail.MailMessage.fields.sender_name": "Von",
+  "mail.MailMessage.fields.sender_email": "Adresse des Absenders",
+  "mail.MailMessage.fields.sender_name": "Name des Absenders",
   "mail.MailMessage.fields.size": "Größe (Bytes)",
   "mail.MailMessage.fields.status": "Status",
   "mail.MailMessage.fields.subject": "Betreff",
@@ -357,5 +357,6 @@
   "mail.MailPart.sections.ablage": "Ablage im DMS",
   "mail.MailPart.sections.ansicht": "Ansicht",
   "mail.MailPart.sections.bezuege": "Eigene Bezüge (zusätzlich zu denen der Mail)",
-  "mail.MailPart.sections.datei": "Datei"
+  "mail.MailPart.sections.datei": "Datei",
+  "mail.MailMessage.fields.von": "Von / an"
 }

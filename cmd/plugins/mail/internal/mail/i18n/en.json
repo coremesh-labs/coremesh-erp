@@ -105,8 +105,8 @@
   "mail.MailMessage.fields.sel_process": "Case",
   "mail.MailMessage.fields.sel_subject": "Subject of the case",
   "mail.MailMessage.fields.sel_type": "Case type",
-  "mail.MailMessage.fields.sender_email": "Address",
-  "mail.MailMessage.fields.sender_name": "By",
+  "mail.MailMessage.fields.sender_email": "Sender address",
+  "mail.MailMessage.fields.sender_name": "Sender name",
   "mail.MailMessage.fields.size": "Size (bytes)",
   "mail.MailMessage.fields.status": "Status",
   "mail.MailMessage.fields.subject": "Subject",
@@ -357,5 +357,6 @@
   "mail.MailPart.sections.ablage": "Filing in the DMS",
   "mail.MailPart.sections.ansicht": "View",
   "mail.MailPart.sections.bezuege": "Own references (in addition to those of the mail)",
-  "mail.MailPart.sections.datei": "File"
+  "mail.MailPart.sections.datei": "File",
+  "mail.MailMessage.fields.von": "From / to"
 }
