@@ -17,6 +17,13 @@ Adresse: `https://vuv.camel-leipzig-14.workers.dev/` (Ablage) und `…/app/` (Ap
 5. Prüfen: `https://vuv.camel-leipzig-14.workers.dev/app/` zeigt „Nicht gefunden“, bis der Server die
    App hochgeladen hat; `https://vuv.camel-leipzig-14.workers.dev/x` ebenfalls „Nicht gefunden“.
 
+## Rückkanal (seit export 0.10.0)
+
+Der Worker nimmt Nachrichten der App an: `POST /r/<id>` (cm1, Art „message“, höchstens 1 MB)
+und legt sie unter `r/` in den Bucket. Lesen kann sie von außen niemand; der Server holt sie mit
+seinem R2-Token ab und löscht sie danach. Nach einer Änderung an `worker.js`: im Dashboard
+Worker `vuv` → „Code bearbeiten“ → Inhalt ersetzen → Bereitstellen.
+
 ## Alternativ mit wrangler (braucht Node.js)
 
     npx wrangler login

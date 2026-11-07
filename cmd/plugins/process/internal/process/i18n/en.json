@@ -297,5 +297,8 @@
   "process.Process.fields.notice_to.short": "Notice until",
   "process.Process.groups.aushang": "Notice",
   "process.ProcessType.fields.tenant_notice": "Notice in the tenant app (subject and description go to the tenants of the building)",
-  "process.ProcessType.fields.tenant_notice.short": "Notice"
+  "process.ProcessType.fields.tenant_notice.short": "Notice",
+  "process.ProcessEntryKind.fields.app_note": "For notes from the app (back channel)",
+  "process.ProcessEntryKind.fields.app_note.short": "App",
+  "process.ProcessNotice.options.kind.APP_NOTE": "Note from the app"
 }

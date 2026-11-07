@@ -87,6 +87,7 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 		fields = append(fields, crud.Field{Key: "is_system", Label: "Vom System geschrieben", Short: "System", Type: tBool, Listable: true})
 		fields = append(fields, crud.Field{Key: "is_public", Label: "Öffentlich (geht in die Objektdaten der Ablage, z. B. an Mieter und Handwerker)",
 			Short: "Öffentlich", Type: tBool, Listable: true})
+		fields = append(fields, crud.Field{Key: "app_note", Label: "Für Anmerkungen aus der App (Rückkanal)", Short: "App", Type: tBool, Listable: true})
 	}
 	fields = append(fields,
 		crud.Field{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
@@ -442,6 +443,7 @@ var catalogDefaults = map[string][]map[string]any{
 		{"code": "MAIL", "name": "E-Mail", "is_public": true}, {"code": "LETTER", "name": "Brief", "is_public": true},
 		{"code": "MEETING", "name": "Termin / Besuch", "is_public": true},
 		{"code": "SYSTEM", "name": "Systemeintrag", "is_system": true, "is_public": true},
+		{"code": "APP", "name": "Anmerkung aus der App", "is_public": true, "app_note": true},
 	},
 }
 

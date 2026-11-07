@@ -241,12 +241,29 @@ table "export__device" {
   column "device_no"      { type = bigint }
   column "name"           { type = text }
   column "status"         { type = text }` +
-	optional("user_key", "user_public", "start_id", "start_hash", "start_at", "setup_at", "setup_by", "locked_at", "note") + intCols("key_no", "start_version") + `
+	optional("user_key", "user_public", "start_id", "start_hash", "start_at", "setup_at", "setup_by", "locked_at", "note", "sign_key") + intCols("key_no", "start_version") + `
   primary_key { columns = [column.company_code, column.participant_id, column.device_no] }
   foreign_key "export__device_fk" {
     columns     = [column.company_code, column.participant_id]
     ref_columns = [table.export__participant.column.company_code, table.export__participant.column.participant_id]
   }
+}
+
+# Rückkanal (seit 0.10.0): Nachrichtenarten der App und Eingang.
+table "export__message_type" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "code"         { type = text }
+  column "name"         { type = text }` + optional("handler", "ref_kind", "note") + catalogTail + `
+table "export__message" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "path"         { type = text }
+  column "target"       { type = text }
+  column "received_at"  { type = text }
+  column "status"       { type = text }` + optional("message_id", "participant_id", "art", "module_id", "object_id", "sent_at", "result", "processed_at") +
+	intCols("device_no", "attempts", "size") + `
+  primary_key { columns = [column.company_code, column.path] }
 }
 
 table "export__participant_role" {

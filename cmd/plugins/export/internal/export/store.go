@@ -86,6 +86,9 @@ func (m *Module) storeTarget(ctx context.Context, cc, code string) (*storeTgt, e
 type storeWriter interface {
 	put(p string, b []byte) error
 	remove(p string) error
+	// seit 0.10.0 (Rückkanal): Dateien unter prefix (Pfade) und eine Datei lesen
+	list(prefix string) ([]string, error)
+	get(p string) ([]byte, error)
 }
 
 type localWriter struct{ root string }
@@ -148,6 +151,35 @@ func (w *localWriter) remove(p string) error {
 		return err
 	}
 	return nil
+}
+
+func (w *localWriter) list(prefix string) ([]string, error) {
+	dir, err := w.file(strings.TrimSuffix(prefix, "/"))
+	if err != nil {
+		return nil, err
+	}
+	ents, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range ents {
+		if e.Type().IsRegular() && !strings.HasSuffix(e.Name(), ".schreiben") {
+			out = append(out, prefix+e.Name())
+		}
+	}
+	return out, nil
+}
+
+func (w *localWriter) get(p string) ([]byte, error) {
+	f, err := w.file(p)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(f)
 }
 
 // recordFile: Belegung (welche Datei liegt in der Ablage, wozu).
@@ -527,6 +559,8 @@ type startJSON struct {
 	Datasets   []map[string]any `json:"datasets"`
 	Modules    []string         `json:"modules"`
 	Hinweise   []any            `json:"hinweise"`
+	// seit 0.10.0: das Gerät (Nr., Bezeichnung) und sein Signaturschlüssel für den Rückkanal
+	Geraet map[string]any `json:"geraet,omitempty"`
 }
 
 // publish: Zugriffe nach Rollen und Freigaben bestimmen, entzogene Berechtigungen mit
@@ -751,7 +785,8 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		d.version++
 	}
 	// Startdateien
-	server := map[string]any{"rueckkanal": map[string]any{"key": sk.boxName, "public": sk.boxPub}}
+	server := map[string]any{"rueckkanal": map[string]any{"key": sk.boxName, "public": sk.boxPub,
+		"adresse": strings.TrimRight(t.publicURL, "/") + "/" + msgPrefix}}
 	var sigs []map[string]any
 	for _, s := range sk.sigs {
 		sigs = append(sigs, map[string]any{"key": s.name, "public": s.public, "gueltig_ab": s.since})
@@ -822,11 +857,16 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 				noModule++
 			}
 		}
-		cj, _ := json.Marshal(st) // ohne Fassung und Zeitpunkt: erkennt „nichts geändert“
-		h := sha256.Sum256(cj)
-		hash := hex.EncodeToString(h[:])
-		// je Gerät dieselbe Startdatei, mit dessen Schlüssel und eigener Fassung
+		// je Gerät dieselbe Startdatei, mit dessen Schlüssel, Signaturschlüssel und eigener Fassung
 		for _, d := range active {
+			sign, err := m.deviceSigner(ctx, cc, p.id, p.uid, d)
+			if err != nil {
+				return "", err
+			}
+			st.Geraet = map[string]any{"nr": d.no, "name": d.name, "signatur": map[string]any{"key": sign.name, "secret": sign.secret}}
+			cj, _ := json.Marshal(st) // ohne Fassung und Zeitpunkt: erkennt „nichts geändert“
+			h := sha256.Sum256(cj)
+			hash := hex.EncodeToString(h[:])
 			if hash == d.hash {
 				continue
 			}
@@ -1001,6 +1041,11 @@ func (m *Module) storeTick(ctx context.Context) {
 		if err != nil {
 			m.log.Warn("Ablage: offene Stände nicht gelesen", "target", cc+"|"+code, "error", err)
 			continue
+		}
+		if r, err := m.fetchMessages(ctx, cc, code); err != nil {
+			m.log.Warn("Rückkanal: Nachrichten nicht abgeholt", "target", cc+"|"+code, "error", err)
+		} else if r.done+r.rejected+r.failed > 0 {
+			m.log.Info(r.text(code), "target", cc+"|"+code)
 		}
 		for _, x := range open.Rows {
 			if _, err := m.exportAction(ctx, sdk.Request{Payload: map[string]any{"id": cc + "|" + crud.Str(x[0]), "data": map[string]any{"export_target": code}}}); err != nil {

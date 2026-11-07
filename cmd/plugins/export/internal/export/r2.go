@@ -1,6 +1,7 @@
 package export
 
 import (
+	"encoding/xml"
 	"bytes"
 	"context"
 	"crypto/hmac"
@@ -102,9 +103,58 @@ func (w *r2Writer) do(method, p string, body []byte, headers map[string]string) 
 	if err != nil {
 		return err
 	}
+	_, err = w.send(method, u, p, body, headers)
+	return err
+}
+
+func (w *r2Writer) get(p string) ([]byte, error) {
+	u, err := w.objectURL(p)
+	if err != nil {
+		return nil, err
+	}
+	return w.send(http.MethodGet, u, p, nil, nil)
+}
+
+// list: ListObjectsV2 mit Präfix, alle Seiten.
+func (w *r2Writer) list(prefix string) ([]string, error) {
+	var out []string
+	token := ""
+	for page := 0; page < 50; page++ {
+		q := url.Values{"list-type": {"2"}, "prefix": {prefix}}
+		if token != "" {
+			q.Set("continuation-token", token)
+		}
+		u := strings.TrimRight(w.endpoint, "/") + "/" + w.bucket + "?" + q.Encode()
+		b, err := w.send(http.MethodGet, u, prefix+"*", nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		var res struct {
+			Contents []struct {
+				Key string `xml:"Key"`
+			} `xml:"Contents"`
+			IsTruncated           bool   `xml:"IsTruncated"`
+			NextContinuationToken string `xml:"NextContinuationToken"`
+		}
+		if err := xml.Unmarshal(b, &res); err != nil {
+			return nil, fmt.Errorf("R2 Liste %s: %w", prefix, err)
+		}
+		for _, c := range res.Contents {
+			out = append(out, c.Key)
+		}
+		if !res.IsTruncated || res.NextContinuationToken == "" {
+			break
+		}
+		token = res.NextContinuationToken
+	}
+	return out, nil
+}
+
+// send: signierte Anfrage; liefert den Inhalt der Antwort.
+func (w *r2Writer) send(method, u, p string, body []byte, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequest(method, u, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
@@ -113,17 +163,17 @@ func (w *r2Writer) do(method, p string, body []byte, headers map[string]string) 
 	signV4(req, hex.EncodeToString(sum[:]), w.keyID, w.secret, r2Region, r2Service, w.now())
 	resp, err := w.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("R2 %s %s: %w", method, p, err)
+		return nil, fmt.Errorf("R2 %s %s: %w", method, p, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound && method == http.MethodDelete {
-		return nil
+		return nil, nil
 	}
 	if resp.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return fmt.Errorf("R2 %s %s: %s %s", method, p, resp.Status, s3Error(msg))
+		return nil, fmt.Errorf("R2 %s %s: %s %s", method, p, resp.Status, s3Error(msg))
 	}
-	return nil
+	return io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 }
 
 // s3Error: Code und Meldung aus der XML-Antwort (ohne XML-Bibliothek, nur zum Anzeigen).

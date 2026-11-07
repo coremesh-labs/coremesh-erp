@@ -53,6 +53,11 @@ var catalogTables = []catalogTable{
   column "is_public" {
     type = boolean
     null = true
+  }
+  # seit 0.8.0: Art für Anmerkungen aus der App (Rückkanal)
+  column "app_note" {
+    type    = boolean
+    default = false
   }`},
 }
 
@@ -257,7 +262,7 @@ table "process__entry" {
   column "process_id"   { type = text }
   column "entry_no"     { type = bigint }
   column "kind"         { type = text }
-  column "entry_at"     { type = text }` + optional("text", "user_id") + `
+  column "entry_at"     { type = text }` + optional("text", "user_id", "author", "source_ref") + `
   primary_key { columns = [column.company_code, column.process_id, column.entry_no] }
   foreign_key "process__entry_process_fk" {
     columns     = [column.company_code, column.process_id]

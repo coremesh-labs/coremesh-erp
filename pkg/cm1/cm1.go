@@ -41,6 +41,9 @@ const (
 	KindData    = "data"
 	KindModules = "modules"
 	KindModule  = "module"
+	// seit Rückkanal: Nachricht eines Geräts an den Server (r/<id>), verschlüsselt für
+	// den Rückkanalschlüssel des Servers (srv-box:<n>), signiert vom Gerät (dev:<uid>:<n>).
+	KindMessage = "message"
 )
 
 // Feste Content-Types der Verwaltungsdateien.
@@ -50,6 +53,7 @@ const (
 	TypeModules = "application/vnd.coremesh.modules+json;v=1"
 	TypeModule  = "application/vnd.coremesh.module+zip;v=1"
 	TypeProcess = "application/vnd.coremesh.process+json;v=1"
+	TypeMessage = "application/vnd.coremesh.message+json;v=1"
 )
 
 // Packen.
@@ -223,7 +227,7 @@ func Open(path string, b []byte, sig map[string]ed25519.PublicKey, ids map[strin
 		return Header{}, nil, err
 	}
 	h := f.Header
-	if strings.HasPrefix(path, "i/") {
+	if strings.HasPrefix(path, "i/") || strings.HasPrefix(path, "r/") {
 		if h.Path != path {
 			return h, nil, ErrPath
 		}

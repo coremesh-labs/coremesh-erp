@@ -242,6 +242,7 @@ func (m *Module) target() *crud.Entity {
 			Match: match("target", "code"), Columns: []string{"path", "kind", "dataset_id", "file_name", "size", "written_at", "unused_since", "deleted_at"}}}},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "publish", Label: "Startdateien schreiben und aufräumen", Icon: "icon-refresh", Record: true}, Handle: m.targetPublishAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "messages", Label: "Nachrichten abholen", Icon: "icon-inbox", Record: true}, Handle: m.targetMessagesAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "masterKey", Label: "Hauptschlüssel sichern …", Icon: "icon-key", Record: true,
 				Confirm: "Den Hauptschlüssel der Ablage anzeigen? Nur an einem sicheren Ort ausdrucken bzw. speichern."}, Handle: m.targetMasterAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "app", Label: "App herunterladen", Icon: "icon-download", Record: true}, Handle: m.targetAppAction},
@@ -525,6 +526,10 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 	}
 	k, err := m.ensureBundledModules(ctx, cc)
 	if err != nil {
+		return 0, err
+	}
+	n += k
+	if k, err = m.setupMessageTypes(ctx, cc); err != nil {
 		return 0, err
 	}
 	n += k

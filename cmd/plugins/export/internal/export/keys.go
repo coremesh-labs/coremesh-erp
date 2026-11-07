@@ -33,6 +33,7 @@ const (
 	keySrvBox  = "SRV_BOX"
 	keyDataset = "DATASET"
 	keyUser    = "USER"
+	keyDevice  = "DEVICE" // Signaturschlüssel eines Geräts (Rückkanal)
 	keyMaster  = "MASTER" // nur Vermerk „gesichert am“, kein Schlüssel
 
 	defaultKeyFile = "data/keys/export-master.key"
