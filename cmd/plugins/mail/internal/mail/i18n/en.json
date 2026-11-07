@@ -396,5 +396,7 @@
   "mail.MailPart.fields.handling": "Handling (empty = take/workflow as below)",
   "mail.MailPart.fields.handling.short": "Handling",
   "mail.MailHandling.fields.need_process": "Only with process (process of the mail; reference on the document, with a filing that has a folder per process its folder)",
-  "mail.MailHandling.fields.need_process.short": "Process required"
+  "mail.MailHandling.fields.need_process.short": "Process required",
+  "mail.MailSnippet.fields.ref": "Insert as reference – the text shows {{KEY}}, filled on sending from the recipient (business partner of the mail); leave “select from” empty",
+  "mail.MailSnippet.fields.ref.short": "Reference"
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/markdown"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 
 	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox"
 	"github.com/coremesh-labs/coremesh-erp/pkg/reportapi"
@@ -61,7 +63,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "cc", Label: "Kopie an", Type: tText, Wide: true},
 			{Key: "bcc", Label: "Blindkopie an", Type: tText, Wide: true},
 			{Key: "subject", Label: "Betreff", Type: tText, Required: true, Listable: true, Wide: true},
-			{Key: "body", Label: "Text", Type: metamodel.TypeMarkdown, Required: true, Snippets: snippetObject},
+			{Key: "body", Label: "Text", Type: metamodel.TypeMarkdown, Required: true, Snippets: snippetObject, Preview: true},
 			{Key: "process_id", Label: "Bezug: Vorgang (Verlaufseintrag, im DMS am Vorgang)", Short: "Vorgang", Type: tText, Listable: true, Lookup: lookupProcess, Group: "Bezug"},
 			{Key: "contract_id", Label: "Bezug: Vertrag (im DMS am Vertrag)", Short: "Vertrag", Type: tText, Lookup: lookupContract, Group: "Bezug"},
 			{Key: "sent_at", Label: "Gesendet am", Type: tText, ReadOnly: true, Group: "Stand"},
@@ -77,6 +79,8 @@ func (m *Module) outgoing() *crud.Entity {
 				Confirm: "Mail jetzt senden? Danach lässt sie sich nicht mehr ändern."}, Handle: m.sendAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "copy", Label: "Als neuen Entwurf kopieren", Icon: "icon-copy", Record: true}, Handle: m.copyOutgoingAction},
 		},
+		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
+		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
 			t := firstNonEmpty(crud.Str(rec["sent_at"]), crud.Str(rec["created_at"]))
 			if d, err := time.Parse(time.RFC3339, t); err == nil {
@@ -280,7 +284,10 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	if o.Refs != "" {
 		out.References = strings.Fields(o.Refs)
 	}
-	text := withSignature(o.Body, b.Signature)
+	text, err := m.resolveRefs(ctx, withSignature(o.Body, b.Signature), o.Partner)
+	if err != nil {
+		return sdk.Response{}, crud.Invalid("Nicht gesendet – %v", err)
+	}
 	out.Text, out.HTML = text, composeHTML(text)
 	raw, err := out.Build()
 	if err != nil {
@@ -443,4 +450,47 @@ func (m *Module) replyAction(ctx context.Context, req sdk.Request) (sdk.Response
 		return sdk.Response{}, err
 	}
 	return sdk.Response{Payload: map[string]any{"message": "Entwurf " + id + " im Postausgang angelegt", "open": map[string]any{"object": outgoingObject, "id": row.CC + "|" + id}}}, nil
+}
+
+// outgoingPreviewAction (metamodel.PreviewAction): die ganze Mail wie beim Empfänger –
+// Kopf (Von, An, Kopie, Betreff), Text mit gefüllten Verweisen und Signatur.
+func (m *Module) outgoingPreviewAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in struct {
+		Values map[string]string `json:"values"`
+	}
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	v := in.Values
+	cc := v["company_code"]
+	if cc == "" && v["out_id"] != "" { // Bearbeiten: Schlüssel nicht im Formular
+		if r, _ := m.one(ctx, "SELECT company_code FROM mail__outgoing WHERE out_id = ?", v["out_id"]); r != nil {
+			cc = crud.Str(r[0])
+		}
+	}
+	from, sig := "", ""
+	if cc != "" && v["mailbox"] != "" {
+		if b, err := m.loadBox(ctx, cc, v["mailbox"], false); err == nil {
+			from = mailbox.Address{Name: b.SenderName, Email: strings.ToLower(firstNonEmpty(b.SenderEmail, b.Account.User))}.String()
+			sig = b.Signature
+		}
+	}
+	text, err := m.resolveRefs(ctx, withSignature(v["body"], sig), v["partner_id"])
+	warn := ""
+	if err != nil {
+		warn = `<p style="background:#fff3cd;border:1px solid #e0c36c;padding:.4em .6em;font-family:Arial,sans-serif;font-size:13px">` + html.EscapeString(strings.TrimPrefix(err.Error(), "invalid argument: ")) + `</p>`
+	}
+	row := func(k, val string) string {
+		if strings.TrimSpace(val) == "" {
+			return ""
+		}
+		return `<tr><td style="color:#666;padding:2px 12px 2px 0;vertical-align:top">` + k + `</td><td>` + html.EscapeString(val) + `</td></tr>`
+	}
+	head := `<table style="font-family:Arial,Helvetica,sans-serif;font-size:13px;border-bottom:1px solid #ddd;margin-bottom:12px;padding-bottom:8px;width:100%">` +
+		row("Von", from) + row("An", v["recipients"]) + row("Kopie", v["cc"]) + row("Blindkopie", v["bcc"]) + row("Betreff", v["subject"]) + `</table>`
+	doc := composeHTML(text)
+	b := strings.Index(doc, "<body")
+	i := b + strings.Index(doc[b:], ">") + 1
+	doc = doc[:i] + warn + head + doc[i:]
+	return sdk.Response{Payload: map[string]any{"html": doc}}, nil
 }
