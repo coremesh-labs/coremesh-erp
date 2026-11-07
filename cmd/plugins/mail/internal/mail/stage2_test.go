@@ -89,7 +89,7 @@ func TestSendReplyAndRecognize(t *testing.T) {
 	// Textbausteine
 	w.must(snippetObject, "examples", map[string]any{})
 	txt := w.must(snippetObject, metamodel.SnippetAction, map[string]any{"code": "ANSCHRIFT", "key": "BP-MARTHE"})
-	if txt["text"] != "Marthe Schwerdtlein\nAm Brunnen 3\n04109 Leipzig" {
+	if txt["text"] != "Marthe Schwerdtlein\nAm Brunnen 3\n04109 Leipzig\nE-Mail Marthe@Example.org" {
 		t.Fatalf("Anschrift: %q", txt["text"])
 	}
 	if txt := w.must(snippetObject, metamodel.SnippetAction, map[string]any{"code": "VORGANG", "key": "2000|TK-2026-0007"}); txt["text"] != "Vorgang TK-2026-0007: Zähler Wohnung 3" {
@@ -115,7 +115,21 @@ func TestSendReplyAndRecognize(t *testing.T) {
 	}
 	d := w.must(outgoingObject, "create", map[string]any{"data": map[string]any{"company_code": "2000", "mailbox": "FAUST", "partner_id": "BP-MARTHE",
 		"recipients": "Marthe Schwerdtlein <Marthe@Example.org>", "bcc": "mephisto@example.org", "subject": "Ablesung Wohnung 3",
-		"body": "Sehr geehrte Frau Schwerdtlein,\n\nbitte lesen Sie den Zähler am **10. November** ab.", "process_id": "TK-2026-0007"}})
+		"body": "{{ANREDE}}\n\nbitte lesen Sie den Zähler am **10. November** ab.", "process_id": "TK-2026-0007"}})
+	// Anrede als Verweis: im Entwurf {{ANREDE}}, gefüllt in Vorschau und beim Senden
+	if txt := w.must(snippetObject, metamodel.SnippetAction, map[string]any{"code": "ANREDE"}); txt["text"] != "{{ANREDE}}" {
+		t.Fatalf("Verweis: %q", txt["text"])
+	}
+	pv := w.must(outgoingObject, metamodel.PreviewAction, map[string]any{"field": "body", "values": map[string]string{"company_code": "2000", "mailbox": "FAUST",
+		"partner_id": "BP-MARTHE", "recipients": "Marthe <Marthe@Example.org>", "subject": "Ablesung", "body": "{{ANREDE}}\n\n++wichtig++"}})
+	for _, want := range []string{"Sehr geehrte Frau Schwerdtlein,", "Hausverwaltung Faust", "Ablesung", "<u>wichtig</u>", "Am Markt 1"} {
+		if !strings.Contains(pv["html"].(string), want) {
+			t.Errorf("Vorschau ohne %q: %s", want, pv["html"])
+		}
+	}
+	if pv := w.must(outgoingObject, metamodel.PreviewAction, map[string]any{"values": map[string]string{"body": "{{ANREDE}}"}}); !strings.Contains(pv["html"].(string), "Empfänger (Geschäftspartner) wählen") {
+		t.Errorf("Hinweis fehlt: %s", pv["html"])
+	}
 	id := "2000|" + d["out_id"].(string)
 	if d["out_id"] != "PA-2026-0001" || d["status"] != "DRAFT" {
 		t.Fatalf("Entwurf: %v", d)
@@ -132,7 +146,7 @@ func TestSendReplyAndRecognize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pm.From.Name != "Hausverwaltung Faust" || !strings.Contains(pm.Text, "**10. November**") || !strings.Contains(pm.Text, "--\n**Hausverwaltung Faust**") {
+	if pm.From.Name != "Hausverwaltung Faust" || !strings.Contains(pm.Text, "Sehr geehrte Frau Schwerdtlein,\n") || !strings.Contains(pm.Text, "**10. November**") || !strings.Contains(pm.Text, "--\n**Hausverwaltung Faust**") {
 		t.Fatalf("Mail: %+v %q", pm.From, pm.Text)
 	}
 	if !strings.Contains(string(sent[0].Raw), "<strong>10. November</strong>") {

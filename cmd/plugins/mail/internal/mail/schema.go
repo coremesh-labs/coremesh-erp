@@ -235,7 +235,7 @@ table "mail__handling" {
 table "mail__snippet" {
   schema = schema.main
   column "code"  { type = text }
-  column "label" { type = text }` + optional("object", "template", "changed_at", "changed_by") + `
+  column "label" { type = text }` + optional("object", "template", "changed_at", "changed_by") + flag("ref", false) + `
   column "sort_order" {
     type    = bigint
     default = 0
