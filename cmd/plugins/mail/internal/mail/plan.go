@@ -13,7 +13,8 @@ import (
 // und „Nur ins DMS …“ merken die Ablage an der Mail vor (plan_action, plan_data) – sie
 // bleibt in der Liste, die Bezüge stehen an ihr (Spalte „Ablage“). „Ablegen“ führt die
 // vorgemerkte Ablage aus (DMS, Verlauf, Anhänge) und nimmt die Mail aus der Liste;
-// „Zuordnung aufheben“ verwirft sie. Ein neuer Vorgang entsteht erst beim Ablegen.
+// „Zuordnung aufheben“ verwirft sie. Seit 0.6.4 legt „Neuer Vorgang …“ den Vorgang sofort
+// an und merkt die Mail ihm zugeordnet vor (er bleibt beim Aufheben bestehen).
 
 var planNames = map[action]string{actAssign: "assign", actDiary: "diary", actNew: "newProcess", actDMS: "dmsOnly"}
 
@@ -50,9 +51,34 @@ func (m *Module) planAction(a action) func(ctx context.Context, req sdk.Request)
 				d[k] = v
 			}
 		}
+		a := a // seit 0.6.4: „Neuer Vorgang …“ wird zu „Vorgang zuordnen“
 		label, err := m.planLabel(ctx, b, row, a, d)
 		if err != nil {
 			return sdk.Response{}, err
+		}
+		created := ""
+		if a == actNew {
+			// seit 0.6.4: den Vorgang gleich anlegen – er ist sofort sichtbar und auswählbar;
+			// die Mail wird ihm zugeordnet vorgemerkt
+			cc := row.CC
+			contract := strings.TrimPrefix(strings.TrimSpace(crud.Str(d["sel_contract"])), cc+"|")
+			partner := firstNonEmpty(crud.Str(d["sel_partner"]), row.Partner)
+			if partner == "" {
+				partner = m.contractPartner(ctx, cc, contract)
+			}
+			subject := firstNonEmpty(crud.Str(d["sel_subject"]), row.Subject, "E-Mail")
+			p, err := m.createProcess(ctx, cc, trimUpper(d["sel_type"]), subject, contract, partner)
+			if err != nil {
+				return sdk.Response{}, err
+			}
+			delete(d, "sel_type")
+			delete(d, "sel_subject")
+			d["sel_process"] = p
+			a = actAssign
+			if label, err = m.planLabel(ctx, b, row, a, d); err != nil {
+				return sdk.Response{}, err
+			}
+			created = "Vorgang " + p + " angelegt · "
 		}
 		raw, _ := json.Marshal(d)
 		// seit 0.6.2: Vorgang, Vertrag und Partner an der Mail – Vertrag und Partner, wenn leer,
@@ -76,7 +102,7 @@ func (m *Module) planAction(a action) func(ctx context.Context, req sdk.Request)
 			nilIfEmpty(partner), row.CC, row.ID); err != nil {
 			return sdk.Response{}, err
 		}
-		return sdk.Response{Payload: map[string]any{"message": "Vorgemerkt: " + label + " – mit „Ablegen“ abschließen"}}, nil
+		return sdk.Response{Payload: map[string]any{"message": created + "Vorgemerkt: " + label + " – mit „Ablegen“ abschließen"}}, nil
 	}
 }
 
