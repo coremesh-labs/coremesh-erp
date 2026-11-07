@@ -191,6 +191,7 @@
   "mail.module.description": "审阅并分配邮件（事务、日志、文档管理），清理邮箱",
   "mail.module.title": "邮件收件箱",
   "mail.navigation.einstellungen": "设置",
+  "mail.navigation.regeln": "规则",
   "mail.navigation.posteingang": "邮件收件箱",
   "mail.MailMailbox.actions.oauthFinish": "完成登录…",
   "mail.MailMailbox.actions.oauthStart": "开始登录（OAuth）",

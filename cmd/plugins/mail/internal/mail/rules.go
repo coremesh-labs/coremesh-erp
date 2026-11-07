@@ -49,7 +49,8 @@ var roleOptions = []metamodel.Option{{Value: mailbox.RoleInbox, Label: "nur Post
 
 func (m *Module) rule() *crud.Entity {
 	return &crud.Entity{
-		Object: ruleObject, Customizing: true, Title: "Regeln des Posteingangs", Icon: "icon-filter", Table: "mail__rule", Section: "Einstellungen",
+		// seit 0.5.5 keine Einstellung: wer den Posteingang bearbeitet, pflegt die Regeln (auch Personen ohne Einstellungen im Menü)
+		Object: ruleObject, Title: "Regeln des Posteingangs", Icon: "icon-filter", Table: "mail__rule", Section: "Regeln",
 		Keys: []string{"company_code", "code"}, Order: "company_code, sort_order, code", StatusField: "is_active", TitleField: "name",
 		Filters: []string{"company_code", "criterion", "result", "proposal"}, Search: []string{"code", "name", "value"},
 		Fields: []crud.Field{
