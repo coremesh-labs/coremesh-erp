@@ -317,18 +317,18 @@ func oauthFields() []crud.Field {
 	g := "OAuth 2.0"
 	return []crud.Field{
 		{Key: "oauth_status", Label: "Anmeldung", Type: tText, ReadOnly: true, Virtual: true, Group: g, ShowIf: show},
-		{Key: "oauth_link", Label: "Anmeldeseite (nach „Anmeldung starten“)", Type: tText, ReadOnly: true, Virtual: true, Group: g, ShowIf: show},
-		{Key: "oauth_client_id", Label: "Client-ID (Google Cloud Console → APIs & Dienste → Anmeldedaten → OAuth-Client „Desktop-App“)", Short: "Client-ID",
+		{Key: "oauth_link", Label: "Anmeldeseite", Help: "Erscheint nach „Anmeldung starten“", Type: tText, ReadOnly: true, Virtual: true, Group: g, ShowIf: show},
+		{Key: "oauth_client_id", Label: "Client-ID", Help: "Google Cloud Console → APIs & Dienste → Anmeldedaten → OAuth-Client „Desktop-App“", Short: "Client-ID",
 			Type: tText, Wide: true, Group: g, ShowIf: show},
-		{Key: "oauth_client_secret", Label: "Clientschlüssel (nur schreiben, wird nicht wieder angezeigt; leer = unverändert)", Short: "Clientschlüssel",
+		{Key: "oauth_client_secret", Label: "Clientschlüssel", Help: "Wird nur geschrieben und nicht wieder angezeigt; leer = unverändert", Short: "Clientschlüssel",
 			Type: tPass, Virtual: true, VirtualUpdate: true, Group: g, ShowIf: show},
 		{Key: "has_client_secret", Label: "Clientschlüssel gespeichert", Type: tBool, ReadOnly: true, Virtual: true, Group: g, ShowIf: show},
 		{Key: "oauth_auth_url", Label: "Adresse der Anmeldeseite", Type: tText, Wide: true, Group: g, ShowIf: show},
 		{Key: "oauth_token_url", Label: "Adresse für Token", Type: tText, Wide: true, Group: g, ShowIf: show},
 		{Key: "oauth_scope", Label: "Berechtigung (Scope)", Type: tText, Wide: true, Group: g, ShowIf: show},
-		{Key: "oauth_redirect", Label: "Rückleitung nach der Anmeldung (wie beim OAuth-Client; Desktop-App: http://localhost)", Short: "Rückleitung",
+		{Key: "oauth_redirect", Label: "Rückleitung nach der Anmeldung", Help: "Wie beim OAuth-Client; Desktop-App: http://localhost", Short: "Rückleitung",
 			Type: tText, Wide: true, Group: g, ShowIf: show},
-		{Key: "oauth_response", Label: "Adresse aus dem Browser nach der Anmeldung (mit „code=“)", Type: tText, Wide: true, ActionOnly: true},
+		{Key: "oauth_response", Label: "Adresse aus dem Browser", Help: "Nach der Anmeldung die Adresse aus der Adresszeile kopieren (enthält „code=“)", Type: tText, Wide: true, ActionOnly: true},
 	}
 }
 

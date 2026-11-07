@@ -39,13 +39,13 @@ func (m *Module) snippet() *crud.Entity {
 		Object: snippetObject, Customizing: true, Title: "Textbausteine", Icon: "icon-file-text", Table: "mail__snippet", Section: "Einstellungen",
 		Keys: []string{"code"}, Order: "sort_order, code", StatusField: "is_active", TitleField: "label", Search: []string{"code", "label"},
 		Fields: []crud.Field{
-			{Key: "code", Label: "Schlüssel (z. B. ANSCHRIFT)", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
-			{Key: "label", Label: "Bezeichnung (Knopf im Editor)", Short: "Bezeichnung", Type: tText, Required: true, Listable: true},
-			{Key: "object", Label: "Auswahl aus (Object, z. B. BusinessPartner, Process, Contract; leer = ohne Auswahl)", Short: "Auswahl aus", Type: tText, Listable: true},
+			{Key: "code", Label: "Schlüssel", Help: "z. B. ANSCHRIFT", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
+			{Key: "label", Label: "Bezeichnung", Help: "Text des Knopfs im Editor", Short: "Bezeichnung", Type: tText, Required: true, Listable: true},
+			{Key: "object", Label: "Auswahl aus", Help: "Object, z. B. BusinessPartner, Process, Contract; leer = ohne Auswahl", Short: "Auswahl aus", Type: tText, Listable: true},
 			{Key: "template", Label: "Vorlage", Type: tArea, Required: true, Wide: true,
 				Help: "Platzhalter {feld} – die Felder des gewählten Datensatzes, z. B. {name}, {street}, {zip} {city}, {letter_salutation}, {contact.EMAIL}; " +
 					"Vorgang: {process_id}, {subject}; Vertrag: {contract_id}, {designation}; immer: {heute}. Eine Zeile, deren Platzhalter alle leer sind, entfällt."},
-			{Key: "ref", Label: "Als Verweis einfügen – im Text steht {{SCHLÜSSEL}}, beim Senden gefüllt aus dem Empfänger (Geschäftspartner der Mail); Auswahl aus bleibt leer",
+			{Key: "ref", Label: "Als Verweis einfügen", Help: "Im Text steht {{SCHLÜSSEL}}; beim Senden gefüllt aus dem Empfänger (Geschäftspartner der Mail). „Auswahl aus“ bleibt leer",
 				Short: "Verweis", Type: tBool, Listable: true},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
