@@ -14,8 +14,8 @@ import (
 
 // Geräte eines Teilnehmers (seit 0.9.0): Jedes Gerät (Handy, Tablet, Rechner) hat einen
 // eigenen Benutzerschlüssel und eine eigene Startdatei mit demselben Inhalt. Ein neues
-// Gerät lässt die übrigen unberührt; „Neu einrichten“ ersetzt nur dieses Gerät (es sieht
-// danach nichts mehr); „Sperren“ sperrt nur dieses Gerät und erneuert die Schlüssel der
+// Gerät lässt die übrigen unberührt; „Schlüssel erneuern“ (neuer QR-Code) ersetzt nur dieses Gerät
+// (der alte Schlüssel sieht danach nichts mehr); „Sperren“ sperrt nur dieses Gerät und erneuert die Schlüssel der
 // Datasets und Module, die es kannte. Der Teilnehmer bleibt die Einheit für Rollen,
 // Freigaben und Zugriffe.
 
@@ -52,8 +52,8 @@ func (m *Module) device() *crud.Entity {
 			{Key: "note", Label: "Bemerkung", Type: tText},
 		},
 		Actions: []crud.Action{
-			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Neu einrichten …", Icon: "icon-key", Record: true,
-				Confirm: "Neuen Einrichtungslink für dieses Gerät erzeugen? Die bisherige Einrichtung des Geräts sieht danach nichts mehr; die übrigen Geräte bleiben."},
+			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Schlüssel erneuern …", Icon: "icon-key", Record: true,
+				Confirm: "Neuen Schlüssel für dieses Gerät erzeugen? Es gibt einen neuen QR-Code bzw. Link, den das Gerät öffnen muss; bis dahin sieht es nichts mehr. Die übrigen Geräte bleiben."},
 				Handle: m.deviceSetupAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "lock", Label: "Sperren", Icon: "icon-lock", Record: true,
 				Confirm: "Gerät sperren (z. B. verloren)? Die App löscht dort beim nächsten Öffnen alle Daten; die übrigen Geräte bekommen neue Schlüssel."},
@@ -137,7 +137,7 @@ func (m *Module) participantSetupAction(ctx context.Context, req sdk.Request) (s
 	return m.setupDevice(ctx, cc, id, 0, strings.TrimSpace(crud.Str(in.Data["device_name"])))
 }
 
-// deviceSetupAction: ExportDevice.setup – dieses Gerät neu einrichten (neuer Schlüssel,
+// deviceSetupAction: ExportDevice.setup – Schlüssel des Geräts erneuern (neuer Schlüssel,
 // neue Startdatei; die bisherige wird geleert).
 func (m *Module) deviceSetupAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	cc, pid, no, err := deviceKey(req)
@@ -195,8 +195,9 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	oldStart := ""
+	oldStart, what := "", "eingerichtet"
 	if no > 0 {
+		what = "neuer Schlüssel"
 		d, err := m.one(ctx, "SELECT status, COALESCE(start_id, ''), name FROM export__device WHERE company_code = ? AND participant_id = ? AND device_no = ?", cc, id, no)
 		if err != nil {
 			return sdk.Response{}, err
@@ -256,7 +257,7 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 		}
 		_, err = m.db.Exec(ctx, `UPDATE export__participant SET status = ?, uid = ?, key_no = ?, setup_at = ?, setup_by = ?, locked_at = NULL,
 			log = CASE WHEN COALESCE(log, '') = '' THEN '' ELSE log || ? END || ? WHERE company_code = ? AND participant_id = ?`, tnActive, uid, keyNo, now, by, "\n",
-			fmt.Sprintf("%s %s (Gerät %d) eingerichtet von %s (Schlüssel %s)", now, devName, no, firstNonEmpty(userOf(ctx), "System"), keyName), cc, id)
+			fmt.Sprintf("%s %s (Gerät %d) %s von %s (Schlüssel %s)", now, devName, no, what, firstNonEmpty(userOf(ctx), "System"), keyName), cc, id)
 		return err
 	})
 	if err != nil {
@@ -269,7 +270,7 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 	link := cm1.SetupLink{Ablage: tgt.publicURL, Start: startID, Name: name, Key: cm1.LinkKey{Name: keyName, Secret: secret},
 		Sig: cm1.LinkSigner{Key: sig.name, Public: sig.public}}.URL(tgt.pwaURL)
 	return sdk.Response{Payload: map[string]any{
-		"message": fmt.Sprintf("%s – %s eingerichtet. Den QR-Code mit dem Gerät scannen bzw. den Link dort öffnen – er enthält den privaten Schlüssel und wird nur jetzt angezeigt.", name, devName),
+		"message": fmt.Sprintf("%s – %s: %s. Den QR-Code mit dem Gerät scannen bzw. den Link dort öffnen – er enthält den privaten Schlüssel und wird nur jetzt angezeigt.", name, devName, what),
 		"qr":      []map[string]any{{"text": link, "caption": "Einrichtung für " + name + " – " + devName, "level": "L"}},
 		"copy":    []map[string]any{{"label": "Einrichtungslink", "value": link}},
 	}}, nil
