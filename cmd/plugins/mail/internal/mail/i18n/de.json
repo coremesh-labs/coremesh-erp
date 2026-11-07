@@ -394,5 +394,7 @@
   "mail.MailMessage.actions.handlingAll": "Verfahren für Anhänge …",
   "mail.MailMessage.fields.sel_handling": "Verfahren für alle Anhänge",
   "mail.MailPart.fields.handling": "Verfahren (leer = Übernehmen/Workflow wie unten)",
-  "mail.MailPart.fields.handling.short": "Verfahren"
+  "mail.MailPart.fields.handling.short": "Verfahren",
+  "mail.MailHandling.fields.need_process": "Nur mit Vorgang (Vorgang der Mail; Bezug am Dokument, bei der Ablage mit Ordner je Vorgang dessen Ordner)",
+  "mail.MailHandling.fields.need_process.short": "Vorgang nötig"
 }

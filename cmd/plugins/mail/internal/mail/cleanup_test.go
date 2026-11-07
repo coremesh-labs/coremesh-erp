@@ -213,3 +213,25 @@ func TestHandling(t *testing.T) {
 		t.Fatalf("für alle: %v", r["message"])
 	}
 }
+
+// TestHandlingProcess: „Zum Vorgang“ verlangt einen Vorgang und legt in die feste Ablage.
+func TestHandlingProcess(t *testing.T) {
+	w := newWorld(t, 10)
+	w.must(handlingObject, "create", map[string]any{"data": map[string]any{"company_code": "2000", "code": "VORGANG", "name": "Zum Vorgang", "kind": hdStore,
+		"file_account": "0.9.0", "need_process": true, "match": "*.pdf"}})
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	id := w.msgID("Zählerstand Wohnung 3")
+	if _, err := w.call(messageObject, "dmsOnly", map[string]any{"id": id, "data": map[string]any{}}); err == nil || !strings.Contains(err.Error(), "braucht einen Vorgang") {
+		t.Fatalf("ohne Vorgang: %v", err)
+	}
+	w.must(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{"sel_process": "SM-2026-0001"}})
+	for _, s := range w.h.stored {
+		if s["file_name"] == "Wartung Therme.pdf" {
+			if s["file_account"] != "0.9.0" {
+				t.Fatalf("Ablage: %v", s["file_account"])
+			}
+			return
+		}
+	}
+	t.Fatal("PDF nicht abgelegt")
+}

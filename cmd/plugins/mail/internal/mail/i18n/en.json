@@ -394,5 +394,7 @@
   "mail.MailMessage.actions.handlingAll": "Attachment handling …",
   "mail.MailMessage.fields.sel_handling": "Handling for all attachments",
   "mail.MailPart.fields.handling": "Handling (empty = take/workflow as below)",
-  "mail.MailPart.fields.handling.short": "Handling"
+  "mail.MailPart.fields.handling.short": "Handling",
+  "mail.MailHandling.fields.need_process": "Only with process (process of the mail; reference on the document, with a filing that has a folder per process its folder)",
+  "mail.MailHandling.fields.need_process.short": "Process required"
 }

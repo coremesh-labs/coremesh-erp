@@ -394,5 +394,7 @@
   "mail.MailMessage.actions.handlingAll": "附件处理方式 …",
   "mail.MailMessage.fields.sel_handling": "所有附件的处理方式",
   "mail.MailPart.fields.handling": "处理方式（空 = 按下方的采用/工作流）",
-  "mail.MailPart.fields.handling.short": "处理方式"
+  "mail.MailPart.fields.handling.short": "处理方式",
+  "mail.MailHandling.fields.need_process": "仅限有业务流程（邮件的流程；文档上的关联；若归档按流程分文件夹则放入该文件夹）",
+  "mail.MailHandling.fields.need_process.short": "需要业务流程"
 }
