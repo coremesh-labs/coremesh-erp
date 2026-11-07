@@ -25,6 +25,7 @@ import (
 	"embed"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,6 +63,9 @@ type Module struct {
 	keyMu     sync.Mutex
 	masterKey []byte
 	fillAt    map[string]time.Time // Zeitgeber: letzter Abruf je Postfach
+	http      *http.Client         // OAuth: Token holen
+	tokMu     sync.Mutex
+	tokens    map[string]token // OAuth: Zugriffstoken je Postfach (nur im Speicher)
 	stop      chan struct{}
 	wg        sync.WaitGroup
 }
@@ -81,7 +85,7 @@ var (
 
 // New erzeugt das Modul.
 func New() *Module {
-	m := &Module{now: time.Now, dial: mailbox.Dial, fillAt: map[string]time.Time{}}
+	m := &Module{now: time.Now, dial: mailbox.Dial, fillAt: map[string]time.Time{}, http: &http.Client{Timeout: 30 * time.Second}, tokens: map[string]token{}}
 	m.set = crud.NewSet(m.mailbox(), m.message(), m.part(), m.seen())
 	return m
 }

@@ -62,7 +62,9 @@ table "mail__mailbox" {
     type    = text
     default = "PASSWORD"
   }` + optional("host", "user_name", "folders", "since_date", "mail_doc_type", "dms_inbox", "diary_type", "entry_kind",
-	"process_type", "last_fill_at", "last_result", "changed_at", "changed_by") + optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds") +
+	"process_type", "last_fill_at", "last_result", "changed_at", "changed_by",
+	// seit 0.2.0: OAuth 2.0
+	"oauth_client_id", "oauth_auth_url", "oauth_token_url", "oauth_scope", "oauth_redirect") + optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds") +
 	flag("tls", true) + flag("delete_allowed", false) + `
   column "sort_order" {
     type    = bigint
@@ -77,6 +79,15 @@ table "mail__secret" {
   column "mailbox"      { type = text }
   column "value"        { type = text }
   column "changed_at"   { type = text }
+  primary_key { columns = [column.company_code, column.mailbox] }
+}
+
+# seit 0.2.0: OAuth 2.0 je Postfach – Clientschlüssel und Erneuerungstoken verschlüsselt,
+# PKCE-Prüfwert und state der laufenden Anmeldung.
+table "mail__oauth" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "mailbox"      { type = text }` + optional("client_secret", "refresh_token", "verifier", "state", "started_at", "token_at") + `
   primary_key { columns = [column.company_code, column.mailbox] }
 }
 

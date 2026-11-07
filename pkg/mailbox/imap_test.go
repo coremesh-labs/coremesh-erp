@@ -130,3 +130,32 @@ func TestIMAPTrashWithoutMove(t *testing.T) {
 		t.Fatalf("Papierkorb ohne MOVE: %v (%v)", got, srv.Commands)
 	}
 }
+
+func TestIMAPXOAuth2(t *testing.T) {
+	srv := mailtest.New("faust", "gretchen", true)
+	srv.Tokens["ya29.gut"] = "faust@faust.example"
+	host, port, err := srv.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	acc := mailbox.Account{Protocol: "IMAP", Host: host, Port: port, User: "faust@faust.example", Auth: mailbox.AuthOAuth2, Secret: "ya29.gut", Timeout: 5 * time.Second}
+	s, err := mailbox.Dial(context.Background(), acc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Open(context.Background(), "INBOX"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	acc.Secret = "ya29.abgelaufen"
+	_, err = mailbox.Dial(context.Background(), acc)
+	if !errors.Is(err, mailbox.ErrAuth) || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("abgelaufenes Token: %v", err)
+	}
+	for _, c := range srv.Commands {
+		if strings.Contains(c, "ya29") {
+			t.Fatal("Token im Protokoll")
+		}
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,8 @@ type imapSession struct {
 	selected string
 	writable bool
 	timeout  time.Duration
+	// challenge: letzte SASL-Fortsetzung (Begründung einer abgelehnten Anmeldung)
+	challenge string
 }
 
 // imapVal: Wert einer Antwort – Atom, Zeichenkette (quoted bzw. Literal), Liste, NIL.
@@ -100,6 +103,9 @@ func (s *imapSession) start(a Account) error {
 				return err
 			}
 		}
+		if a.Auth == AuthOAuth2 {
+			return s.xoauth2(a)
+		}
 		if s.caps["LOGINDISABLED"] {
 			return errors.New("Server erlaubt LOGIN nicht")
 		}
@@ -116,6 +122,26 @@ func (s *imapSession) start(a Account) error {
 		}
 	}
 	return s.capability() // nach der Anmeldung kommen weitere Fähigkeiten dazu (Gmail X-GM-EXT-1)
+}
+
+// xoauth2: Anmeldung mit Zugriffstoken (SASL XOAUTH2, Gmail und Microsoft). Lehnt der
+// Server ab, schickt er eine Fortsetzung mit Begründung (Base64-JSON) – leere Zeile senden,
+// dann kommt NO.
+func (s *imapSession) xoauth2(a Account) error {
+	if !s.caps["AUTH=XOAUTH2"] {
+		return errors.New("Server bietet keine Anmeldung mit OAuth 2.0 (AUTH=XOAUTH2)")
+	}
+	if strings.ContainsAny(a.User+a.Secret, "\x01\r\n") {
+		return errors.New("OAuth: ungültige Zeichen in Benutzer bzw. Token")
+	}
+	ir := base64.StdEncoding.EncodeToString([]byte("user=" + a.User + "\x01auth=Bearer " + a.Secret + "\x01\x01"))
+	if err := s.cmd("AUTHENTICATE XOAUTH2 "+ir, nil); err != nil {
+		if why := s.challenge; why != "" {
+			return fmt.Errorf("%w: %v (%s)", ErrAuth, err, why)
+		}
+		return fmt.Errorf("%w: %v", ErrAuth, err)
+	}
+	return s.capability()
 }
 
 func (s *imapSession) deadline() {
@@ -161,6 +187,18 @@ func (s *imapSession) cmd(command string, h func(imapResp)) error {
 				return fmt.Errorf("%s %s", r.Name, r.Text)
 			}
 			return nil
+		case r.Tag == "+": // SASL: Begründung der Ablehnung; mit leerer Zeile abbrechen
+			if b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(r.Text)); err == nil {
+				s.challenge = string(b)
+			} else {
+				s.challenge = r.Text
+			}
+			if _, err := s.w.WriteString("\r\n"); err != nil {
+				return err
+			}
+			if err := s.w.Flush(); err != nil {
+				return err
+			}
 		case r.Tag == "*" && r.Name == "BYE":
 			return fmt.Errorf("Server beendet die Verbindung: %s", r.Text)
 		case r.Tag == "*" && h != nil:

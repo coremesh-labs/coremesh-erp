@@ -32,7 +32,7 @@ var codeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,23}$`)
 
 var authOptions = []metamodel.Option{
 	{Value: mailbox.AuthPassword, Label: "Passwort bzw. App-Passwort"},
-	{Value: mailbox.AuthOAuth2, Label: "OAuth 2.0 (folgt)"},
+	{Value: mailbox.AuthOAuth2, Label: "OAuth 2.0 (Anmeldung bei Google, ohne Passwort)"},
 }
 
 func protocolOptions() []metamodel.Option {
@@ -48,7 +48,7 @@ func (m *Module) mailbox() *crud.Entity {
 		Object: mailboxObject, Customizing: true, Title: "Postfächer", Icon: "icon-mail", Table: "mail__mailbox", Section: "Einstellungen",
 		Keys: []string{"company_code", "code"}, Order: "company_code, sort_order, code", StatusField: "is_active", TitleField: "name",
 		Filters: []string{"company_code"}, Search: []string{"code", "name", "user_name"},
-		Fields: []crud.Field{
+		Fields: append(append([]crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "code", Label: "Schlüssel (z. B. VERWALTUNG)", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
@@ -57,10 +57,13 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "port", Label: "Port (leer = 993 mit TLS)", Short: "Port", Type: tNum, Group: "Zugang"},
 			{Key: "tls", Label: "Verschlüsselt (TLS; ohne nur für localhost)", Short: "TLS", Type: tBool, Group: "Zugang"},
 			{Key: "user_name", Label: "Benutzer (Mailadresse)", Short: "Benutzer", Type: tText, Required: true, Listable: true, Group: "Zugang"},
-			{Key: "auth", Label: "Anmeldung", Type: tSel, Required: true, Options: authOptions, Group: "Zugang"},
+			{Key: "auth", Label: "Anmeldung", Type: tSel, Required: true, Options: authOptions, Group: "Zugang", Trigger: true},
 			{Key: "password", Label: "Passwort bzw. App-Passwort (nur schreiben, wird nicht wieder angezeigt; leer = unverändert)", Short: "Passwort",
-				Help: "Gmail: Google-Konto → Sicherheit → Bestätigung in zwei Schritten → App-Passwörter", Type: tPass, Virtual: true, VirtualUpdate: true, Group: "Zugang"},
-			{Key: "has_password", Label: "Passwort gespeichert", Short: "Passwort", Type: tBool, ReadOnly: true, Virtual: true, Group: "Zugang"},
+				Help: "Gmail: Google-Konto → Sicherheit → Bestätigung in zwei Schritten → App-Passwörter", Type: tPass, Virtual: true, VirtualUpdate: true, Group: "Zugang", ShowIf: &metamodel.Condition{Field: "auth", Values: []string{mailbox.AuthPassword}}},
+			{Key: "has_password", Label: "Passwort gespeichert", Short: "Passwort", Type: tBool, ReadOnly: true, Virtual: true, Group: "Zugang",
+				ShowIf: &metamodel.Condition{Field: "auth", Values: []string{mailbox.AuthPassword}}},
+			// OAuth 2.0 (seit 0.2.0)
+		}, oauthFields()...), []crud.Field{
 			{Key: "timeout_seconds", Label: "Zeitlimit je Schritt in Sekunden (leer = 60)", Short: "Zeitlimit", Type: tNum, Group: "Zugang"},
 			{Key: "folders", Label: "Ordner (INBOX = Posteingang, SENT = Gesendet – über die Kennzeichen des Servers –, sonst Ordnername; durch Komma; leer = INBOX, SENT)",
 				Short: "Ordner", Type: tText, Group: "Arbeitsfenster"},
@@ -82,12 +85,15 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "marked_count", Label: "Zum Löschen vorgemerkt", Short: "Vorgemerkt", Type: tNum, ReadOnly: true, Virtual: true, Listable: true, Group: "Stand"},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
-		},
+		}...),
 		Sections: []metamodel.SectionDefinition{{Key: "mails", Title: "Mails in der Liste", Relation: &metamodel.Relation{Object: messageObject, ForeignKey: "mailbox",
 			Match: map[string]string{"company_code": "company_code", "mailbox": "code"}, Columns: []string{"mail_date", "folder", "sender_name", "subject", "status", "partner_id"}}}},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "fill", Label: "Postfach abrufen", Icon: "icon-refresh", Record: true}, Handle: m.fillAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "check", Label: "Verbindung prüfen", Icon: "icon-check", Record: true}, Handle: m.checkAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "oauthStart", Label: "Anmeldung starten (OAuth)", Icon: "icon-key", Record: true}, Handle: m.oauthStartAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "oauthFinish", Label: "Anmeldung abschließen …", Icon: "icon-key", Record: true, Fields: []string{"oauth_response"}},
+				Handle: m.oauthFinishAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "trashMarked", Label: "Vorgemerkte im Postfach löschen", Icon: "icon-trash", Record: true,
 				Confirm: "Alle zum Löschen vorgemerkten Mails dieses Postfachs in den Papierkorb des Postfachs verschieben? Dort lassen sie sich noch zurückholen (Gmail leert ihn nach 30 Tagen)."},
 				Handle: m.trashMarkedAction},
@@ -96,6 +102,7 @@ func (m *Module) mailbox() *crud.Entity {
 			cc, code := crud.Str(rec["company_code"]), crud.Str(rec["code"])
 			rec["password"] = nil
 			rec["has_password"] = m.hasSecret(ctx, cc, code)
+			m.oauthDecorate(ctx, rec)
 			if r, err := m.one(ctx, "SELECT SUM(CASE WHEN decision = 'OPEN' THEN 1 ELSE 0 END), SUM(CASE WHEN delete_status = 'MARKED' THEN 1 ELSE 0 END) FROM mail__seen WHERE company_code = ? AND mailbox = ?", cc, code); err == nil && r != nil {
 				rec["open_count"], rec["marked_count"] = toInt(r[0]), toInt(r[1])
 			}
@@ -120,8 +127,11 @@ func (m *Module) mailbox() *crud.Entity {
 				return crud.Invalid("Protokoll %q wird nicht unterstützt (%s)", crud.Str(rec["protocol"]), strings.Join(mailbox.Protocols(), ", "))
 			}
 			rec["auth"] = firstNonEmpty(trimUpper(rec["auth"]), mailbox.AuthPassword)
-			if rec["auth"] != mailbox.AuthPassword {
-				return crud.Invalid("Anmeldung %s folgt in einer späteren Stufe – bitte Passwort bzw. App-Passwort", crud.Str(rec["auth"]))
+			if rec["auth"] != mailbox.AuthPassword && rec["auth"] != mailbox.AuthOAuth2 {
+				return crud.Invalid("Anmeldung %q gibt es nicht (PASSWORD, OAUTH2)", crud.Str(rec["auth"]))
+			}
+			if err := m.validateOAuth(ctx, rec); err != nil {
+				return err
 			}
 			rec["host"] = strings.ToLower(strings.TrimSpace(crud.Str(rec["host"])))
 			rec["user_name"] = strings.TrimSpace(crud.Str(rec["user_name"]))
@@ -162,6 +172,13 @@ func ptr[T any](v T) *T { return &v }
 // mailboxFormState: „Neu“ – Vorschläge aus den Katalogen der anderen Module, soweit vorhanden.
 func (m *Module) mailboxFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {
 	st := metamodel.FormState{Fields: map[string]metamodel.FieldState{}}
+	if req.Values["auth"] == mailbox.AuthOAuth2 && req.Mode != "action" {
+		for k, v := range oauthSuggest {
+			if req.Values[k] == "" {
+				st.Fields[k] = metamodel.FieldState{Value: ptr(v)}
+			}
+		}
+	}
 	if req.Mode != "create" {
 		return st, nil
 	}
@@ -201,11 +218,13 @@ type box struct {
 	DeleteAllowed                           bool
 	DocType, DmsInbox, EntryKind, DiaryType string
 	ProcessType                             string
+	OAuth                                   struct{ ClientID, AuthURL, TokenURL, Scope, Redirect string }
 }
 
 func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) (*box, error) {
 	r, err := m.one(ctx, `SELECT name, protocol, host, port, tls, user_name, auth, timeout_seconds, folders, window_size, since_date, inline_limit_kb,
-		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
+		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -235,11 +254,17 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	}
 	b.DeleteAllowed = toBool(r[12])
 	b.DocType, b.DmsInbox, b.EntryKind, b.DiaryType, b.ProcessType = crud.Str(r[13]), crud.Str(r[14]), crud.Str(r[15]), crud.Str(r[16]), crud.Str(r[17])
+	b.OAuth.ClientID, b.OAuth.AuthURL, b.OAuth.TokenURL, b.OAuth.Scope, b.OAuth.Redirect = crud.Str(r[19]), crud.Str(r[20]), crud.Str(r[21]), crud.Str(r[22]), crud.Str(r[23])
 	if withSecret {
 		if !toBool(r[18]) {
 			return nil, crud.Invalid("Postfach %s ist inaktiv", code)
 		}
-		if b.Account.Secret, err = m.secret(ctx, cc, code); err != nil {
+		if b.Account.Auth == mailbox.AuthOAuth2 {
+			b.Account.Secret, err = m.accessToken(ctx, b)
+		} else {
+			b.Account.Secret, err = m.secret(ctx, cc, code)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -251,6 +276,12 @@ func (m *Module) connect(ctx context.Context, b *box) (mailbox.Session, error) {
 	s, err := m.dial(ctx, b.Account)
 	if err != nil {
 		if strings.Contains(err.Error(), mailbox.ErrAuth.Error()) {
+			if b.Account.Auth == mailbox.AuthOAuth2 {
+				m.tokMu.Lock()
+				delete(m.tokens, b.CC+"|"+b.Code) // beim nächsten Mal neu holen
+				m.tokMu.Unlock()
+				return nil, crud.Invalid("Postfach %s: Anmeldung mit OAuth abgelehnt – Benutzer (Mailadresse) und Berechtigung prüfen bzw. neu anmelden (%v)", b.Code, err)
+			}
 			return nil, crud.Invalid("Postfach %s: Anmeldung abgelehnt – Benutzer bzw. App-Passwort prüfen (%v)", b.Code, err)
 		}
 		return nil, crud.Invalid("Postfach %s: %v", b.Code, err)
