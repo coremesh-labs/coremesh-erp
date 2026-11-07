@@ -1042,11 +1042,7 @@ func (m *Module) storeTick(ctx context.Context) {
 			m.log.Warn("Ablage: offene Stände nicht gelesen", "target", cc+"|"+code, "error", err)
 			continue
 		}
-		if r, err := m.fetchMessages(ctx, cc, code); err != nil {
-			m.log.Warn("Rückkanal: Nachrichten nicht abgeholt", "target", cc+"|"+code, "error", err)
-		} else if r.done+r.rejected+r.failed > 0 {
-			m.log.Info(r.text(code), "target", cc+"|"+code)
-		}
+		m.logInbox(ctx, cc, code)
 		for _, x := range open.Rows {
 			if _, err := m.exportAction(ctx, sdk.Request{Payload: map[string]any{"id": cc + "|" + crud.Str(x[0]), "data": map[string]any{"export_target": code}}}); err != nil {
 				m.log.Warn("Ablage: Stand nicht geliefert", "run", cc+"|"+crud.Str(x[0]), "error", err)

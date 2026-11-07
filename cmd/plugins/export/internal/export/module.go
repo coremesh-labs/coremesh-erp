@@ -69,6 +69,7 @@ type Module struct {
 	now       func() time.Time // Uhr (Tests)
 	cfg       settings
 	mu        sync.Mutex // Erneuern (Zeitgeber und von Hand) nacheinander
+	inboxAt   map[string]time.Time // Rückkanal: letzter Lauf je Ablage (Takt)
 	keyMu     sync.Mutex // Hauptschlüssel
 	masterKey []byte
 	stop      chan struct{}
@@ -90,7 +91,7 @@ var (
 
 // New erzeugt das Modul.
 func New() *Module {
-	m := &Module{now: time.Now}
+	m := &Module{now: time.Now, inboxAt: map[string]time.Time{}}
 	m.set = crud.NewSet(m.viewType(), m.rule(), m.markRule(), m.target(), m.view(), m.dataset(), m.run(), m.item(),
 		m.role(), m.contentType(), m.dataScope(), m.participant(), m.participantRole(), m.device(), m.messageType(), m.message(), m.grant(), m.access(), m.storeFile(),
 		m.module(), m.moduleRole(), m.moduleAccess())

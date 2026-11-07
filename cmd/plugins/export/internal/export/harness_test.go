@@ -40,6 +40,7 @@ type testHost struct {
 	sheets    int
 	exports   int
 	appNotes  []map[string]any // seit 0.10.0: Process.appNote (Rückkanal)
+	appDown   map[string]bool  // seit 0.11.0: Vorgänge, deren Verarbeitung scheitert (Fehler, kein Abweisen)
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -204,6 +205,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "Process.appNote":
 		if fmt.Sprint(p["object_id"]) == "SM-2026-0099" {
 			return sdk.Response{}, fmt.Errorf("%w: Vorgang SM-2026-0099 gibt es nicht", sdk.ErrInvalidArgument)
+		}
+		if h.appDown[fmt.Sprint(p["object_id"])] {
+			return sdk.Response{}, fmt.Errorf("Vorgang %v gerade gesperrt", p["object_id"])
 		}
 		h.appNotes = append(h.appNotes, maps.Clone(p))
 		return sdk.Response{Payload: map[string]any{"message": "Anmerkung im Verlauf"}}, nil
