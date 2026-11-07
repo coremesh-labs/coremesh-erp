@@ -79,6 +79,11 @@ func (m *Module) planLabel(ctx context.Context, b *box, row *msgRow, a action, d
 			return "", crud.Invalid("Vorgang auswählen")
 		}
 		parts = append(parts, "Vorgang "+m.title(ctx, "Process", cc+"|"+process, process, "subject"))
+		if contract == "" { // seit 0.6.1: Vertrag des Vorgangs
+			if c, _ := m.processRefs(ctx, cc, process); c != "" {
+				parts = append(parts, "Vertrag "+m.title(ctx, "Contract", cc+"|"+c, c, "designation")+" (aus dem Vorgang)")
+			}
+		}
 	case actDiary:
 		if contract == "" {
 			return "", crud.Invalid("Für das Tagebuch den Vertrag (Mietverhältnis) auswählen")
@@ -204,4 +209,21 @@ func (m *Module) planValues(ctx context.Context, row *msgRow, actionName string)
 		out[k] = crud.Str(v)
 	}
 	return out, label
+}
+
+// processRefs: Vertrag und Geschäftspartner eines Vorgangs (leer, wenn es ihn nicht gibt).
+func (m *Module) processRefs(ctx context.Context, cc, process string) (contract, partner string) {
+	process = strings.TrimPrefix(strings.TrimSpace(process), cc+"|")
+	if process == "" {
+		return "", ""
+	}
+	resp, err := m.services.Call(ctx, "Process", "get", map[string]any{"id": cc + "|" + process})
+	if err != nil {
+		return "", ""
+	}
+	var rec map[string]any
+	if sdk.Decode(resp.Payload, &rec) != nil {
+		return "", ""
+	}
+	return strings.TrimPrefix(strings.TrimSpace(crud.Str(rec["contract_id"])), cc+"|"), strings.TrimSpace(crud.Str(rec["partner_id"]))
 }
