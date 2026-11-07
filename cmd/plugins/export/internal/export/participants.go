@@ -178,7 +178,7 @@ func (m *Module) participant() *crud.Entity {
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Gerät hinzufügen …", Icon: "icon-key", Record: true,
-				Confirm: "Einrichtungslink für ein weiteres Gerät erzeugen? Die bisherigen Geräte bleiben eingerichtet (einzelne Geräte unter „Geräte“ neu einrichten oder sperren)."}, Handle: m.participantSetupAction},
+				Confirm: "Einrichtungslink für ein weiteres Gerät erzeugen? Die bisherigen Geräte bleiben eingerichtet (unter „Geräte“ je Gerät Schlüssel erneuern oder sperren)."}, Handle: m.participantSetupAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "lock", Label: "Sperren", Icon: "icon-lock", Record: true,
 				Confirm: "Teilnehmer sperren? Die App löscht auf allen seinen Geräten beim nächsten Öffnen alle Daten."}, Handle: m.participantLockAction},
 		},
