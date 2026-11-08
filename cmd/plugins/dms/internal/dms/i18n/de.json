@@ -667,5 +667,10 @@
   "dms.navigation.ablageplan": "Ablageplan",
   "dms.navigation.dokumente": "Dokumente",
   "dms.navigation.einstellungen": "Einstellungen",
-  "dms.navigation.workflows": "Workflows"
+  "dms.navigation.workflows": "Workflows",
+  "dms.DmsCompany.actions.removeOrphans": "Abgelaufene Dokumente ohne Bezug löschen",
+  "dms.DmsCompany.actions.removeOrphans.confirm": "Abgelegte Dokumente des Buchungskreises, die keinen Bezug mehr haben und deren Ablagefrist abgelaufen ist, endgültig aus dem Archiv löschen?",
+  "dms.DmsDocType.fields.orphan_retention": "Ablagefrist ohne Bezug",
+  "dms.DmsDocType.fields.orphan_retention.short": "Frist ohne Bezug",
+  "dms.DmsDocType.fields.orphan_retention.help": "Wird der letzte Bezug eines Dokuments entfernt (z. B. „Entfernen“ im Abschnitt Dokumente eines Vorgangs), gilt ab dann diese Frist – etwa 1 Monat. Danach löscht „Abgelaufene Dokumente ohne Bezug löschen“ am Buchungskreis das Dokument. Leer: die Frist bleibt. Nur für Dokumentarten ohne gesetzliche Aufbewahrungspflicht verwenden (keine Rechnungen, Belege)."
 }

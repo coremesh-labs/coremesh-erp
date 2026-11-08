@@ -92,6 +92,10 @@ func (m *Module) docType() *crud.Entity {
 			{Key: "ref_kind", Label: "Dokumentart der Verweise an Verträgen, Objekten … (Plugin document)", Short: "Verweisart", Type: tText, Lookup: lookupRefKind},
 			{Key: "file_account", Label: "Ablage, wenn die Ablagefindung keine liefert (erzeugte Dokumente, z. B. Lieferanten-Schriftwechsel)", Short: "Ablage", Type: tText, Listable: true, Lookup: lookupFileAccount},
 			{Key: "file_accounts", Label: "Ablagen zur Auswahl am Angebot bzw. Auftrag (Komma, z. B. 6.1.0, 6.1.1)", Short: "Auswahl", Type: tText, Listable: true},
+			{Key: "orphan_retention", Label: "Ablagefrist ohne Bezug", Short: "Frist ohne Bezug", Type: tText, Ref: refRetention,
+				Help: "Wird der letzte Bezug eines Dokuments entfernt (z. B. „Entfernen“ im Abschnitt Dokumente eines Vorgangs), gilt ab dann diese " +
+					"Frist – etwa 1 Monat. Danach löscht „Abgelaufene Dokumente ohne Bezug löschen“ am Buchungskreis das Dokument. " +
+					"Leer: die Frist bleibt. Nur für Dokumentarten ohne gesetzliche Aufbewahrungspflicht verwenden (keine Rechnungen, Belege)."},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
@@ -378,6 +382,9 @@ func (m *Module) company() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "refreshSearch", Label: "Suchtexte aktualisieren", Record: true,
 				Confirm: "Suchtexte aller Dokumente des Buchungskreises aus den Bezügen (Rechnungen, Verträge …) und Geschäftspartnern neu aufbauen?"},
 				Handle: m.refreshSearchAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "removeOrphans", Label: "Abgelaufene Dokumente ohne Bezug löschen", Record: true,
+				Confirm: "Abgelegte Dokumente des Buchungskreises, die keinen Bezug mehr haben und deren Ablagefrist abgelaufen ist, endgültig aus dem Archiv löschen?"},
+				Handle: m.removeOrphansAction},
 		},
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/docservice"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/events"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
@@ -140,6 +141,10 @@ func (m *Module) onSearchEvent(ctx context.Context, req sdk.Request) (sdk.Respon
 	ev, err := events.Decode(req.Payload)
 	if err != nil || ev.EntityID == "" {
 		return sdk.Response{}, err
+	}
+	if ev.Object == docservice.Object && ev.Action == docservice.ActionDetach {
+		n, err := m.onVerweisDetached(ctx, ev.EntityID)
+		return sdk.Response{Payload: map[string]any{"detached": n}}, err
 	}
 	docs := m.docsAffectedBy(ctx, ev)
 	for _, id := range docs {
