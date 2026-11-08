@@ -667,5 +667,10 @@
   "dms.navigation.ablageplan": "File plan",
   "dms.navigation.dokumente": "Documents",
   "dms.navigation.einstellungen": "Settings",
-  "dms.navigation.workflows": "Workflows"
+  "dms.navigation.workflows": "Workflows",
+  "dms.DmsCompany.actions.removeOrphans": "Delete expired documents without reference",
+  "dms.DmsCompany.actions.removeOrphans.confirm": "Permanently delete filed documents of this company code that no longer have a reference and whose retention period has expired?",
+  "dms.DmsDocType.fields.orphan_retention": "Retention without reference",
+  "dms.DmsDocType.fields.orphan_retention.short": "Retention w/o ref.",
+  "dms.DmsDocType.fields.orphan_retention.help": "When the last reference of a document is removed (e.g. “Remove” in the Documents section of a process), this retention period applies from then on – e.g. 1 month. Afterwards “Delete expired documents without reference” at the company code deletes the document. Empty: the retention period stays. Only for document types without a legal retention obligation (no invoices, vouchers)."
 }

@@ -667,5 +667,10 @@
   "dms.navigation.ablageplan": "归档计划",
   "dms.navigation.dokumente": "文档",
   "dms.navigation.einstellungen": "设置",
-  "dms.navigation.workflows": "工作流"
+  "dms.navigation.workflows": "工作流",
+  "dms.DmsCompany.actions.removeOrphans": "删除无关联的过期文档",
+  "dms.DmsCompany.actions.removeOrphans.confirm": "永久从归档中删除本公司代码下已无关联且保管期限已过的已归档文档？",
+  "dms.DmsDocType.fields.orphan_retention": "无关联时的保管期限",
+  "dms.DmsDocType.fields.orphan_retention.short": "无关联期限",
+  "dms.DmsDocType.fields.orphan_retention.help": "当文档的最后一个关联被移除时（例如在流程的“文档”部分点击“移除”），自此适用该保管期限，例如 1 个月。之后可在公司代码处通过“删除无关联的过期文档”删除该文档。留空：保管期限不变。仅用于无法定保管义务的文档类型（不适用于发票、凭证）。"
 }

@@ -157,6 +157,10 @@ table "dms__doc_type" {
   column "file_accounts" {
     type = text` + opt + `
   }
+  # seit 0.38.0: Ablagefrist, wenn der letzte Bezug entfällt (leer = Frist bleibt)
+  column "orphan_retention" {
+    type = text` + opt + `
+  }
   column "sort_order" {
     type    = bigint
     default = 0

@@ -808,26 +808,34 @@ func (m *Module) removeAction(ctx context.Context, req sdk.Request) (sdk.Respons
 	if until >= today() {
 		return sdk.Response{}, crud.Invalid("Dokument %s ist bis %s aufzubewahren", d.Name, until)
 	}
-	a, err := m.archiveByCode(ctx, d.Archive)
-	if err != nil {
+	if err := m.removeFiled(ctx, d); err != nil {
 		return sdk.Response{}, err
 	}
+	return sdk.Response{Payload: map[string]any{"message": "Gelöscht: " + d.Name}}, nil
+}
+
+// removeFiled: Datei aus dem Archiv, Dokument „gelöscht“, Verweise weg (Frist prüft der Aufrufer).
+func (m *Module) removeFiled(ctx context.Context, d *docRow) error {
+	a, err := m.archiveByCode(ctx, d.Archive)
+	if err != nil {
+		return err
+	}
 	if err := a.Remove(d.Location); err != nil {
-		return sdk.Response{}, err
+		return err
 	}
 	call := sdk.CallFromContext(ctx)
 	if _, err := m.db.Exec(ctx, `UPDATE dms__document SET status = ?, removed_at = ?, removed_by = ? WHERE id = ?`,
 		stRemoved, now(), nilIfEmpty(call.UserID), d.ID); err != nil {
-		return sdk.Response{}, err
+		return err
 	}
 	refs, err := m.activeRefs(ctx, d.ID)
 	if err != nil {
-		return sdk.Response{}, err
+		return err
 	}
 	for _, r := range refs {
 		m.detachRef(ctx, r)
 	}
-	return sdk.Response{Payload: map[string]any{"message": "Gelöscht: " + d.Name}}, nil
+	return nil
 }
 
 // --- Bezüge ------------------------------------------------------------------------------
@@ -873,6 +881,7 @@ func (m *Module) documentRef() *crud.Entity {
 				return nil, err
 			}
 			m.refreshSearch(ctx, crud.Str(rec["document_id"]))
+			m.afterRefRemoved(ctx, crud.Str(rec["document_id"]), crud.Str(rec["object"])+" "+crud.Str(rec["object_key"]))
 			return map[string]any{"doc_ref_id": nil}, nil
 		},
 	}
