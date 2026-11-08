@@ -418,8 +418,11 @@ var typeDefaults = []typeDef{
 		keyBy: keyObject, rhythm: rhDaily, pattern: "Haus {name}",
 		keysCall: "Contract.tenantBuildings", exportCall: "Building.exportProperty", participantsCall: "Contract.buildingTenants", appModule: "mieter", scope: "MIETER_APP",
 		grantRole: "MIETER", grantRule: ruleParties,
-		rules: []ruleDef{{no: 10, name: "verknüpft mit dem Gebäude", refParam: "building", refObject: "Building"}},
-		note:  "Je Gebäude ein Dataset mit objekt.json (Ansprechpartner, Notdienst, Aushänge) für alle Mieter mit gültigem Vertrag im Haus."},
+		// seit 0.13.1: nur Mieterinformationen – „verknüpft mit dem Gebäude“ allein brächte alle Unterlagen
+		// des Hauses (Verträge, Rechnungen, Bescheide) zu den Mietern
+		rules: []ruleDef{{no: 10, name: "Mieterinformationen zum Gebäude (z. B. Hausordnung)", docType: "TENANT_INFO", refParam: "building", refObject: "Building"}},
+		note: "Je Gebäude ein Dataset mit objekt.json (Ansprechpartner, Notdienst, Aushänge) für alle Mieter mit gültigem Vertrag im Haus; " +
+			"dazu die mit dem Gebäude verknüpften Dokumente der Art Mieterinformation (TENANT_INFO)."},
 	// seit 0.13.0: Modul „Aushang“ – Aushänge je Haus an die aktuellen Mieter, bei jeder Änderung
 	{code: "AUSHANG", name: "Mieter-App: Aushänge (je Gebäude)", folder: "", file: "{belegdatum}_{titel}", sort: "DATE",
 		keyBy: keyObject, rhythm: rhChange, pattern: "Aushänge {name}",
