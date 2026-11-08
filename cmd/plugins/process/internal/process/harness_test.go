@@ -24,16 +24,17 @@ type testHost struct {
 	db    *sql.DB
 	rules map[string][]sdk.GrantRule
 	// Partnermodul (Attrappe): Name je Partner.
-	partners  map[string]string
-	refs      map[string]bool // Object|Buchungskreis|Schlüssel anderer Module
-	events    []map[string]any
-	transfers []map[string]any            // DmsDocument.transfer
-	texts     []map[string]any            // Texts.list (alle Datensätze)
-	renders   []map[string]any            // Template.render
-	stored    []map[string]any            // DmsDocument.store
-	addRefs   []map[string]any            // DmsDocument.addRef
-	records   map[string]map[string]any   // Object|Schlüssel → Datensatz (get mit Feldern)
-	dmsByRef  map[string][]map[string]any // DmsDocument.list: Bezug → Dokumente
+	partners   map[string]string
+	refs       map[string]bool // Object|Buchungskreis|Schlüssel anderer Module
+	events     []map[string]any
+	transfers  []map[string]any            // DmsDocument.transfer
+	texts      []map[string]any            // Texts.list (alle Datensätze)
+	renders    []map[string]any            // Template.render
+	stored     []map[string]any            // DmsDocument.store
+	addRefs    []map[string]any            // DmsDocument.addRef
+	catObjects []map[string]any            // DmsCategoryObject.create
+	records    map[string]map[string]any   // Object|Schlüssel → Datensatz (get mit Feldern)
+	dmsByRef   map[string][]map[string]any // DmsDocument.list: Bezug → Dokumente
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -115,6 +116,17 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "DmsDocument.store":
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("DOC-%d", len(h.stored)), "name": "VG_" + fmt.Sprint(len(h.stored))}}, nil
+	case "DmsDocType.get":
+		return sdk.Response{Payload: map[string]any{"code": p["id"], "category": "OTHER"}}, nil
+	case "DmsCategoryObject.list":
+		items := []any{}
+		for _, c := range h.catObjects {
+			items = append(items, c)
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "DmsCategoryObject.create":
+		h.catObjects = append(h.catObjects, p["data"].(map[string]any))
+		return sdk.Response{Payload: p["data"]}, nil
 	case "DmsDocument.addRef":
 		h.addRefs = append(h.addRefs, p)
 		return sdk.Response{Payload: map[string]any{"message": "Bezug hinzugefügt"}}, nil

@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -96,7 +97,7 @@ func (m *Module) report() *crud.Entity {
 		},
 		NoCreate: true,
 		Routes:   map[string]module.HandlerFunc{"appReport": m.appReportAction},
-		Access: &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
+		Access:   &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
 		},
@@ -146,7 +147,51 @@ func (m *Module) reportSetting() *crud.Entity {
 				Help: "Beim Zuordnen kommt der Partner des Meldenden mit dieser Rolle an den Vorgang – so sieht er ihn im Modul „Vorgänge“ der App (Bezugsregel BETEILIGTE). Leer = nicht eintragen."},
 		},
 		Access: &crud.Access{Object: processObject, CompanyCode: "company_code"},
+		Validate: func(ctx context.Context, rec, old crud.Record) error {
+			return m.ensureReportRefObject(ctx, strings.TrimSpace(crud.Str(rec["doc_type"])))
+		},
 	}
+}
+
+// ensureReportRefObject: Das DMS nimmt Bezüge nur auf Objects an, die es kennt –
+// „Meldung aus der App“ wird bei der Kategorie der Dokumentart angemeldet
+// (Dokumentkategorien → Kaufmännische Objekte), falls noch nicht geschehen.
+func (m *Module) ensureReportRefObject(ctx context.Context, docType string) error {
+	if docType == "" {
+		return nil
+	}
+	resp, err := m.services.Call(ctx, "DmsDocType", "get", map[string]any{"id": docType})
+	if err != nil {
+		if errors.Is(err, sdk.ErrUnimplemented) || errors.Is(err, sdk.ErrUnavailable) {
+			return nil // ohne DMS nichts anzumelden
+		}
+		if errors.Is(err, sdk.ErrNotFound) {
+			return crud.Invalid("Dokumentart %s gibt es nicht", docType)
+		}
+		return err
+	}
+	var dt struct {
+		Category string `json:"category"`
+	}
+	_ = sdk.Decode(resp.Payload, &dt)
+	resp, err = m.services.Call(ctx, "DmsCategoryObject", "list", map[string]any{"query": map[string]any{"object": reportObject}})
+	if err != nil {
+		return err
+	}
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	_ = sdk.Decode(resp.Payload, &list)
+	if len(list.Items) > 0 || dt.Category == "" {
+		return nil
+	}
+	_, err = m.services.Call(ctx, "DmsCategoryObject", "create", map[string]any{"data": map[string]any{
+		"category": dt.Category, "object": reportObject, "label": "Meldung aus der App", "list_action": "list",
+		"partner_field": "partner_id", "title_field": "subject", "can_create": false, "sort_order": 90}})
+	if err != nil {
+		return fmt.Errorf("Meldungen aus der App im DMS anmelden (Dokumentkategorie %s): %w", dt.Category, err)
+	}
+	return nil
 }
 
 type reportSettings struct {
