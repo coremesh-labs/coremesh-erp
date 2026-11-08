@@ -499,6 +499,11 @@ func (m *Module) reportToProcess(ctx context.Context, cc, id, pid string, only i
 	if err != nil || row == nil {
 		return n, err
 	}
+	if only > 0 { // später nachgereicht: ohne Zutun im Vorgang
+		if err := m.markReaction(ctx, cc, pid, "Meldung aus der App ("+firstNonEmpty(author, "Teilnehmer")+")", false); err != nil {
+			return n, err
+		}
+	}
 	for _, u := range uniq(crud.Str(row[1]), crud.Str(row[2])) {
 		if err := m.notify(ctx, cc, u, pid, noticeAppNote, "Meldung aus der App ("+firstNonEmpty(author, "Teilnehmer")+"): "+crud.Str(row[0])); err != nil {
 			return n, err

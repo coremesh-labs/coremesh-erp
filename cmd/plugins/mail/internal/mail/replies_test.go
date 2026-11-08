@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -43,11 +44,29 @@ func TestReplyFiled(t *testing.T) {
 	if n := w.count("SELECT COUNT(*) FROM mail__message WHERE subject = 'AW: Dach 1'"); n != 0 {
 		t.Fatal("Antwort noch in der Liste")
 	}
+	if last := w.h.entries[len(w.h.entries)-1]; !strings.Contains(fmt.Sprint(last["reaction"]), "Antwort per Mail von Valentin") {
+		t.Fatalf("Reaktion am Vorgang: %v", last)
+	}
+	notes := w.must(noticeObject, "list", map[string]any{"query": map[string]any{"company_code": "2000"}})
+	if items, _ := notes["items"].([]any); len(items) != 1 || items[0].(map[string]any)["ack_process"] != "SM-2026-0007" {
+		t.Fatalf("Zur Kenntnis: %v", notes)
+	}
 	// Antwort auf die Antwort (schon zum Vorgang abgelegt) – ebenfalls
 	reply("2", "antwort-1@example.org")
 	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
 	if s := w.str("SELECT COALESCE(refs, '') FROM mail__seen WHERE subject = 'AW: Dach 2'"); !strings.Contains(s, "Process SM-2026-0007") {
 		t.Fatalf("Kette: %q", s)
+	}
+	// zur Kenntnis genommen: erst die zweite nimmt die Marke am Vorgang weg
+	sid := w.str("SELECT seen_id FROM mail__seen WHERE subject = 'AW: Dach 1'")
+	w.must(noticeObject, "ack", map[string]any{"id": "2000|" + sid})
+	if len(w.h.seenProcs) != 0 {
+		t.Fatalf("Vorgang zu früh: %v", w.h.seenProcs)
+	}
+	sid = w.str("SELECT seen_id FROM mail__seen WHERE subject = 'AW: Dach 2'")
+	r = w.must(noticeObject, "ack", map[string]any{"id": "2000|" + sid})
+	if len(w.h.seenProcs) != 1 || !strings.Contains(r["message"].(string), "auch am Vorgang SM-2026-0007") {
+		t.Fatalf("Vorgang: %v / %v", w.h.seenProcs, r["message"])
 	}
 	// abgeschaltet
 	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"no_reply_file": true}})

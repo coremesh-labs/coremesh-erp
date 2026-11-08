@@ -229,7 +229,7 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	if process != "" {
 		resp, err := m.services.Call(ctx, "Process", "mailEntry", map[string]any{"company_code": cc, "object_id": process, "kind": b.EntryKind,
 			"text": entryText(row, pm) + "\n\nIm DMS: " + docName, "author": firstNonEmpty(row.SenderName, row.SenderEmail), "ref": "mail:" + row.Seen + ":" + row.Path,
-			"event_at": eventAt(row.Date), "document_id": docID})
+			"event_at": eventAt(row.Date), "document_id": docID, "reaction": crud.Str(d[reactionKey])})
 		if err != nil {
 			return "", fmt.Errorf("Verlauf im Vorgang %s: %w", process, err)
 		}
@@ -254,6 +254,9 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 		labels = append(labels, r.Label)
 	}
 	upd := map[string]any{"decision": decDone, "refs": nilIfEmpty(strings.Join(labels, ", ")), "documents": strings.Join(docs, ", ")}
+	if crud.Str(d[reactionKey]) != "" { // selbst abgelegt: in „Zur Kenntnis“
+		upd["ack_status"], upd["ack_process"] = ackNew, nilIfEmpty(process)
+	}
 	if del {
 		upd["delete_status"], upd["delete_reason"] = delMarked, "verarbeitet"
 		done = append(done, "zum Löschen im Postfach vorgemerkt"+deleteHint(b))

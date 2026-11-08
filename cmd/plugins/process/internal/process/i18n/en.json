@@ -420,5 +420,16 @@
   "process.Process.fields.sub_subject": "Subject",
   "process.Process.fields.sub_subject.help": "Prefilled with the subject of this process – add the trade or part, e.g. “… – electrical”.",
   "process.Process.fields.sub_type": "Process type",
-  "process.Process.fields.sub_type.help": "Prefilled with the type of this process. With another type the steps come from its step template."
+  "process.Process.fields.sub_type.help": "Prefilled with the type of this process. With another type the steps come from its step template.",
+  "process.Process.actions.seen": "Acknowledged",
+  "process.Process.fields.reaction_at": "Reaction on",
+  "process.Process.fields.reaction_new": "New reaction",
+  "process.Process.fields.reaction_new.help": "Something new arrived in the history without your doing: a reply filed automatically by mail, a note or report from the app. “Acknowledged” or an own entry removes the mark.",
+  "process.Process.fields.reaction_new.short": "New",
+  "process.Process.fields.reaction_note": "Last reaction",
+  "process.Process.fields.reaction_note.short": "Reaction",
+  "process.ProcessNotice.options.kind.REACTION": "New reaction",
+  "process.ProcessView.fields.reaction_only": "Only with new reaction",
+  "process.ProcessView.fields.reaction_only.help": "Only processes whose history received something new without your doing (reply by mail, note or report from the app) that nobody has acknowledged yet.",
+  "process.ProcessView.fields.reaction_only.short": "New reaction"
 }

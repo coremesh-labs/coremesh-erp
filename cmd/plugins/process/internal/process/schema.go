@@ -176,6 +176,10 @@ table "process__view" {
     type    = boolean
     default = false
   }
+  column "reaction_only" {
+    type    = boolean
+    default = false
+  }
   column "sort_order" {
     type    = bigint
     default = 0
@@ -201,11 +205,16 @@ table "process__process" {
   column "status"       { type = text }` +
 	optional("short_name", "perspective", "description", "priority", "assignee", "deputy", "partner_id", "contract_id", "object_id",
 		"entity_id", "asset_id", "parent_id", "waiting_for", "next_step", "resolution", "closed_by", "last_activity", "created_by", "changed_at", "changed_by",
-		"building_id", "notice_from", "notice_to") + // seit 0.7.0: Gebäude, Aushang von/bis (JJJJ-MM-TTTHH:MM)
+		"building_id", "notice_from", "notice_to", // seit 0.7.0: Gebäude, Aushang von/bis (JJJJ-MM-TTTHH:MM)
+		"reaction_at", "reaction_note") + // seit 0.16.0: letzte Reaktion
 	dateCols("event_date", "opened_on", "ack_due", "acknowledged_on", "answer_due", "follow_up", "next_due", "sub_due", "closed_on") + `
   column "escalation" {
     type    = bigint
     default = 0
+  }
+  column "reaction_new" {
+    type    = boolean
+    default = false
   }
   primary_key { columns = [column.company_code, column.process_id] }
   index "process__process_due" {

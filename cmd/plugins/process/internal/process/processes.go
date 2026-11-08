@@ -30,7 +30,7 @@ func (m *Module) process() *crud.Entity {
 		Object: processObject, Title: "Vorgänge", Icon: "icon-inbox", Table: "process__process", Section: "Vorgänge",
 		Keys: []string{"company_code", "process_id"}, TitleField: "subject",
 		Order:     "next_due IS NULL, next_due, process_id",
-		Filters:   []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id"},
+		Filters:   []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id", "reaction_new"},
 		FilterCtx: map[string]func(context.Context, any) (string, []any, error){"view": m.viewFilter},
 		Search:    []string{"process_id", "subject", "description", "waiting_for"},
 		Events:    true, CompanyCodeField: "company_code", EventFields: []string{"process_type", "status", "assignee", "next_due"},
@@ -45,6 +45,10 @@ func (m *Module) process() *crud.Entity {
 			{Key: "signal", Label: "Frist", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "next_due", Label: "Nächste Frist", Short: "Fällig", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "next_step", Label: "Nächster Schritt", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "reaction_new", Label: "Neue Reaktion", Short: "Neu", Type: tBool, Listable: true, ReadOnly: true,
+				Help: "Im Verlauf ist ohne eigenes Zutun etwas Neues: eine selbst abgelegte Antwort per Mail, eine Anmerkung oder Meldung aus der App. „Zur Kenntnis genommen“ oder ein eigener Eintrag nimmt die Marke weg."},
+			{Key: "reaction_note", Label: "Letzte Reaktion", Short: "Reaktion", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "reaction_at", Label: "Reaktion am", Type: tText, ReadOnly: true},
 			{Key: "sub_due", Label: "Nächste Frist der Teilvorgänge", Short: "Teilvorgänge fällig", Type: tDate, ReadOnly: true},
 			{Key: "status", Label: "Status", Type: tText, Listable: true, Lookup: catalogLookup("ProcessStatus")},
 			{Key: "priority", Label: "Priorität", Type: tText, Lookup: catalogLookup("ProcessPriority")},
@@ -104,6 +108,8 @@ func (m *Module) process() *crud.Entity {
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "note", Label: "Eintrag …", Record: true, Fields: []string{"entry_kind", "entry_when", "entry_text", "new_follow_up"}},
 				Handle: m.noteAction},
+			{ActionConfig: metamodel.ActionConfig{Name: actSeen, Label: "Zur Kenntnis genommen", Icon: "icon-check", Record: true, Bulk: true},
+				Handle: m.seenAction},
 			{ActionConfig: metamodel.ActionConfig{Name: actMail, Label: "E-Mail schreiben …", Record: true, FormState: true,
 				Fields: mailFieldKeys}, Handle: m.mailAction},
 			{ActionConfig: metamodel.ActionConfig{Name: actSubProcess, Label: "Teilvorgang anlegen …", Record: true, FormState: true,
@@ -653,6 +659,9 @@ func (m *Module) noteAction(ctx context.Context, req sdk.Request) (sdk.Response,
 			}
 		}
 		if err := m.addEntryAt(ctx, cc, id, kind, text, userOf(ctx), at); err != nil {
+			return err
+		}
+		if _, err := m.clearReaction(ctx, cc, id); err != nil { // eigener Eintrag: Reaktion gesehen
 			return err
 		}
 		return m.refresh(ctx, cc, id)

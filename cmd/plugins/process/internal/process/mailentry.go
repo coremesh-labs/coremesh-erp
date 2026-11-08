@@ -28,6 +28,7 @@ func (m *Module) mailEntryAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		Author      string `json:"author"`
 		Ref         string `json:"ref"`
 		EventAt     string `json:"event_at"`
+		Reaction    string `json:"reaction"` // seit 0.16.0: ohne Zutun abgelegt (z. B. Antwort) – Text der Marke „neue Reaktion“
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
@@ -78,6 +79,11 @@ func (m *Module) mailEntryAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		}
 		if err := m.journal(ctx, cc, id, "ENTRY", map[string]any{"kind": kind, "author": in.Author, "source": "mail"}); err != nil {
 			return err
+		}
+		if r := strings.TrimSpace(in.Reaction); r != "" {
+			if err := m.markReaction(ctx, cc, id, r, true); err != nil {
+				return err
+			}
 		}
 		if err := m.touch(ctx, cc, id); err != nil {
 			return err

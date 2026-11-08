@@ -46,6 +46,7 @@ const Name = "mail"
 const (
 	mailboxObject = "MailMailbox"
 	seenObject    = "MailSeen"
+	noticeObject  = "MailNotice"
 	messageObject = "MailMessage"
 	partObject    = "MailPart"
 	setupObject   = "MailSetup"
@@ -88,7 +89,7 @@ var (
 // New erzeugt das Modul.
 func New() *Module {
 	m := &Module{now: time.Now, dial: mailbox.Dial, smtp: sendSMTP, fillAt: map[string]time.Time{}, http: &http.Client{Timeout: 30 * time.Second}, tokens: map[string]token{}}
-	m.set = crud.NewSet(m.mailbox(), m.message(), m.outgoing(), m.part(), m.seen(), m.rule(), m.snippet(), m.target(), m.handling(), m.fileRule())
+	m.set = crud.NewSet(m.mailbox(), m.message(), m.notice(), m.outgoing(), m.part(), m.seen(), m.rule(), m.snippet(), m.target(), m.handling(), m.fileRule())
 	return m
 }
 
