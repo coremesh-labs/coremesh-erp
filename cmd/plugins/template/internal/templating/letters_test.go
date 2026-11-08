@@ -222,3 +222,12 @@ func TestHeatCostInfoExample(t *testing.T) {
 		`{\footnotesize +200,0\,\%}`, `{\footnotesize -17,6\,\%}`, `Kaltwasser (m³)`, `{\footnotesize keine Werte}`,
 		`\textcolor{viMonth}{\rule{49mm}{2.2mm}}`, `von 52,60 m²`, `ersetzt nicht die jährliche Heizkostenabrechnung`, `www.verbraucherzentrale-energieberatung.de`)
 }
+
+func TestAppInvitationExample(t *testing.T) {
+	tex := exampleTex(t, "APP_INVITATION")
+	mustContain(t, tex, `{scrlttr2}`, `\setkomavar{subject}{Ihre Einladung zur App – Einladungscode}`, `\opening{Sehr geehrte Frau Gretchen,}`,
+		`{\LARGE\ttfamily 7KQ4-M9TX-2HPA}\par`, `\includegraphics[width=32mm]{code-1.png}`, `per E-Mail an gretchen@example.org geschickt`,
+		`Die Einladung gilt für \textbf{ein Gerät}`, `\textbf{29. November 2026}`, `telefonisch unter 0341 123456 oder per E-Mail an faust@faust.example`,
+		`\setkomavar{subject}{Ihre Einladung zur App – Einladungslink}`, `\includegraphics[width=32mm]{link-2.png}`, `den Einladungscode erhalten Sie mit getrennter Post`,
+		`QR-Code im Brief mit dem Einladungslink scannen`)
+}

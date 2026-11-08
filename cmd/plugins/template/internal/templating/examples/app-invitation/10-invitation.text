@@ -1,0 +1,82 @@
+<<- /* Einladung zur App (Datenformat export.invitation/1, Modul Sichten, „Einladen …“ am
+       Teilnehmer). Kette: app-invitation → letter → letter-class → latex-basis.
+       Je Brief (letters) eine Art:
+         kind = "code"  Brief mit dem Einladungscode (Text und QR-Code); der Link kommt
+                        per Mail (link_by = "mail", link_to = Adresse) oder mit getrennter
+                        Post (link_by = "letter");
+         kind = "link"  Brief mit dem Einladungslink (Text und QR-Code), der Code kommt mit
+                        getrennter Post.
+       Felder je Brief: sender, recipient, subject, participant, kind, link_lines (Link in
+       Stücken), link_qr (Bild), code, code_qr (Bild), masked (Aktenfassung: Code und
+       Code-QR ausgeblendet), valid_until, link_by, link_to, contact {PHONE, EMAIL}.
+
+       Blöcke: Inhalt, Einleitung, Teil (Link bzw. Code), Schritte, EinGeraet, Gueltig,
+       Kontakt. */ ->>
+<< define "LetterPreamble" >>
+\newcommand{\invbox}[1]{\par\medskip\noindent\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{#1}}\par\medskip}
+<< end >>
+
+<< define "Inhalt" >>
+<< template "Einleitung" . >>
+
+<< template "Teil" . >>
+<< template "Schritte" . >>
+<< template "EinGeraet" . >>
+<< template "Gueltig" . >>
+<< template "Kontakt" . >>
+<< end >>
+
+<< define "Einleitung" >>
+<< if eq .kind "code" >>
+wir laden Sie ein, unsere App zu nutzen: Dort finden Sie Ihre Unterlagen, Aushänge und Nachrichten von uns, auch unterwegs.
+Für die Einrichtung brauchen Sie zwei Teile: den \textbf{Einladungslink} und den \textbf{Einladungscode}.
+Mit diesem Brief erhalten Sie den Einladungscode.
+<< if eq .link_by "mail" >>Den Einladungslink haben wir Ihnen per E-Mail<< with .link_to >> an << tex . >><< end >> geschickt.
+<< else >>Den Einladungslink erhalten Sie mit getrennter Post.<< end >>
+<< else >>
+wir laden Sie ein, unsere App zu nutzen: Dort finden Sie Ihre Unterlagen, Aushänge und Nachrichten von uns, auch unterwegs.
+Für die Einrichtung brauchen Sie zwei Teile: den \textbf{Einladungslink} und den \textbf{Einladungscode}.
+Mit diesem Brief erhalten Sie den Einladungslink; den Einladungscode erhalten Sie mit getrennter Post.
+<< end >>
+<< end >>
+
+<< define "Teil" >>
+\invbox{\begin{minipage}[t]{\dimexpr\linewidth-38mm\relax}\vspace{0pt}
+<< if eq .kind "code" >>\textbf{Ihr Einladungscode}\par\medskip
+{\LARGE\ttfamily << if .masked >>••••-••••-••••<< else >><< tex .code >><< end >>}\par\medskip
+{\footnotesize Eintippen oder den QR-Code mit dem Handy scannen.}\par
+<< else >>\textbf{Ihr Einladungslink}\par\medskip
+{\footnotesize\ttfamily << range .link_lines >><< tex . >>\par
+<< end >>}\smallskip
+{\footnotesize Am einfachsten: den QR-Code mit dem Handy scannen.}\par
+<< end >>\end{minipage}\hfill
+\begin{minipage}[t]{34mm}\vspace{0pt}\raggedleft
+<< if eq .kind "code" >><< if and .code_qr (not .masked) >>\includegraphics[width=32mm]{<< image .code_qr >>}<< else >>{\footnotesize (Aktenfassung ohne Code)}<< end >>
+<< else >><< with .link_qr >>\includegraphics[width=32mm]{<< image . >>}<< end >><< end >>
+\end{minipage}}
+<< end >>
+
+<< define "Schritte" >>
+\textbf{So richten Sie die App ein}
+\begin{enumerate}\itemsep0pt
+\item Öffnen Sie den Einladungslink auf Ihrem Handy (<< if eq .link_by "mail" >>in der E-Mail antippen oder den QR-Code in der E-Mail scannen<< else >>QR-Code im Brief mit dem Einladungslink scannen<< end >>).
+\item Geben Sie den Einladungscode ein oder scannen Sie den QR-Code des Codes. Die Reihenfolge ist gleich – die App wartet auf den zweiten Teil.
+\item Legen Sie, wenn die App danach fragt, eine PIN fest. Danach erscheint Ihre Startseite. Tipp: Fügen Sie die App zum Startbildschirm hinzu (Menü des Browsers).
+\end{enumerate}
+<< end >>
+
+<< define "EinGeraet" >>
+\textbf{Wichtig:} Die Einladung gilt für \textbf{ein Gerät}. Nach der Einrichtung ist sie verbraucht und lässt sich auf einem weiteren Gerät nicht noch einmal verwenden.
+Möchten Sie die App auch auf einem anderen Gerät nutzen (z.\,B. Tablet oder Computer), wenden Sie sich bitte an uns – Sie erhalten dann eine eigene Einladung.
+Bewahren Sie den Code bis zur Einrichtung sorgfältig auf und geben Sie ihn nicht weiter.
+<< end >>
+
+<< define "Gueltig" >><< with .valid_until >>
+Die Einladung ist gültig bis zum \textbf{<< fmtDateLong . >>}. Danach schicken wir Ihnen gern eine neue.
+<< end >><< end >>
+
+<< define "Kontakt" >>
+<<- $c := .sender.contact >><< if $c >><< if or $c.PHONE $c.EMAIL >>
+Bei Fragen erreichen Sie uns<< with $c.PHONE >> telefonisch unter << tex . >><< end >><< if and $c.PHONE $c.EMAIL >> oder<< end >><< with $c.EMAIL >> per E-Mail an << tex . >><< end >>.
+<< end >><< end >>
+<<- end >>
