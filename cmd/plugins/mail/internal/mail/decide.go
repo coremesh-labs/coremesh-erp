@@ -145,8 +145,9 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 			return "", crud.Invalid("In der Mail sind noch %d weitergeleitete Mail(s) offen – bitte zuerst diese zuordnen bzw. als irrelevant markieren", n)
 		}
 	}
-	del := (toBool(d["sel_delete"]) || b.AfterFile == afterMark) && row.Parent == ""
-	move := !del && b.AfterFile == afterMove && row.Parent == ""
+	inbox := row.Parent == "" && row.Dir != dirOut // „Nach dem Ablegen“ nur für empfangene Mails
+	del := (toBool(d["sel_delete"]) && row.Parent == "") || (b.AfterFile == afterMark && inbox)
+	move := !del && b.AfterFile == afterMove && inbox
 	if b.DocType == "" {
 		return "", crud.Invalid("Postfach %s: Dokumentart der Mail im DMS fehlt (Einstellung am Postfach)", b.Code)
 	}
