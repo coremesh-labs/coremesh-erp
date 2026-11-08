@@ -239,6 +239,8 @@ func (m *Module) view() *crud.Entity {
 			{Key: "overdue_only", Label: "Nur überfällige", Short: "Überfällig", Type: tBool},
 			{Key: "escalated_only", Label: "Nur eskalierte", Short: "Eskaliert", Type: tBool},
 			{Key: "idle_days", Label: "Ohne Bewegung seit mindestens … Tagen", Short: "Ohne Bewegung", Type: tNum},
+			{Key: "reaction_only", Label: "Nur mit neuer Reaktion", Short: "Neue Reaktion", Type: tBool,
+				Help: "Nur Vorgänge, in deren Verlauf ohne eigenes Zutun etwas Neues gekommen ist (Antwort per Mail, Anmerkung oder Meldung aus der App) und die noch niemand zur Kenntnis genommen hat."},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
@@ -271,7 +273,7 @@ func (m *Module) view() *crud.Entity {
 // viewFilter: Bedingung der Sicht code für die Vorgangsliste (FilterCtx).
 func (m *Module) viewFilter(ctx context.Context, v any) (string, []any, error) {
 	code := trimUpper(v)
-	row, err := m.one(ctx, `SELECT company_code, only_mine, status_kinds, types, perspective, due_days, overdue_only, escalated_only, idle_days
+	row, err := m.one(ctx, `SELECT company_code, only_mine, status_kinds, types, perspective, due_days, overdue_only, escalated_only, idle_days, reaction_only
 		FROM process__view WHERE code = ? AND is_active = ? ORDER BY company_code`, code, true)
 	if err != nil {
 		return "", nil, err
@@ -310,6 +312,9 @@ func (m *Module) viewFilter(ctx context.Context, v any) (string, []any, error) {
 	}
 	if row[8] != nil && crud.Str(row[8]) != "" {
 		add("(last_activity IS NULL OR last_activity < ?)", addDays(today, -toInt(row[8])))
+	}
+	if crud.AsBool(row[9]) {
+		add("reaction_new = ?", true)
 	}
 	return strings.Join(where, " AND "), args, nil
 }
@@ -541,6 +546,7 @@ var stepDefaults = map[string][]map[string]any{
 
 // viewDefaults: Sichten für Verwalter und Sachbearbeiter.
 var viewDefaults = []map[string]any{
+	{"code": "NEU_REAKTION", "name": "Neue Reaktionen", "reaction_only": true},
 	{"code": "MEINE_HEUTE", "name": "Meine – heute fällig und überfällig", "only_mine": true, "due_days": 0},
 	{"code": "MEINE", "name": "Meine offenen Vorgänge", "only_mine": true},
 	{"code": "MEINE_WARTEN", "name": "Meine – wartet auf …", "only_mine": true, "status_kinds": kindWaiting},

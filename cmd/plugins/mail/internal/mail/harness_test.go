@@ -22,6 +22,7 @@ import (
 // testHost: SQLite, Rechte als Attrappe und die Dienste der anderen Module (Partner,
 // DMS, Vorgänge, Verträge) als Attrappe mit Protokoll der Aufrufe.
 type testHost struct {
+	seenProcs []string // Process.seen
 	db      *sql.DB
 	rules   map[string][]sdk.GrantRule
 	missing map[string]bool // Objects ohne Modul (Private Edition)
@@ -171,6 +172,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "Process.mailEntry":
 		h.entries = append(h.entries, p)
 		return sdk.Response{Payload: map[string]any{"entry_no": len(h.entries), "message": "Vorgang " + fmt.Sprint(p["object_id"]) + ": Mail im Verlauf"}}, nil
+	case "Process.seen":
+		h.seenProcs = append(h.seenProcs, fmt.Sprint(p["id"]))
+		return sdk.Response{Payload: map[string]any{"message": "zur Kenntnis"}}, nil
 	case "Process.create":
 		h.created = append(h.created, data)
 		id := fmt.Sprintf("TB-2026-%04d", len(h.created))

@@ -420,5 +420,16 @@
   "process.Process.fields.sub_subject": "主题",
   "process.Process.fields.sub_subject.help": "预填本流程的主题——补充工种或部分，例如“… – 电气”。",
   "process.Process.fields.sub_type": "流程类型",
-  "process.Process.fields.sub_type.help": "预填本流程的类型。选择其他类型时，步骤来自该类型的步骤模板。"
+  "process.Process.fields.sub_type.help": "预填本流程的类型。选择其他类型时，步骤来自该类型的步骤模板。",
+  "process.Process.actions.seen": "已知悉",
+  "process.Process.fields.reaction_at": "回应时间",
+  "process.Process.fields.reaction_new": "新回应",
+  "process.Process.fields.reaction_new.help": "历史中出现了非本人操作的新内容：自动归档的邮件回复、来自应用的备注或报告。“已知悉”或自己添加记录会取消该标记。",
+  "process.Process.fields.reaction_new.short": "新",
+  "process.Process.fields.reaction_note": "最近回应",
+  "process.Process.fields.reaction_note.short": "回应",
+  "process.ProcessNotice.options.kind.REACTION": "新回应",
+  "process.ProcessView.fields.reaction_only": "仅含新回应",
+  "process.ProcessView.fields.reaction_only.help": "仅显示历史中出现非本人操作的新内容（邮件回复、应用备注或报告）且尚无人知悉的流程。",
+  "process.ProcessView.fields.reaction_only.short": "新回应"
 }

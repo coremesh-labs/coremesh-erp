@@ -420,5 +420,16 @@
   "process.Process.fields.sub_subject": "Betreff",
   "process.Process.fields.sub_subject.help": "Vorbelegt mit dem Betreff dieses Vorgangs – um das Gewerk bzw. den Teil ergänzen, z. B. „… – Elektro“.",
   "process.Process.fields.sub_type": "Vorgangsart",
-  "process.Process.fields.sub_type.help": "Vorbelegt mit der Art dieses Vorgangs. Bei einer anderen Art kommen die Schritte aus deren Schrittvorlage."
+  "process.Process.fields.sub_type.help": "Vorbelegt mit der Art dieses Vorgangs. Bei einer anderen Art kommen die Schritte aus deren Schrittvorlage.",
+  "process.Process.actions.seen": "Zur Kenntnis genommen",
+  "process.Process.fields.reaction_at": "Reaktion am",
+  "process.Process.fields.reaction_new": "Neue Reaktion",
+  "process.Process.fields.reaction_new.help": "Im Verlauf ist ohne eigenes Zutun etwas Neues: eine selbst abgelegte Antwort per Mail, eine Anmerkung oder Meldung aus der App. „Zur Kenntnis genommen“ oder ein eigener Eintrag nimmt die Marke weg.",
+  "process.Process.fields.reaction_new.short": "Neu",
+  "process.Process.fields.reaction_note": "Letzte Reaktion",
+  "process.Process.fields.reaction_note.short": "Reaktion",
+  "process.ProcessNotice.options.kind.REACTION": "Neue Reaktion",
+  "process.ProcessView.fields.reaction_only": "Nur mit neuer Reaktion",
+  "process.ProcessView.fields.reaction_only.help": "Nur Vorgänge, in deren Verlauf ohne eigenes Zutun etwas Neues gekommen ist (Antwort per Mail, Anmerkung oder Meldung aus der App) und die noch niemand zur Kenntnis genommen hat.",
+  "process.ProcessView.fields.reaction_only.short": "Neue Reaktion"
 }

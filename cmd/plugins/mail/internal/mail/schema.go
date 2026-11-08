@@ -138,7 +138,8 @@ table "mail__seen" {
     default = "NONE"
   }
   column "first_seen_at" { type = text }` + optional("folder_role", "provider_id", "message_ident", "mail_date", "sender", "subject", "reason",
-	"decided_at", "decided_by", "refs", "documents", "delete_reason", "deleted_at", "delete_error", "duplicate_of") + `
+	"decided_at", "decided_by", "refs", "documents", "delete_reason", "deleted_at", "delete_error", "duplicate_of",
+	"ack_status", "ack_process", "ack_at", "ack_by") + ` // seit 0.11.0: selbst abgelegt, zur Kenntnis
   primary_key { columns = [column.company_code, column.seen_id] }
   index "mail__seen_uid" {
     columns = [column.company_code, column.mailbox, column.folder, column.uid_validity, column.uid]

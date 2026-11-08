@@ -34,7 +34,8 @@ func (m *Module) fileReplies(ctx context.Context, b *box) (int, error) {
 		if err != nil {
 			continue
 		}
-		d := map[string]any{"sel_process": proc, "sel_note": "Antwort auf " + via}
+		d := map[string]any{"sel_process": proc, "sel_note": "Antwort auf " + via,
+			reactionKey: "Antwort per Mail von " + firstNonEmpty(row.SenderName, row.SenderEmail) + ": " + row.Subject}
 		if contract != "" {
 			d["sel_contract"] = contract
 		}
