@@ -73,10 +73,10 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "inline_limit_kb", Label: "Kleine Bilder bis … KB", Help: "Eingebettete Bilder bis zu dieser Größe (Logos u. Ä.) sind nicht vorausgewählt; Fotos von Zählerständen lassen sich trotzdem übernehmen.\nLeer = 20",
 				Short: "Bilder bis", Type: tNum, Group: "Arbeitsfenster"},
 			{Key: "after_file", Label: "Nach dem Ablegen", Short: "Nach Ablage", Type: tSel, Options: afterFileOptions, Group: "Aufräumen", Trigger: true,
-				Help: "Was mit einer Mail im Postfach geschieht, wenn sie abgelegt ist (Zuordnen, Ablegen, Nur ins DMS, Lesebestätigung): " +
+				Help: "Was mit einer empfangenen Mail im Postfach geschieht, wenn sie abgelegt ist (Zuordnen, Ablegen, Nur ins DMS, Lesebestätigung): " +
 					"„In den Ordner für Abgelegtes“ verschiebt sie beim nächsten Abruf dorthin (bei Gmail ein Label, die Mail bleibt erhalten); " +
 					"„Zum Löschen vormerken“ – „Vorgemerkte im Postfach löschen“ legt sie dann in den Papierkorb. „Im Posteingang lassen“ oder leer: sie bleibt dort. " +
-					"Beides braucht „Löschen im Postfach erlaubt“."},
+					"Beides braucht „Löschen im Postfach erlaubt“. Gesendete Mails bleiben in „Gesendet“."},
 			{Key: "file_folder", Label: "Ordner für Abgelegtes", Short: "Ordner Abgelegt", Type: tText, Group: "Aufräumen",
 				Help: "Name des Ordners bzw. Gmail-Labels, z. B. Abgelegt; fehlt er, wird er angelegt. Ohne Umlaute."},
 			{Key: "delete_allowed", Label: "Löschen im Postfach erlaubt", Help: "Nur vorgemerkte Mails und nur auf Knopfdruck („Vorgemerkte im Postfach löschen“); sie kommen in den Papierkorb des Postfachs", Short: "Löschen", Type: tBool, Listable: true, Group: "Aufräumen"},
