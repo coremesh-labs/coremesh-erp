@@ -49,6 +49,26 @@ Unbekannte Kennungen zeigen „Link ungültig“. Der Server holt `e/` ab und l�
 Gespeichert werden Kennung, Zeitpunkt, Browserkennung und Netzbetreiber, keine IP-Adresse. `k/` ist von außen
 nicht lesbar.
 
+## Sicherheit (seit export 0.18.0)
+
+Nach dem Update **worker.js im Dashboard ersetzen** (Workers → vuv → Code bearbeiten → Inhalt von
+`worker.js` einfügen → Deploy). Der alte Worker ignoriert die Signaturen.
+
+- Die App signiert jeden Abruf unter `i/`, `o/`, `m/` mit dem Schlüssel des Geräts (Kopfzeile
+  `X-CM1-Signatur`). coremesh legt die Liste der aktiven Geräte und die Regeln unter
+  `w/geraete.json` ab; gesperrte Geräte fehlen dort.
+- Einstellung am Ziel, Gruppe „Sicherheit“: **prüfen** (Standard: nur melden), **Pflicht**
+  (unsignierte Abrufe von `o/` und `m/` abweisen – erst einschalten, wenn alle Geräte die neue App
+  haben), **aus**; Zeitfenster für die Uhrzeit der Signatur; TLS-Abgleich (Fingerabdruck der
+  Verschlüsselungsverfahren je Gerät, 7 Tage Lernphase, danach nur Hinweise).
+- Auffälliges legt der Worker unter `s/` ab; coremesh holt es im Takt ab („Sicherheitsmeldungen“).
+  `w/` und `s/` liefert der Worker nie aus.
+- App-Dateien: `app/shell.sig` (Prüfsummen, vom Server signiert). Der Service Worker der App
+  übernimmt nur eine Fassung mit gültiger Signatur und meldet Abweichungen (Nachricht ALARM).
+- Grenze: das allererste Laden der App prüft niemand. Empfehlung: eigene Domain am Worker statt
+  `*.workers.dev` und in Cloudflare die Zertifikatsüberwachung (Certificate Transparency
+  Monitoring) einschalten – dann fällt ein fremd ausgestelltes Zertifikat auf.
+
 ## Alternativ mit wrangler (braucht Node.js)
 
     npx wrangler login

@@ -614,7 +614,7 @@ func (m *Module) writeModuleList(ctx context.Context, t *storeTgt, w storeWriter
 
 // deployApp: die mitgelieferte App in das App-Verzeichnis des Ziels entpacken (nur bei
 // neuer Fassung). Liefert true, wenn neu entpackt wurde.
-func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
+func (m *Module) deployApp(ctx context.Context, t *storeTgt, sk *serverKeys) (bool, error) {
 	var w storeWriter
 	prefix := ""
 	switch {
@@ -630,7 +630,12 @@ func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
 		return false, nil
 	}
 	sha := sha256Hex(bundledApp)
-	if t.appSHA == sha {
+	// seit 0.18.0: app/shell.sig – neu signieren, wenn der Signaturschlüssel wechselt
+	signedBy := ""
+	if r, err := m.one(ctx, "SELECT COALESCE(app_sig, '') FROM export__target WHERE company_code = ? AND code = ?", t.cc, t.code); err == nil && r != nil {
+		signedBy = crud.Str(r[0])
+	}
+	if t.appSHA == sha && (sk == nil || sk.signer == nil || signedBy == sk.signer.Name) {
 		if t.provider == providerR2 {
 			return false, nil
 		}
@@ -642,6 +647,7 @@ func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	files := map[string]string{}
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
 			continue
@@ -655,10 +661,22 @@ func (m *Module) deployApp(ctx context.Context, t *storeTgt) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		files[f.Name] = sha256Hex(b)
 		if err := w.put(prefix+f.Name, b); err != nil {
 			return false, fmt.Errorf("App nach %s: %w", firstNonEmpty(t.appPath, t.r2Bucket+"/"+appPrefix), err)
 		}
 	}
-	_, err = m.db.Exec(ctx, "UPDATE export__target SET app_sha = ?, app_at = ? WHERE company_code = ? AND code = ?", sha, m.stamp(), t.cc, t.code)
+	sigBy := ""
+	if sk != nil && sk.signer != nil {
+		sig, err := appSignature(files, sk.signer, m.stamp())
+		if err != nil {
+			return false, err
+		}
+		if err := w.put(prefix+appSigFile, sig); err != nil {
+			return false, fmt.Errorf("App-Signatur: %w", err)
+		}
+		sigBy = sk.signer.Name
+	}
+	_, err = m.db.Exec(ctx, "UPDATE export__target SET app_sha = ?, app_at = ?, app_sig = ? WHERE company_code = ? AND code = ?", sha, m.stamp(), nilIfEmpty(sigBy), t.cc, t.code)
 	return err == nil, err
 }

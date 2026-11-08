@@ -88,6 +88,8 @@ var msgTypeDefaults = []map[string]any{
 	{"code": "PUSH_ABO", "name": "Push-Anmeldung eines Geräts", "handler": "ExportDevice.pushSubscribe", "from_app": true},
 	// seit 0.16.0: die App meldet die Einrichtung über eine Einladung
 	{"code": "EINLADUNG", "name": "Einladung eingelöst (App eingerichtet)", "handler": "ExportInvitation.redeem", "from_app": true},
+	// seit 0.18.0: die App meldet App-Dateien ohne gültige Signatur
+	{"code": "ALARM", "name": "Sicherheitsmeldung der App", "handler": "ExportAlarm.fromApp", "from_app": true},
 }
 
 func (m *Module) messageType() *crud.Entity {
