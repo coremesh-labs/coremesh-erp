@@ -92,7 +92,7 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "signature", Label: "Signatur", Help: "Markdown; steht unter jeder Mail", Type: metamodel.TypeMarkdown, Group: "Versand", Snippets: snippetObject},
 			{Key: "out_doc_type", Label: "Dokumentart gesendeter Mails", Help: "Im DMS; leer = wie empfangene Mails", Short: "Dokumentart gesendet", Type: tText, Lookup: lookupDocType, Group: "Versand"},
 			{Key: "out_file_account", Label: "Ablage gesendeter Mails", Short: "Ablage gesendet", Type: tText, Lookup: lookupFileAccount, Group: "Versand",
-				Help: "Wenn das DMS für eine gesendete Mail keine Ablage findet (z. B. Mail ohne Vorgang und Vertrag), kommt sie hierhin. Leer = die Mail bleibt dann ohne Ablage im Postausgang; „Im DMS ablegen …“ holt es nach."},
+				Help: "Wenn keine Regel unter „Ablage gesendeter Mails“ (Rolle des Empfängers) passt und das DMS keine Ablage findet (z. B. Mail ohne Vorgang und Vertrag), kommt sie hierhin – etwa der allgemeine Schriftwechsel. Leer = die Mail bleibt dann ohne Ablage im Postausgang; „Im DMS ablegen …“ holt es nach."},
 			// Nachverfolgung (seit 0.5.0)
 			{Key: "track_target", Label: "Ablage für Empfangsbestätigungen", Short: "Bestätigungen",
 				Help: "Ziel des Moduls Sichten (Objektspeicher mit Worker, z. B. CFVUV); leer = keine Empfangsbestätigung\nLink zur Empfangsbestätigung in jeder gesendeten Mail; die Seite zeigt der Worker", Type: tText, Lookup: lookupTrackTarget, Group: "Nachverfolgung"},
