@@ -47,7 +47,8 @@ const (
 	messageObject = "ExportMessage"
 
 	msgPrefix  = "r/"
-	msgMaxSize = 1 << 20 // 1 MB (Anmerkungen; Fotos später in Teilen)
+	msgMaxSize = 12 << 20 // 12 MB (seit 0.19.0: Bilder und PDFs aus dem Modul „Melden“; Worker MAX_MESSAGE gleich)
+	msgSlimFrom = 64 << 10 // verarbeitete Nachrichten: lange Werte (Dateiinhalte) im Eingang kürzen
 	msgMaxRun  = 200     // je Lauf und Ablage
 
 	msgInvalid   = "INVALID"
@@ -90,6 +91,8 @@ var msgTypeDefaults = []map[string]any{
 	{"code": "EINLADUNG", "name": "Einladung eingelöst (App eingerichtet)", "handler": "ExportInvitation.redeem", "from_app": true},
 	// seit 0.18.0: die App meldet App-Dateien ohne gültige Signatur
 	{"code": "ALARM", "name": "Sicherheitsmeldung der App", "handler": "ExportAlarm.fromApp", "from_app": true},
+	// seit 0.19.0: Modul „Melden“ – Anliegen mit Kennung (GUID), Texte, Bilder, PDFs
+	{"code": "MELDUNG", "name": "Meldung aus der App (Anliegen)", "handler": "ProcessReport.appReport"},
 }
 
 func (m *Module) messageType() *crud.Entity {
@@ -523,6 +526,9 @@ func (m *Module) processMessages(ctx context.Context, cc, code string, cfg inbox
 		switch status {
 		case msgDone:
 			rec["processed_at"] = m.stamp()
+			if c := crud.Str(r[5]); len(c) > msgSlimFrom {
+				rec["content"] = slimContent(c) // die Datei liegt jetzt im Fachmodul (z. B. DMS)
+			}
 			res.done++
 		case msgRejected:
 			rec["processed_at"] = m.stamp()
@@ -548,6 +554,37 @@ func (m *Module) processMessages(ctx context.Context, cc, code string, cfg inbox
 		}
 	}
 	return nil
+}
+
+// slimContent: lange Zeichenketten (Base64 von Dateien) durch einen Hinweis ersetzen.
+func slimContent(c string) string {
+	var v any
+	if json.Unmarshal([]byte(c), &v) != nil {
+		return c[:msgSlimFrom] + "\n… (gekürzt)"
+	}
+	var walk func(any) any
+	walk = func(x any) any {
+		switch t := x.(type) {
+		case map[string]any:
+			for k, e := range t {
+				t[k] = walk(e)
+			}
+		case []any:
+			for i, e := range t {
+				t[i] = walk(e)
+			}
+		case string:
+			if len(t) > 2048 {
+				return fmt.Sprintf("(%d Zeichen – verarbeitet, im Eingang gekürzt)", len(t))
+			}
+		}
+		return x
+	}
+	b, err := json.MarshalIndent(walk(v), "", "  ")
+	if err != nil {
+		return c[:msgSlimFrom]
+	}
+	return string(b)
 }
 
 // cleanInbox: verarbeitete Nachrichten nach keep Tagen löschen.

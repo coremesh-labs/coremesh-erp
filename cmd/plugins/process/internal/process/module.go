@@ -76,7 +76,8 @@ func New() *Module {
 }
 
 func (m *Module) entities() []*crud.Entity {
-	es := []*crud.Entity{m.process(), m.step(), m.partner(), m.entry(), m.notice(), m.event(), m.typeStep(), m.view()}
+	es := []*crud.Entity{m.process(), m.step(), m.partner(), m.entry(), m.notice(), m.event(), m.typeStep(), m.view(),
+		m.report(), m.reportEntry(), m.reportSetting()}
 	for _, e := range es {
 		m.withCatalogLabels(e)
 	}
