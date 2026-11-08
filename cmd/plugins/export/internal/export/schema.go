@@ -90,7 +90,9 @@ table "export__rule" {
   schema = schema.main
   column "company_code" { type = text }
   column "view_type"    { type = text }
-  column "rule_no"      { type = bigint }` + optional("name", "doc_type", "doc_category", "file_account", "ref_object", "ref_param", "folder") +
+  column "rule_no"      { type = bigint }` + optional("name", "doc_type", "doc_category", "file_account", "ref_object", "ref_param", "folder",
+	// seit 0.13.0: Dokumente aus dem Fachmodul (Object.Aktion, z. B. Process.noticeDocuments)
+	"docs_call") +
 	boolCol("by_partner", false) + boolCol("in_period", true) + boolCol("exclude", false) + boolCol("is_active", true) + `
   primary_key { columns = [column.company_code, column.view_type, column.rule_no] }
   foreign_key "export__rule_type_fk" {

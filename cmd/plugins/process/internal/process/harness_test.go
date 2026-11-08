@@ -27,10 +27,12 @@ type testHost struct {
 	partners  map[string]string
 	refs      map[string]bool // Object|Buchungskreis|Schlüssel anderer Module
 	events    []map[string]any
-	transfers []map[string]any // DmsDocument.transfer
-	texts     []map[string]any // Texts.list (alle Datensätze)
-	renders   []map[string]any // Template.render
-	stored    []map[string]any // DmsDocument.store
+	transfers []map[string]any            // DmsDocument.transfer
+	texts     []map[string]any            // Texts.list (alle Datensätze)
+	renders   []map[string]any            // Template.render
+	stored    []map[string]any            // DmsDocument.store
+	records   map[string]map[string]any   // Object|Schlüssel → Datensatz (get mit Feldern)
+	dmsByRef  map[string][]map[string]any // DmsDocument.list: Bezug → Dokumente
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -88,7 +90,17 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		_ = sdk.Decode(req.Payload, &ev)
 		h.events = append(h.events, ev)
 		return sdk.Response{Payload: map[string]any{"subscribers": 0}}, nil
+	case "DmsDocument.list":
+		q, _ := p["query"].(map[string]any)
+		items := []any{}
+		for _, d := range h.dmsByRef[fmt.Sprint(q["ref"])] {
+			items = append(items, d)
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
 	case "Contract.get", "RentObject.get", "BusinessEntity.get", "Building.get", "Asset.get":
+		if r, ok := h.records[req.Object+"|"+fmt.Sprint(p["id"])]; ok {
+			return sdk.Response{Payload: r}, nil
+		}
 		if !h.refs[req.Object+"|"+fmt.Sprint(p["id"])] {
 			return sdk.Response{}, sdk.ErrNotFound
 		}

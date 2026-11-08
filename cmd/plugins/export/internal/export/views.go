@@ -182,7 +182,7 @@ type typeRow struct {
 type ruleRow struct {
 	no                                                 int
 	name, docType, category, account, refParam, refObj string
-	folder                                             string
+	folder, docsCall                                   string
 	byPartner, inPeriod, exclude                       bool
 }
 
@@ -225,7 +225,7 @@ func (m *Module) loadView(ctx context.Context, cc, id string) (*viewRow, *typeRo
 	}
 	typ := &typeRow{code: v.typ, name: crud.Str(t[0]), params: crud.Str(t[1]), folder: crud.Str(t[2]), file: crud.Str(t[3]), sortBy: crud.Str(t[4])}
 	res, err := m.db.Query(ctx, `SELECT rule_no, COALESCE(name, ''), COALESCE(doc_type, ''), COALESCE(doc_category, ''), COALESCE(file_account, ''),
-		COALESCE(ref_param, ''), COALESCE(ref_object, ''), COALESCE(folder, ''), by_partner, in_period, exclude
+		COALESCE(ref_param, ''), COALESCE(ref_object, ''), COALESCE(folder, ''), by_partner, in_period, exclude, COALESCE(docs_call, '')
 		FROM export__rule WHERE company_code = ? AND view_type = ? AND is_active = ? ORDER BY rule_no`, cc, v.typ, true)
 	if err != nil {
 		return nil, nil, nil, err
@@ -233,7 +233,8 @@ func (m *Module) loadView(ctx context.Context, cc, id string) (*viewRow, *typeRo
 	var rules []ruleRow
 	for _, x := range res.Rows {
 		rules = append(rules, ruleRow{no: toInt(x[0]), name: crud.Str(x[1]), docType: crud.Str(x[2]), category: crud.Str(x[3]), account: crud.Str(x[4]),
-			refParam: crud.Str(x[5]), refObj: crud.Str(x[6]), folder: crud.Str(x[7]), byPartner: crud.AsBool(x[8]), inPeriod: crud.AsBool(x[9]), exclude: crud.AsBool(x[10])})
+			refParam: crud.Str(x[5]), refObj: crud.Str(x[6]), folder: crud.Str(x[7]), byPartner: crud.AsBool(x[8]), inPeriod: crud.AsBool(x[9]), exclude: crud.AsBool(x[10]),
+			docsCall: crud.Str(x[11])})
 	}
 	if len(rules) == 0 {
 		return nil, nil, nil, crud.Invalid("Sichtart %s hat keine aktiven Regeln", v.typ)
@@ -269,6 +270,9 @@ func (m *Module) selectRule(ctx context.Context, cc string, params map[string]st
 			base["date_to"] = t
 		}
 	}
+	if r.docsCall != "" {
+		return m.selectByCall(ctx, cc, params, r, base)
+	}
 	queries := []map[string]any{base}
 	if r.refParam != "" {
 		val := params[paramFields[r.refParam]]
@@ -300,6 +304,50 @@ func (m *Module) selectRule(ctx context.Context, cc string, params map[string]st
 			seen[d.ID] = true
 			docs = append(docs, d)
 		}
+	}
+	return docs, "", nil
+}
+
+// selectByCall (seit 0.13.0): Dokumente nennt das Fachmodul (docs_call, Object.Aktion) –
+// {company_code, key (Angabe des Bezugs), params} → {items: Dokumente wie DmsDocument.list}.
+// Dokumentart, Kategorie, Ablage und Partner der Regel filtern zusätzlich.
+func (m *Module) selectByCall(ctx context.Context, cc string, params map[string]string, r ruleRow, base map[string]any) ([]doc, string, error) {
+	obj, act, ok := strings.Cut(r.docsCall, ".")
+	if !ok {
+		return nil, "", crud.Invalid("Regel %d: Dokumente aus dem Fachmodul als Object.Aktion (z. B. Process.noticeDocuments), nicht %q", r.no, r.docsCall)
+	}
+	key := ""
+	if r.refParam != "" {
+		if key = params[paramFields[r.refParam]]; key == "" {
+			return nil, paramLabel(r.refParam) + " fehlt", nil
+		}
+	}
+	p := map[string]any{}
+	for k, v := range params {
+		p[k] = v
+	}
+	resp, err := m.services.Call(ctx, obj, act, map[string]any{"company_code": cc, "key": key, "params": p})
+	if err != nil {
+		return nil, "", fmt.Errorf("Dokumente lesen (Regel %d, %s): %w", r.no, r.docsCall, err)
+	}
+	var docs []doc
+	seen := map[string]bool{}
+	for _, it := range listItems(resp.Payload) {
+		d := docOf(it)
+		if d.ID == "" || seen[d.ID] || (r.account != "" && !accountMatch(d.Account, r.account)) {
+			continue
+		}
+		if t, _ := base["doc_type"].(string); t != "" && d.DocType != t {
+			continue
+		}
+		if c, _ := base["doc_category"].(string); c != "" && d.Category != c {
+			continue
+		}
+		if pt, _ := base["partner_id"].(string); pt != "" && d.Partner != pt {
+			continue
+		}
+		seen[d.ID] = true
+		docs = append(docs, d)
 	}
 	return docs, "", nil
 }

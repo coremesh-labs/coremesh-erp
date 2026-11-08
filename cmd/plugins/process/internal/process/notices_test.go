@@ -47,3 +47,43 @@ func TestNotices(t *testing.T) {
 		t.Fatalf("zurückgezogen: %v", l)
 	}
 }
+
+// TestExportNotices: aushang.json je Haus mit den Dokumenten der Aushänge (Modul „Aushang“).
+func TestExportNotices(t *testing.T) {
+	e := setup(t)
+	e.at("2026-11-07")
+	e.h.refs["Building|1000|AK"] = true
+	e.h.refs["BusinessEntity|1000|WE-AK"] = true
+	e.h.records = map[string]map[string]any{"Building|1000|AK": {"id": "1000|AK", "designation": "Auerbachs Keller", "street": "Grimmaische Str. 2",
+		"zip": "04109", "city": "Leipzig", "entity_id": "WE-AK"}}
+	e.create(processObject, map[string]any{"company_code": "1000", "process_type": "AUSHANG", "subject": "Wasser abgestellt",
+		"building_id": "AK", "notice_from": "12.11.2026 08:00", "notice_to": "12.11.2026 12:00"})
+	e.create(processObject, map[string]any{"company_code": "1000", "process_type": "AUSHANG", "subject": "Treppenhausreinigung", "entity_id": "WE-AK"})
+	e.h.dmsByRef = map[string][]map[string]any{"Process|1000|AH-2026-0001": {
+		{"id": "d2", "title": "Schreiben der Stadtwerke", "doc_date": "2026-11-05"}, {"id": "d1", "title": "Plan", "doc_date": "2026-11-01"}}}
+	docs := items(e.must(processObject, "noticeDocuments", map[string]any{"company_code": "1000", "key": "AK"}))
+	if len(docs) != 2 || docs[0]["id"] != "d1" {
+		t.Fatalf("Dokumente: %v", docs)
+	}
+	out := e.must(processObject, "exportNotices", map[string]any{"id": "1000|AK", "dokumente": []any{map[string]any{"doc_id": "d2"}}})
+	if out["content_type"] != noticesContentType || out["name"] != "aushang.json" || out["titel"] != "Aushänge Auerbachs Keller" {
+		t.Fatalf("Kopf: %v", out)
+	}
+	d := out["data"].(map[string]any)
+	g := d["gebaeude"].(map[string]any)
+	if g["name"] != "Auerbachs Keller" || g["anschrift"].(map[string]any)["ort"] != "Leipzig" {
+		t.Fatalf("Gebäude: %v", g)
+	}
+	l := d["aushaenge"].([]any)
+	if len(l) != 2 {
+		t.Fatalf("Aushänge: %v", l)
+	}
+	w := l[1].(map[string]any)
+	ds, _ := w["dokumente"].([]any)
+	if w["titel"] != "Wasser abgestellt" || len(ds) != 1 || ds[0].(map[string]any)["ref"] != "doc:d2" {
+		t.Fatalf("Aushang mit Dokument (nur die des Datasets): %v", w)
+	}
+	if _, ok := l[0].(map[string]any)["dokumente"]; ok {
+		t.Fatalf("ohne Dokumente: %v", l[0])
+	}
+}
