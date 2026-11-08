@@ -216,7 +216,8 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	if row.Parent != "" {
 		title = "Weitergeleitet: " + title
 	}
-	docID, docName, err := m.storeDoc(ctx, cc, eml, emlName(pm.Subject, row.Date), "message/rfc822", b.DocType, row.Date, title, partner, note, refs)
+	docID, docName, err := m.storeDocWith(ctx, cc, eml, emlName(pm.Subject, row.Date), "message/rfc822", b.DocType, row.Date, title, partner, note, refs,
+		storeOpt{FileAccount: crud.Str(d[fileAccountKey])})
 	if err != nil {
 		return "", fmt.Errorf("Mail ins DMS: %w", err)
 	}

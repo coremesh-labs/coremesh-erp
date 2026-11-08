@@ -85,7 +85,7 @@ table "mail__mailbox" {
 	// seit 0.5.0: Empfangsbestätigung (Ablage des Moduls Sichten, Bestätigungslink) und Lesebestätigung
 	optional("track_target") +
 	// 0.5.0 Signaturbild, seit 0.5.1 ungenutzt (Spalten bleiben – der Host löscht keine Spalten)
-	optional("sig_image", "sig_image_type") + optNum("track_minutes") + flag("no_mdn", false) + flag("no_confirm_link", false) + `
+	optional("sig_image", "sig_image_type") + optNum("track_minutes") + flag("no_mdn", false) + flag("no_confirm_link", false) + flag("no_mdn_file", false) + `
   column "confirm_text" {
     type    = text
     null    = true
