@@ -83,6 +83,10 @@ func (m *Module) viewType() *crud.Entity {
 			{Key: "grant_process_roles", Label: "Freigabe für die App: Rollen am Objekt bei der Regel BETEILIGTE (Komma, z. B. TENANT, REQUESTER; leer = alle Beteiligten)",
 				Short: "Rollen am Objekt", Type: tText, Group: "Ablage für die App"},
 			{Key: "app_module", Label: "Modul der App, das die Datasets zeigt (leer = explorer)", Short: "Modul", Type: tText, Group: "Ablage für die App", Lookup: lookupModule},
+			{Key: "info_calls", Label: "Zusatzangaben je Dokument", Short: "Zusatzangaben", Type: tText, Group: "Ablage für die App", Wide: true,
+				Help: "Systemaufrufe der Fachmodule, durch Komma getrennt, z. B. BankTransaction.documentPayments (Zahlung aus dem Kontoauszug: Betreff, Betrag) " +
+					"und JournalReference.documents (Buchungssätze). Die App zeigt die Angaben am Dokument; kommt eine Zahlung später, wird nachgeliefert. " +
+					"Leer bzw. „-“ = keine. Nur für Sichtarten, deren Empfänger diese Angaben sehen dürfen (z. B. Steuerbüro)."},
 			{Key: "push", Label: "Push-Meldungen", Short: "Push", Type: tBool, Group: "Ablage für die App",
 				Help: "Liefert das Fachmodul zu einem Dataset Meldungen (z. B. ein neuer Aushang), schickt der Server sie nach dem Veröffentlichen als Benachrichtigung " +
 					"an alle Geräte mit Zugriff, die Benachrichtigungen erlaubt haben. Ausgeschaltet merkt er sich die Meldungen nur, schickt aber nichts."},
@@ -368,6 +372,7 @@ type typeDef struct {
 	// Objektdaten (seit 0.6.0); oldRefresh: bisheriges Erzeugen, das die Objektdaten ablösen
 	exportCall, participantsCall, appModule, scope, grantProcessRoles, oldRefresh string
 	keysCall                                                                      string // seit 0.8.0: je Fachobjekt
+	infoCalls                                                                     string // seit 0.15.0: Zusatzangaben je Dokument
 }
 
 func intp(v int) *int { return &v }
@@ -375,6 +380,7 @@ func intp(v int) *int { return &v }
 var typeDefaults = []typeDef{
 	{code: "STEUERBUERO", name: "Steuerbüro (Belege eines Zeitraums)", params: "period", folder: "{dokumentart}",
 		file: "{lfd}_{belegdatum}_{partner}_{titel}", sort: "TYPE", keyBy: keyYear, rhythm: rhQuarterly, pattern: "Steuerunterlagen {jahr}", grantRole: "STB", grantRule: ruleAll,
+		infoCalls: "BankTransaction.documentPayments, JournalReference.documents", // seit 0.15.0
 		note: "Buchhaltungsbelege mit Belegdatum im Zeitraum (Dokumentarten des DMS-Vorschlags), je Dokumentart ein Ordner; Verträge und Schriftverkehr nur über eigene Regeln.",
 		rules: []ruleDef{{no: 10, name: "Rechnungen", docType: "INVOICE", inPeriod: true}, {no: 20, name: "Rechnungen aus Verträgen", docType: "CONTRACT_INVOICE", inPeriod: true},
 			{no: 30, name: "Gutschriften", docType: "CREDIT_NOTE", inPeriod: true}, {no: 40, name: "Gutschriften aus Verträgen", docType: "CONTRACT_CREDIT", inPeriod: true},
@@ -477,6 +483,14 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 				return 0, err
 			}
 			n += int(res.RowsAffected)
+			if t.infoCalls != "" {
+				// seit 0.15.0: Zusatzangaben vorschlagen, solange nichts eingetragen ist („-“ = keine)
+				res, err := m.db.Exec(ctx, "UPDATE export__view_type SET info_calls = ? WHERE company_code = ? AND code = ? AND info_calls IS NULL", t.infoCalls, cc, t.code)
+				if err != nil {
+					return 0, err
+				}
+				n += int(res.RowsAffected)
+			}
 			if t.exportCall != "" {
 				// seit 0.6.0: Objektdaten statt des bisherigen Erzeugens (z. B. PDF ins DMS), solange nichts eingetragen ist
 				res, err := m.db.Exec(ctx, `UPDATE export__view_type SET export_call = ?, participants_call = ?, app_module = COALESCE(app_module, ?), scope = COALESCE(scope, ?),
@@ -492,11 +506,11 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 		}
 		if _, err := m.db.Exec(ctx, `INSERT INTO export__view_type (company_code, code, name, params, folder_pattern, file_pattern, sort_by, note, sort_order, is_active,
 			key_by, rhythm, dataset_pattern, refresh_call, end_field, lifetime_months, end_days, replace_same, grant_role, grant_rule,
-			export_call, participants_call, app_module, scope, grant_process_roles, keys_call)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, t.code, t.name, nilIfEmpty(t.params), nilIfEmpty(t.folder), t.file, t.sort, nilIfEmpty(t.note), (i+1)*10, true,
+			export_call, participants_call, app_module, scope, grant_process_roles, keys_call, info_calls)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, t.code, t.name, nilIfEmpty(t.params), nilIfEmpty(t.folder), t.file, t.sort, nilIfEmpty(t.note), (i+1)*10, true,
 			keyBy, rhythm, nilIfEmpty(t.pattern), nilIfEmpty(t.refresh), nilIfEmpty(t.endField), intOrNil(t.lifetime), intOrNil(t.endDays), t.replace,
 			nilIfEmpty(t.grantRole), nilIfEmpty(t.grantRule), nilIfEmpty(t.exportCall), nilIfEmpty(t.participantsCall), nilIfEmpty(t.appModule), nilIfEmpty(t.scope),
-			nilIfEmpty(t.grantProcessRoles), nilIfEmpty(t.keysCall)); err != nil {
+			nilIfEmpty(t.grantProcessRoles), nilIfEmpty(t.keysCall), nilIfEmpty(t.infoCalls)); err != nil {
 			return 0, err
 		}
 		n++

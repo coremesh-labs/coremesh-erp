@@ -679,5 +679,8 @@
   "export.ExportMessageType.fields.from_app.short": "App",
   "export.ExportViewType.fields.push": "Push notifications",
   "export.ExportViewType.fields.push.help": "If the business module supplies notifications for a dataset (e.g. a new notice), the server sends them after publishing to all devices with access that have allowed notifications. When switched off it only remembers them and sends nothing.",
-  "export.ExportViewType.fields.push.short": "Push"
+  "export.ExportViewType.fields.push.short": "Push",
+  "export.ExportViewType.fields.info_calls": "Additional details per document",
+  "export.ExportViewType.fields.info_calls.short": "Additional details",
+  "export.ExportViewType.fields.info_calls.help": "System calls of the business modules, comma-separated, e.g. BankTransaction.documentPayments (payment from the bank statement: purpose, amount) and JournalReference.documents (journal entries). The app shows the details at the document; if a payment comes later, it is delivered afterwards. Empty or \"-\" = none. Only for view types whose recipients may see these details (e.g. tax advisor)."
 }

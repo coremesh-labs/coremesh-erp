@@ -230,6 +230,7 @@ type idxElem struct {
 	Kennzeichen  *markJSON `json:"kennzeichen,omitempty"`
 	ErsetztDurch *int      `json:"ersetzt_durch,omitempty"`
 	Ref          string    `json:"ref"`
+	Angaben      []any     `json:"angaben,omitempty"` // seit 0.15.0: Zusatzangaben (docinfo.go), z. B. Zahlung, Buchungssatz
 }
 
 type idxFolder struct {
@@ -300,8 +301,10 @@ func (m *Module) writeStore(ctx context.Context, mf manifest, t *storeTgt) (wher
 	all := append(append([]outItem{}, mf.Items...), mf.Gone...)
 	sort.Slice(all, func(i, j int) bool { return all[i].No < all[j].No })
 	noOf := map[string]int{}
+	docOfNo := map[int]string{}
 	for _, it := range all {
 		noOf[it.Document] = it.No
+		docOfNo[it.No] = it.Document
 	}
 	idx := dsIndex{ID: storeID, Name: firstNonEmpty(mf.DatasetName, crud.Str(r[3])), Fassung: version + 1, Stand: mf.State,
 		Sichtart: codeName{mf.ViewType, m.viewTypeName(ctx, cc, mf.ViewType)}, Geliefert: m.stamp(), Teile: []string{}, Modul: m.appModule(ctx, cc, mf.ViewType)}
@@ -370,6 +373,21 @@ func (m *Module) writeStore(ctx context.Context, mf manifest, t *storeTgt) (wher
 	if idx.Gliederung == nil {
 		idx.Gliederung = []idxFolder{}
 	}
+	// seit 0.15.0: Zusatzangaben je Dokument (z. B. Zahlung, Buchungssatz)
+	var ids []string
+	for _, it := range all {
+		if !isObject(it.Document) && it.Document != "" {
+			ids = append(ids, it.Document)
+		}
+	}
+	info := m.docInfo(ctx, cc, mf.ViewType, ids)
+	if info != nil {
+		for i := range idx.Elemente {
+			if d, ok := docOfNo[idx.Elemente[i].Nr]; ok {
+				idx.Elemente[i].Angaben = info[d]
+			}
+		}
+	}
 	ij, err := json.Marshal(idx)
 	if err != nil {
 		return "", "", err
@@ -397,8 +415,8 @@ func (m *Module) writeStore(ctx context.Context, mf manifest, t *storeTgt) (wher
 	if _, err := m.db.Exec(ctx, q, args...); err != nil {
 		return "", "", err
 	}
-	if _, err := m.db.Exec(ctx, "UPDATE export__dataset SET store_version = ?, store_at = ?, store_index = ? WHERE company_code = ? AND dataset_id = ?",
-		idx.Fassung, idx.Geliefert, string(ij), cc, mf.Dataset); err != nil {
+	if _, err := m.db.Exec(ctx, "UPDATE export__dataset SET store_version = ?, store_at = ?, store_index = ?, info_hash = ? WHERE company_code = ? AND dataset_id = ?",
+		idx.Fassung, idx.Geliefert, string(ij), nilIfEmpty(infoHash(info)), cc, mf.Dataset); err != nil {
 		return "", "", err
 	}
 	where = fmt.Sprintf("Ablage %s: %s (%d Dateien neu, Index Fassung %d)", t.code, ip, written, idx.Fassung)
@@ -1055,6 +1073,12 @@ func (m *Module) storeTick(ctx context.Context) {
 			if _, err := m.exportAction(ctx, sdk.Request{Payload: map[string]any{"id": cc + "|" + crud.Str(x[0]), "data": map[string]any{"export_target": code}}}); err != nil {
 				m.log.Warn("Ablage: Stand nicht geliefert", "run", cc+"|"+crud.Str(x[0]), "error", err)
 			}
+		}
+		// seit 0.15.0: Zusatzangaben (z. B. Zahlung später gebucht) – Index neu schreiben
+		if n, err := m.refreshDocInfo(ctx, cc, code); err != nil {
+			m.log.Warn("Ablage: Zusatzangaben nicht aktualisiert", "target", cc+"|"+code, "error", err)
+		} else if n > 0 {
+			m.log.Info(fmt.Sprintf("Ablage %s: Zusatzangaben in %d Datasets aktualisiert", code, n), "target", cc+"|"+code)
 		}
 		if out, err := m.publish(ctx, cc, code); err != nil {
 			m.log.Warn("Ablage: Startdateien nicht geschrieben", "target", cc+"|"+code, "error", err)

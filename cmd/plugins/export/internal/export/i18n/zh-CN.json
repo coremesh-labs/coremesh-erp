@@ -679,5 +679,8 @@
   "export.ExportMessageType.fields.from_app.short": "应用",
   "export.ExportViewType.fields.push": "推送通知",
   "export.ExportViewType.fields.push.help": "如果业务模块为数据集提供通知（例如新公告），服务器在发布后将其发送给所有有权限且允许通知的设备。关闭时只记录，不发送。",
-  "export.ExportViewType.fields.push.short": "推送"
+  "export.ExportViewType.fields.push.short": "推送",
+  "export.ExportViewType.fields.info_calls": "每个文档的附加信息",
+  "export.ExportViewType.fields.info_calls.short": "附加信息",
+  "export.ExportViewType.fields.info_calls.help": "业务模块的系统调用，以逗号分隔，例如 BankTransaction.documentPayments（银行对账单中的付款：用途、金额）和 JournalReference.documents（会计分录）。应用在文档处显示这些信息；付款稍后到账时会补充提供。空或“-”= 无。仅用于接收方可以查看这些信息的视图类型（例如税务顾问）。"
 }
