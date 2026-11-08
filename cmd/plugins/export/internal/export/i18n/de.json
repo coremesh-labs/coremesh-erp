@@ -667,5 +667,8 @@
   "export.ExportTarget.fields.msg_retries.short": "Versuche",
   "export.ExportTarget.fields.msg_retry_minutes": "Erster neuer Versuch nach … Minuten, danach jeweils doppelt so lang, höchstens ein Tag (leer = 15)",
   "export.ExportTarget.fields.msg_retry_minutes.short": "Wiederholen nach",
-  "export.ExportTarget.groups.rueckkanal": "Rückkanal"
+  "export.ExportTarget.groups.rueckkanal": "Rückkanal",
+  "export.ExportRule.fields.docs_call": "Dokumente aus dem Fachmodul",
+  "export.ExportRule.fields.docs_call.help": "Object.Aktion, z. B. Process.noticeDocuments: das Fachmodul nennt die Dokumente zur Angabe des Bezugs (statt der Verknüpfung im DMS)",
+  "export.ExportRule.fields.docs_call.short": "Abruf"
 }

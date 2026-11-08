@@ -667,5 +667,8 @@
   "export.ExportTarget.fields.msg_retries.short": "Attempts",
   "export.ExportTarget.fields.msg_retry_minutes": "First retry after … minutes, then twice as long each time, at most one day (empty = 15)",
   "export.ExportTarget.fields.msg_retry_minutes.short": "Retry after",
-  "export.ExportTarget.groups.rueckkanal": "Back channel"
+  "export.ExportTarget.groups.rueckkanal": "Back channel",
+  "export.ExportRule.fields.docs_call": "Documents from the business module",
+  "export.ExportRule.fields.docs_call.help": "Object.Action, e.g. Process.noticeDocuments: the business module names the documents for the reference (instead of the link in the DMS)",
+  "export.ExportRule.fields.docs_call.short": "Call"
 }

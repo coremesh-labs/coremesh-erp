@@ -69,20 +69,36 @@ func (m *Module) noticesAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		return sdk.Response{}, err
 	}
 	cc := strings.TrimSpace(in.CompanyCode)
-	if ok, err := sdk.CheckAccess(ctx, processObject, "read", cc); err != nil || !ok {
-		return sdk.Response{}, crud.Invalid("Vorgänge im Buchungskreis %s: keine Berechtigung", cc)
+	if err := m.checkNoticeRead(ctx, cc); err != nil {
+		return sdk.Response{}, err
 	}
+	items, stand, err := m.noticeItems(ctx, cc, in.Objects, in.Date)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"items": items, "stand": stand}}, nil
+}
+
+func (m *Module) checkNoticeRead(ctx context.Context, cc string) error {
+	if ok, err := sdk.CheckAccess(ctx, processObject, "read", cc); err != nil || !ok {
+		return crud.Invalid("Vorgänge im Buchungskreis %s: keine Berechtigung", cc)
+	}
+	return nil
+}
+
+// noticeItems: laufende und angekündigte Aushänge an den Objekten (Gebäude, Wirtschaftseinheit) am Tag.
+func (m *Module) noticeItems(ctx context.Context, cc string, objects []string, day string) ([]any, string, error) {
 	var ids []any
-	for _, o := range in.Objects {
+	for _, o := range objects {
 		if o = strings.TrimSpace(o); o != "" {
 			ids = append(ids, o)
 		}
 	}
 	items := []any{}
 	if len(ids) == 0 {
-		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+		return items, "", nil
 	}
-	day := strings.TrimSpace(in.Date)
+	day = strings.TrimSpace(day)
 	if day == "" {
 		day = m.today()
 	}
@@ -97,7 +113,7 @@ func (m *Module) noticesAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		AND (p.building_id IN (`+ph+`) OR p.entity_id IN (`+ph+`))
 		ORDER BY COALESCE(p.notice_from, ''), p.process_id`, args...)
 	if err != nil {
-		return sdk.Response{}, err
+		return nil, "", err
 	}
 	stand := ""
 	for _, r := range res.Rows {
@@ -124,7 +140,7 @@ func (m *Module) noticesAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		}
 		items = append(items, it)
 	}
-	return sdk.Response{Payload: map[string]any{"items": items, "stand": stand}}, nil
+	return items, stand, nil
 }
 
 func dateText(v any) string {

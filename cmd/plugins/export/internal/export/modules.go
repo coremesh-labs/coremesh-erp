@@ -47,6 +47,11 @@ var bundledVorgang []byte
 //go:embed bundled/mieter.zip
 var bundledMieter []byte
 
+// seit 0.13.0: Modul „Aushang“ (Sichtart AUSHANG)
+//
+//go:embed bundled/aushang.zip
+var bundledAushang []byte
+
 //go:embed bundled/app.zip
 var bundledApp []byte
 
@@ -58,7 +63,7 @@ var bundledModules = []struct {
 	allRoles bool
 	roles    []string
 }{{bundledExplorer, true, nil}, {bundledVorgang, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
-	{bundledMieter, false, []string{"MIETER"}}}
+	{bundledMieter, false, []string{"MIETER"}}, {bundledAushang, false, []string{"MIETER"}}}
 
 const (
 	moduleObject       = "ExportModule"

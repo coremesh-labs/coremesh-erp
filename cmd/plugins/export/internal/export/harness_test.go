@@ -35,6 +35,9 @@ type testHost struct {
 	events    []map[string]any
 	processes map[string]map[string]any
 	tenants   []map[string]any // seit 0.8.0: Contract.tenantKeys (Schlüssel je Fachobjekt)
+	buildings []map[string]any // seit 0.13.0: Contract.tenantBuildings
+	notices   []string         // seit 0.13.0: Process.exportNotices (Titel der Aushänge)
+	noticeDoc []string         // seit 0.13.0: Process.noticeDocuments (Dokumente der Aushänge)
 	rent      string           // Kaltmiete im Abbild mieter.json
 	invoices  []map[string]any
 	sheets    int
@@ -183,6 +186,37 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			items = append(items, t)
 		}
 		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "Contract.tenantBuildings":
+		items := []any{}
+		for _, b := range h.buildings {
+			items = append(items, b)
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "Contract.buildingTenants":
+		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"rolle": "TENANT", "partner_id": "4712"}}}}, nil
+	case "Process.noticeDocuments":
+		var out []any
+		for _, d := range h.docs {
+			for _, id := range h.noticeDoc {
+				if d["id"] == id {
+					out = append(out, maps.Clone(d))
+				}
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": out}}, nil
+	case "Process.exportNotices":
+		var docs []any
+		for _, d := range p["dokumente"].([]any) {
+			dm := d.(map[string]any)
+			docs = append(docs, map[string]any{"ref": dm["ref"], "titel": dm["titel"]})
+		}
+		var ns []any
+		for _, t := range h.notices {
+			ns = append(ns, map[string]any{"id": "AH-" + t, "titel": t, "dokumente": docs})
+		}
+		data := map[string]any{"schema": "notices/1", "stand": "2026-11-06T00:00:00Z", "aushaenge": ns}
+		return sdk.Response{Payload: map[string]any{"content_type": "application/vnd.coremesh.notices+json;v=1", "name": "aushang.json",
+			"titel": "Aushänge", "datum": "2026-11-06", "stand": "2026-11-06T00:00:00Z", "data": data}}, nil
 	case "Contract.exportTenant":
 		h.exports++
 		_, id, _ := strings.Cut(fmt.Sprint(p["id"]), "|")

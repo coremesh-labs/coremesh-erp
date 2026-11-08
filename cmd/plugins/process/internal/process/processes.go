@@ -116,7 +116,9 @@ func (m *Module) process() *crud.Entity {
 		// seit 0.6.0: Objektdaten für den Export (Systemaufrufe, ohne Schaltfläche)
 		// seit 0.7.0: Aushänge für die Mieter-App (notices.go)
 		Routes: map[string]module.HandlerFunc{"exportData": m.exportDataAction, "participants": m.participantsAction, "notices": m.noticesAction,
-			"appNote": m.appNoteAction, "mailEntry": m.mailEntryAction},
+			"appNote": m.appNoteAction, "mailEntry": m.mailEntryAction,
+			// seit 0.12.0: Aushänge je Haus (Modul „Aushang“, notices_export.go)
+			"exportNotices": m.exportNoticesAction, "noticeDocuments": m.noticeDocumentsAction},
 		Access: access(),
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))

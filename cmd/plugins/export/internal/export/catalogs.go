@@ -174,6 +174,8 @@ func (m *Module) rule() *crud.Entity {
 			{Key: "file_account", Label: "Ablage (Nummer bzw. Anfang, z. B. 72 für alle Unterablagen; leer = alle)", Short: "Ablage", Type: tText},
 			{Key: "ref_param", Label: "Bezug auf die Angabe der Sicht (Dokument verknüpft mit …)", Short: "Bezug", Type: tSel, Listable: true, Options: paramOptions},
 			{Key: "ref_object", Label: "… als Object im DMS (z. B. Contract, RentObject, Building, Process)", Short: "Object", Type: tText, Listable: true},
+			{Key: "docs_call", Label: "Dokumente aus dem Fachmodul", Short: "Abruf", Type: tText,
+				Help: "Object.Aktion, z. B. Process.noticeDocuments: das Fachmodul nennt die Dokumente zur Angabe des Bezugs (statt der Verknüpfung im DMS)"},
 			{Key: "by_partner", Label: "Partner des Dokuments = Partner der Sicht", Short: "Partner", Type: tBool, Listable: true},
 			{Key: "in_period", Label: "Nur Belegdatum im Zeitraum der Sicht", Short: "Zeitraum", Type: tBool, Listable: true},
 			{Key: "exclude", Label: "Treffer ausschließen (statt aufnehmen)", Short: "Ausschluss", Type: tBool, Listable: true},
@@ -185,7 +187,7 @@ func (m *Module) rule() *crud.Entity {
 			return requireWrite(ctx, ruleObject, action, crud.Str(rec["company_code"]))
 		},
 		Validate: func(ctx context.Context, rec, old crud.Record) error {
-			for _, k := range []string{"name", "doc_type", "doc_category", "file_account", "ref_object", "folder"} {
+			for _, k := range []string{"name", "doc_type", "doc_category", "file_account", "ref_object", "folder", "docs_call"} {
 				rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
 			}
 			p := strings.ToLower(strings.TrimSpace(crud.Str(rec["ref_param"])))
@@ -194,7 +196,7 @@ func (m *Module) rule() *crud.Entity {
 				if _, ok := paramFields[p]; !ok || p == "period" {
 					return crud.Invalid("Bezug %q gibt es nicht (building, object, contract, partner, process)", p)
 				}
-				if rec["ref_object"] == nil {
+				if rec["ref_object"] == nil && rec["docs_call"] == nil {
 					return crud.Invalid("Bezug auf %s: Object im DMS fehlt (z. B. Contract)", p)
 				}
 			}
@@ -348,7 +350,7 @@ type ruleDef struct {
 	no                                 int
 	name, docType, refParam, refObject string
 	byPartner, inPeriod, exclude       bool
-	folder                             string
+	folder, docsCall                   string
 }
 
 type typeDef struct {
@@ -418,6 +420,14 @@ var typeDefaults = []typeDef{
 		grantRole: "MIETER", grantRule: ruleParties,
 		rules: []ruleDef{{no: 10, name: "verknüpft mit dem Gebäude", refParam: "building", refObject: "Building"}},
 		note:  "Je Gebäude ein Dataset mit objekt.json (Ansprechpartner, Notdienst, Aushänge) für alle Mieter mit gültigem Vertrag im Haus."},
+	// seit 0.13.0: Modul „Aushang“ – Aushänge je Haus an die aktuellen Mieter, bei jeder Änderung
+	{code: "AUSHANG", name: "Mieter-App: Aushänge (je Gebäude)", folder: "", file: "{belegdatum}_{titel}", sort: "DATE",
+		keyBy: keyObject, rhythm: rhChange, pattern: "Aushänge {name}",
+		keysCall: "Contract.tenantBuildings", exportCall: "Process.exportNotices", participantsCall: "Contract.buildingTenants", appModule: "aushang",
+		grantRole: "MIETER", grantRule: ruleParties,
+		rules: []ruleDef{{no: 10, name: "Dokumente der laufenden Aushänge", refParam: "building", docsCall: "Process.noticeDocuments"}},
+		note: "Je Gebäude ein Dataset mit aushang.json (laufende und angekündigte Aushänge des Hauses und seiner Wirtschaftseinheit) und den Dokumenten der Aushänge, " +
+			"für alle Mieter mit gültigem Vertrag im Haus; erneuert bei jedem Lauf des Zeitgebers."},
 }
 
 var roleDefaults = []struct {
@@ -485,9 +495,9 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 		}
 		n++
 		for _, r := range t.rules {
-			if _, err := m.db.Exec(ctx, `INSERT INTO export__rule (company_code, view_type, rule_no, name, doc_type, ref_param, ref_object, by_partner, in_period, exclude, folder, is_active)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, t.code, r.no, nilIfEmpty(r.name), nilIfEmpty(r.docType), nilIfEmpty(r.refParam), nilIfEmpty(r.refObject),
-				r.byPartner, r.inPeriod, r.exclude, nilIfEmpty(r.folder), true); err != nil {
+			if _, err := m.db.Exec(ctx, `INSERT INTO export__rule (company_code, view_type, rule_no, name, doc_type, ref_param, ref_object, by_partner, in_period, exclude, folder,
+				docs_call, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, t.code, r.no, nilIfEmpty(r.name), nilIfEmpty(r.docType), nilIfEmpty(r.refParam),
+				nilIfEmpty(r.refObject), r.byPartner, r.inPeriod, r.exclude, nilIfEmpty(r.folder), nilIfEmpty(r.docsCall), true); err != nil {
 				return 0, err
 			}
 		}

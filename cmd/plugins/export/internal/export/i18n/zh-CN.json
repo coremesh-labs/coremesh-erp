@@ -667,5 +667,8 @@
   "export.ExportTarget.fields.msg_retries.short": "尝试次数",
   "export.ExportTarget.fields.msg_retry_minutes": "首次重试在 … 分钟后，之后每次间隔加倍，最长一天（空 = 15）",
   "export.ExportTarget.fields.msg_retry_minutes.short": "重试间隔",
-  "export.ExportTarget.groups.rueckkanal": "回传通道"
+  "export.ExportTarget.groups.rueckkanal": "回传通道",
+  "export.ExportRule.fields.docs_call": "来自业务模块的文档",
+  "export.ExportRule.fields.docs_call.help": "Object.Action，例如 Process.noticeDocuments：由业务模块给出该引用对应的文档（代替 DMS 中的关联）",
+  "export.ExportRule.fields.docs_call.short": "调用"
 }
