@@ -12,7 +12,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/mail/internal/mail"
 )
 
-const version = "0.9.1"
+const version = "0.9.2"
 
 func main() {
 	plugin.Main(module.NewPlugin(
