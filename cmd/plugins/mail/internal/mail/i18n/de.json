@@ -542,5 +542,17 @@
   "mail.MailOutgoing.fields.qr_info.help": "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link",
   "mail.MailMailbox.fields.no_mdn_file": "Lesebestätigungen nicht automatisch ablegen",
   "mail.MailMailbox.fields.no_mdn_file.short": "Lesebestätigung nicht ablegen",
-  "mail.MailMailbox.fields.no_mdn_file.help": "Ohne Haken legt das Postfach eine Lesebestätigung, die zu einer gesendeten Mail gehört, selbst ins DMS: zum Vorgang (und Vertrag) der gesendeten Mail, sonst in dieselbe Ablage wie die gesendete Mail. Sie verschwindet dann aus der Liste. Mit Haken bleibt sie zum Zuordnen stehen."
+  "mail.MailMailbox.fields.no_mdn_file.help": "Ohne Haken legt das Postfach eine Lesebestätigung, die zu einer gesendeten Mail gehört, selbst ins DMS: zum Vorgang (und Vertrag) der gesendeten Mail, sonst in dieselbe Ablage wie die gesendete Mail. Sie verschwindet dann aus der Liste. Mit Haken bleibt sie zum Zuordnen stehen.",
+  "mail.MailMailbox.fields.after_file": "Nach dem Ablegen",
+  "mail.MailMailbox.fields.after_file.help": "Was mit einer Mail im Postfach geschieht, wenn sie abgelegt ist (Zuordnen, Ablegen, Nur ins DMS, Lesebestätigung): „In den Ordner für Abgelegtes“ verschiebt sie beim nächsten Abruf dorthin (bei Gmail ein Label, die Mail bleibt erhalten); „Zum Löschen vormerken“ – „Vorgemerkte im Postfach löschen“ legt sie dann in den Papierkorb. „Im Posteingang lassen“ oder leer: sie bleibt dort. Beides braucht „Löschen im Postfach erlaubt“.",
+  "mail.MailMailbox.fields.after_file.short": "Nach Ablage",
+  "mail.MailMailbox.fields.file_folder": "Ordner für Abgelegtes",
+  "mail.MailMailbox.fields.file_folder.help": "Name des Ordners bzw. Gmail-Labels, z. B. Abgelegt; fehlt er, wird er angelegt. Ohne Umlaute.",
+  "mail.MailMailbox.fields.file_folder.short": "Ordner Abgelegt",
+  "mail.MailMailbox.options.after_file.MARK": "zum Löschen vormerken",
+  "mail.MailMailbox.options.after_file.MOVE": "in den Ordner für Abgelegtes verschieben",
+  "mail.MailSeen.actions.markMove": "Zum Verschieben vormerken",
+  "mail.MailSeen.options.delete_status.MOVE": "zum Verschieben vorgemerkt",
+  "mail.MailSeen.options.delete_status.MOVED": "in den Ordner für Abgelegtes verschoben",
+  "mail.MailMailbox.options.after_file.KEEP": "im Posteingang lassen"
 }

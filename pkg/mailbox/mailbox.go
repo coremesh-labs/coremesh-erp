@@ -81,6 +81,9 @@ type Session interface {
 	Fetch(ctx context.Context, uid uint32) ([]byte, error)
 	// Trash: Nachrichten des Ordners in den Papierkorb verschieben.
 	Trash(ctx context.Context, folder string, uids []uint32) error
+	// Move (seit 0.9.3 des Plugins mail): Nachrichten des Ordners in den Ordner target
+	// verschieben (bei Gmail: Label); fehlt er, wird er angelegt.
+	Move(ctx context.Context, folder string, uids []uint32, target string) error
 	Close() error
 }
 

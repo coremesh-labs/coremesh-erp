@@ -542,5 +542,17 @@
   "mail.MailOutgoing.fields.qr_info.help": "Shown below the text (provided by another module, e.g. the app invitation link); as a link in plain text",
   "mail.MailMailbox.fields.no_mdn_file": "Do not file read receipts automatically",
   "mail.MailMailbox.fields.no_mdn_file.short": "Don't file read receipts",
-  "mail.MailMailbox.fields.no_mdn_file.help": "Unchecked, the mailbox files a read receipt that belongs to a sent mail into the DMS itself: to the process (and contract) of the sent mail, otherwise into the same file account as the sent mail. It then leaves the list. Checked, it stays for manual assignment."
+  "mail.MailMailbox.fields.no_mdn_file.help": "Unchecked, the mailbox files a read receipt that belongs to a sent mail into the DMS itself: to the process (and contract) of the sent mail, otherwise into the same file account as the sent mail. It then leaves the list. Checked, it stays for manual assignment.",
+  "mail.MailMailbox.fields.after_file": "After filing",
+  "mail.MailMailbox.fields.after_file.help": "What happens to a mail in the mailbox once it is filed (assign, file, DMS only, read receipt): “Move to the filed folder” moves it there on the next fetch (a label in Gmail, the mail is kept); “Mark for deletion” – “Delete marked in mailbox” then moves it to the trash. “Leave in inbox” or empty: it stays there. Both require “Deleting in mailbox allowed”.",
+  "mail.MailMailbox.fields.after_file.short": "After filing",
+  "mail.MailMailbox.fields.file_folder": "Folder for filed mails",
+  "mail.MailMailbox.fields.file_folder.help": "Name of the folder or Gmail label, e.g. Abgelegt; created if missing. No umlauts.",
+  "mail.MailMailbox.fields.file_folder.short": "Filed folder",
+  "mail.MailMailbox.options.after_file.MARK": "mark for deletion",
+  "mail.MailMailbox.options.after_file.MOVE": "move to the filed folder",
+  "mail.MailSeen.actions.markMove": "Mark for moving",
+  "mail.MailSeen.options.delete_status.MOVE": "marked for moving",
+  "mail.MailSeen.options.delete_status.MOVED": "moved to the filed folder",
+  "mail.MailMailbox.options.after_file.KEEP": "leave in inbox"
 }

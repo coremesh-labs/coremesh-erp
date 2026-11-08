@@ -27,6 +27,8 @@ var deleteOptions = []metamodel.Option{
 	{Value: delMarked, Label: "zum Löschen vorgemerkt", Tone: metamodel.ToneAttention},
 	{Value: delDone, Label: "im Papierkorb", Tone: metamodel.ToneSuccess},
 	{Value: delFailed, Label: "Löschen fehlgeschlagen", Tone: metamodel.ToneDanger},
+	{Value: delMove, Label: "zum Verschieben vorgemerkt", Tone: metamodel.ToneAttention},
+	{Value: delMoved, Label: "in den Ordner für Abgelegtes verschoben", Tone: metamodel.ToneSuccess},
 }
 
 func (m *Module) seen() *crud.Entity {
@@ -62,6 +64,8 @@ func (m *Module) seen() *crud.Entity {
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "mark", Label: "Zum Löschen vormerken", Icon: "icon-flag", Record: true, Bulk: true}, Handle: m.markAction(true)},
+			{ActionConfig: metamodel.ActionConfig{Name: "markMove", Label: "Zum Verschieben vormerken", Icon: "icon-folder", Record: true, Bulk: true},
+				Handle: m.markMoveAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "unmark", Label: "Vormerkung zurücknehmen", Icon: "icon-undo", Record: true, Bulk: true}, Handle: m.markAction(false)},
 			{ActionConfig: metamodel.ActionConfig{Name: "trash", Label: "Im Postfach löschen", Icon: "icon-trash", Record: true, Bulk: true,
 				Confirm: "Die Mail im Postfach in den Papierkorb verschieben? Dort lässt sie sich noch zurückholen."}, Handle: m.trashAction},
@@ -113,7 +117,7 @@ func (m *Module) markAction(mark bool) func(ctx context.Context, req sdk.Request
 			return sdk.Response{}, err
 		}
 		if !mark {
-			if s.Delete != delMarked && s.Delete != delFailed {
+			if s.Delete != delMarked && s.Delete != delFailed && s.Delete != delMove {
 				return sdk.Response{}, crud.Invalid("Mail ist nicht zum Löschen vorgemerkt")
 			}
 			_, err := m.db.Exec(ctx, "UPDATE mail__seen SET delete_status = ?, delete_reason = NULL, delete_error = NULL WHERE company_code = ? AND seen_id = ?", delNone, s.CC, s.ID)
@@ -128,6 +132,8 @@ func (m *Module) markAction(mark bool) func(ctx context.Context, req sdk.Request
 			return sdk.Response{}, crud.Invalid("Erst entscheiden (die Mail steht noch in der Liste)")
 		case s.Delete == delDone:
 			return sdk.Response{}, crud.Invalid("Mail ist schon im Papierkorb")
+		case s.Delete == delMoved:
+			return sdk.Response{}, crud.Invalid("Mail liegt schon im Ordner %s – dort im Mailprogramm löschen", firstNonEmpty(b.FileFolder, "für Abgelegtes"))
 		}
 		_, err = m.db.Exec(ctx, "UPDATE mail__seen SET delete_status = ?, delete_reason = ?, delete_error = NULL WHERE company_code = ? AND seen_id = ?",
 			delMarked, "von Hand", s.CC, s.ID)
@@ -224,6 +230,24 @@ func (m *Module) trashMarkedAction(ctx context.Context, req sdk.Request) (sdk.Re
 // trash: vorgemerkte Mails je Ordner in den Papierkorb. Gilt die UIDVALIDITY nicht mehr,
 // bleibt die Mail vorgemerkt mit Fehler (der nächste Abruf zieht die Kennungen nach).
 func (m *Module) trash(ctx context.Context, cc, code string, ids []string) (int, int, error) {
+	return m.clean(ctx, cc, code, ids, false)
+}
+
+// moveFiled (seit 0.9.3): zum Verschieben vorgemerkte Mails in den Ordner für Abgelegtes.
+func (m *Module) moveFiled(ctx context.Context, cc, code string) (int, int, error) {
+	res, err := m.db.Query(ctx, "SELECT seen_id FROM mail__seen WHERE company_code = ? AND mailbox = ? AND delete_status = ?", cc, code, delMove)
+	if err != nil || len(res.Rows) == 0 {
+		return 0, 0, err
+	}
+	var ids []string
+	for _, r := range res.Rows {
+		ids = append(ids, crud.Str(r[0]))
+	}
+	return m.clean(ctx, cc, code, ids, true)
+}
+
+// clean: in den Papierkorb bzw. (move) in den Ordner für Abgelegtes.
+func (m *Module) clean(ctx context.Context, cc, code string, ids []string, move bool) (int, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	b, err := m.loadBox(ctx, cc, code, true)
@@ -278,7 +302,13 @@ func (m *Module) trash(ctx context.Context, cc, code string, ids []string) (int,
 		if len(uids) == 0 {
 			continue
 		}
-		if err := sess.Trash(ctx, folder, uids); err != nil {
+		var err2 error
+		if move {
+			err2 = sess.Move(ctx, folder, uids, b.FileFolder)
+		} else {
+			err2 = sess.Trash(ctx, folder, uids)
+		}
+		if err := err2; err != nil {
 			for _, s := range rows {
 				failed++
 				if e := fail(s, err.Error()); e != nil {
@@ -289,6 +319,13 @@ func (m *Module) trash(ctx context.Context, cc, code string, ids []string) (int,
 		}
 		for _, s := range rows {
 			done++
+			if move {
+				if _, err := m.db.Exec(ctx, "UPDATE mail__seen SET delete_status = ?, deleted_at = ?, delete_error = NULL WHERE company_code = ? AND seen_id = ?",
+					delMoved, m.stamp(), cc, s.ID); err != nil {
+					return done, failed, err
+				}
+				continue
+			}
 			if _, err := m.db.Exec(ctx, "UPDATE mail__seen SET delete_status = ?, deleted_at = ?, delete_error = NULL WHERE company_code = ? AND seen_id = ?",
 				delDone, m.stamp(), cc, s.ID); err != nil {
 				return done, failed, err
@@ -303,4 +340,34 @@ func (m *Module) trash(ctx context.Context, cc, code string, ids []string) (int,
 		}
 	}
 	return done, failed, nil
+}
+
+// markMoveAction (seit 0.9.3): entschiedene Mail zum Verschieben in den Ordner für Abgelegtes vormerken.
+func (m *Module) markMoveAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	s, err := m.loadSeen(ctx, in.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, seenObject, "mark", s.CC); err != nil {
+		return sdk.Response{}, err
+	}
+	b, err := m.loadBox(ctx, s.CC, s.Mailbox, false)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	switch {
+	case strings.TrimSpace(b.FileFolder) == "":
+		return sdk.Response{}, crud.Invalid("Postfach %s: erst den „Ordner für Abgelegtes“ angeben", s.Mailbox)
+	case s.Decision == decOpen:
+		return sdk.Response{}, crud.Invalid("Erst entscheiden (die Mail steht noch in der Liste)")
+	case s.Delete == delDone || s.Delete == delMoved:
+		return sdk.Response{}, crud.Invalid("Mail liegt nicht mehr im Posteingang")
+	}
+	_, err = m.db.Exec(ctx, "UPDATE mail__seen SET delete_status = ?, delete_reason = ?, delete_error = NULL WHERE company_code = ? AND seen_id = ?",
+		delMove, "von Hand", s.CC, s.ID)
+	return sdk.Response{Payload: map[string]any{"message": "Wird beim nächsten Abruf nach " + b.FileFolder + " verschoben"}}, err
 }

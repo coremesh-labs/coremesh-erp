@@ -40,7 +40,7 @@ func (m *Module) refreshAction(ctx context.Context, _ sdk.Request) (sdk.Response
 	}
 	var parts []string
 	for _, b := range boxes {
-		res, err := m.fill(ctx, b[0], b[1])
+		res, err := m.fillAndMove(ctx, b[0], b[1])
 		if err != nil {
 			parts = append(parts, b[1]+": "+err.Error())
 			continue

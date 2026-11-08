@@ -571,11 +571,45 @@ func (s *imapSession) Trash(ctx context.Context, folder string, uids []uint32) e
 	if trash.Name == folder {
 		return nil // liegt schon im Papierkorb
 	}
+	return s.moveTo(folder, uids, trash.Name)
+}
+
+// Move: in den Ordner target (bei Gmail ein Label; fehlt er, legt CREATE ihn an).
+func (s *imapSession) Move(ctx context.Context, folder string, uids []uint32, target string) error {
+	target = strings.TrimSpace(target)
+	if len(uids) == 0 || target == "" || target == folder {
+		return nil
+	}
+	q, err := quote(target)
+	if err != nil {
+		return fmt.Errorf("Ordner %q: nur Buchstaben ohne Umlaute, Ziffern und Satzzeichen möglich", target)
+	}
+	fs, err := s.Folders(ctx)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, f := range fs {
+		found = found || f.Name == target
+	}
+	if !found {
+		if err := s.cmd("CREATE "+q, nil); err != nil {
+			return fmt.Errorf("Ordner %s anlegen: %w", target, err)
+		}
+	}
+	return s.moveTo(folder, uids, target)
+}
+
+// moveTo: UID MOVE, sonst COPY + \Deleted + EXPUNGE.
+func (s *imapSession) moveTo(folder string, uids []uint32, target string) error {
 	if _, err := s.open(folder, true); err != nil {
 		return err
 	}
 	set := uidSet(uids)
-	q, _ := quote(trash.Name)
+	q, err := quote(target)
+	if err != nil {
+		return err
+	}
 	if s.caps["MOVE"] {
 		return s.cmd("UID MOVE "+set+" "+q, nil)
 	}

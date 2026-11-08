@@ -235,3 +235,30 @@ func TestHandlingProcess(t *testing.T) {
 	}
 	t.Fatal("PDF nicht abgelegt")
 }
+
+// TestAfterFile: nach der Ablage verschieben (Ordner wird angelegt) oder zum Löschen vormerken.
+func TestAfterFile(t *testing.T) {
+	w := newWorld(t, 10)
+	if _, err := w.call(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"after_file": afterMove}}); err == nil {
+		t.Fatal("Verschieben ohne Ordner angenommen")
+	}
+	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"after_file": afterMove, "file_folder": "Abgelegt", "delete_allowed": true}})
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.mustPlan("assign", map[string]any{"id": w.msgID("Zählerstand Wohnung 3"), "data": map[string]any{"sel_process": "SM-2026-0001"}})
+	if s := w.str("SELECT delete_status FROM mail__seen WHERE subject = 'Zählerstand Wohnung 3'"); s != delMove {
+		t.Fatalf("vorgemerkt: %s", s)
+	}
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if n := len(w.srv.UIDs("Abgelegt")); n != 1 {
+		t.Fatalf("Ordner Abgelegt: %d", n)
+	}
+	if s := w.str("SELECT delete_status FROM mail__seen WHERE subject = 'Zählerstand Wohnung 3'"); s != delMoved {
+		t.Fatalf("verschoben: %s", s)
+	}
+	// zum Löschen vormerken
+	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": map[string]any{"after_file": afterMark}})
+	w.mustPlan("assign", map[string]any{"id": w.msgID("Weinprobe"), "data": map[string]any{"sel_process": "SM-2026-0001"}})
+	if s := w.str("SELECT delete_status FROM mail__seen WHERE subject = 'Weinprobe'"); s != delMarked {
+		t.Fatalf("Löschen vorgemerkt: %s", s)
+	}
+}

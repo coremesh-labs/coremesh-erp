@@ -229,6 +229,16 @@ func (s *Server) serve(c net.Conn) {
 			}
 			s.mu.Unlock()
 			ok()
+		case verb == "CREATE":
+			if n := arg(args, 0); n != "" {
+				s.mu.Lock()
+				exists := s.folders[n] != nil
+				s.mu.Unlock()
+				if !exists {
+					s.AddFolder(n, "")
+				}
+			}
+			ok()
 		case verb == "EXAMINE" || verb == "SELECT":
 			s.mu.Lock()
 			f := s.folders[arg(args, 0)]
