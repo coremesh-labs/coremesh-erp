@@ -75,7 +75,14 @@ func (m *Module) role() *crud.Entity {
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
-			{Key: "pin_required", Label: "PIN in der App Pflicht", Short: "PIN", Type: tBool, Listable: true},
+			{Key: "pin_required", Label: "PIN in der App Pflicht", Short: "PIN", Type: tBool, Listable: true, Group: "App-Sicherheit",
+				Help: "Die App speichert ihre Schlüssel nur mit der PIN verschlüsselt und fragt bei jedem Öffnen danach. Hat ein Teilnehmer mehrere Rollen, gilt die strengste Einstellung."},
+			// seit 0.17.0: PIN-Regeln und Einrichtung per QR-Code
+			{Key: "pin_min_length", Label: "PIN: Mindestlänge", Help: "Ziffern; leer = 6", Type: tNum, Group: "App-Sicherheit"},
+			{Key: "pin_attempts", Label: "PIN: Fehlversuche", Help: "Nach so vielen falschen Eingaben löscht die App ihre Schlüssel; der Teilnehmer braucht eine neue Einladung. Leer = 5", Type: tNum, Group: "App-Sicherheit"},
+			{Key: "pin_lock_minutes", Label: "PIN: erneut fragen nach (Minuten)", Help: "War die App so lange im Hintergrund, fragt sie wieder nach der PIN. Leer = 5", Type: tNum, Group: "App-Sicherheit"},
+			{Key: "qr_setup", Label: "Einrichtung per QR-Code am Bildschirm", Short: "QR", Type: tBool, Group: "App-Sicherheit",
+				Help: "„Gerät hinzufügen …“ bzw. „Schlüssel erneuern …“ zeigen einen QR-Code mit dem Schlüssel – nur sinnvoll, wenn das Gerät daneben liegt (z. B. Verwaltung). Aus: nur über „Einladen …“ (Link und Code getrennt)."},
 			// seit 0.16.0: Einladung
 			{Key: "invite_channel", Label: "Versandweg", Help: "Link per Mail und Code per Brief; hat der Teilnehmer keine Mailadresse, kommen Link und Code in zwei getrennten Briefen. Leer = Link per Mail, Code per Brief.",
 				Short: "Einladung", Type: tSel, Options: inviteChannels, Group: "Einladung"},
@@ -87,6 +94,11 @@ func (m *Module) role() *crud.Entity {
 			{Key: "invite_mail_body", Label: "Text der Mail", Help: "Markdown. Platzhalter: {link} Einladungslink, {gueltig_bis}, {name}; {{ANREDE}} und die Signatur ergänzt der Postausgang. Der QR-Code des Links steht unter dem Text. Leer = Vorgabe.",
 				Type: metamodel.TypeMarkdown, Wide: true, Group: "Einladung"},
 			{Key: "invite_mail_draft", Label: "Mail nur als Entwurf", Help: "Die Mail bleibt im Postausgang, bis sie dort gesendet wird; sonst geht sie gleich hinaus", Type: tBool, Group: "Einladung"},
+			{Key: "invite_notify", Label: "Meldung nach dem Einrichten", Help: "Hat die App die Einrichtung gemeldet, erfährt der Teilnehmer davon – war er es nicht, kann er sich melden und das Gerät wird gesperrt. Leer = per Mail, ohne Mailadresse per Brief.",
+				Type: tSel, Options: notifyOptions, Group: "Einladung"},
+			{Key: "invite_done_subject", Label: "Betreff der Meldung", Help: "Leer = „Ihre App wurde eingerichtet“", Type: tText, Wide: true, Group: "Einladung"},
+			{Key: "invite_done_body", Label: "Text der Meldung", Help: "Markdown. Platzhalter: {datum}, {geraet}, {name}; {{ANREDE}} und die Signatur ergänzt der Postausgang. Leer = Vorgabe.",
+				Type: metamodel.TypeMarkdown, Wide: true, Group: "Einladung"},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -99,10 +111,19 @@ func (m *Module) role() *crud.Entity {
 			if c := crud.Str(rec["invite_channel"]); c != "" && !validOption(inviteChannels, c) {
 				return crud.Invalid("Versandweg %q gibt es nicht", c)
 			}
-			if d := toInt(rec["invite_days"]); rec["invite_days"] != nil && d < 1 {
-				rec["invite_days"] = nil
+			if c := crud.Str(rec["invite_notify"]); c != "" && !validOption(notifyOptions, c) {
+				return crud.Invalid("Meldung %q gibt es nicht", c)
 			}
-			for _, k := range []string{"invite_channel", "invite_template", "invite_doc_type", "invite_file_account", "invite_mail_subject", "invite_mail_body"} {
+			for _, k := range []string{"invite_days", "pin_min_length", "pin_attempts", "pin_lock_minutes"} {
+				if d := toInt(rec[k]); rec[k] != nil && d < 1 {
+					rec[k] = nil
+				}
+			}
+			if n := toInt(rec["pin_min_length"]); n > 12 {
+				return crud.Invalid("PIN: höchstens 12 Ziffern")
+			}
+			for _, k := range []string{"invite_channel", "invite_template", "invite_doc_type", "invite_file_account", "invite_mail_subject", "invite_mail_body",
+				"invite_notify", "invite_done_subject", "invite_done_body"} {
 				rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
 			}
 			return codeCheck(rec, old)

@@ -658,6 +658,7 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		roles                                                    []map[string]any
 		roleCodes                                                []string
 		pin                                                      bool
+		pinLen, pinTries, pinLock                                int // seit 0.17.0: strengste Regel der Rollen
 		want                                                     map[string]want
 		mods                                                     map[string]bool
 	}
@@ -672,7 +673,8 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		if p.status != tnActive {
 			continue
 		}
-		rr, err := m.db.Query(ctx, `SELECT pr.role, COALESCE(pr.partner_id, ''), pr.valid_to, COALESCE(ro.name, pr.role), COALESCE(ro.pin_required, ?)
+		rr, err := m.db.Query(ctx, `SELECT pr.role, COALESCE(pr.partner_id, ''), pr.valid_to, COALESCE(ro.name, pr.role), COALESCE(ro.pin_required, ?),
+			COALESCE(ro.pin_min_length, 0), COALESCE(ro.pin_attempts, 0), COALESCE(ro.pin_lock_minutes, 0)
 			FROM export__participant_role pr LEFT JOIN export__role ro ON ro.company_code = pr.company_code AND ro.code = pr.role
 			WHERE pr.company_code = ? AND pr.participant_id = ? AND (pr.valid_from IS NULL OR pr.valid_from <= ?) AND (pr.valid_to IS NULL OR pr.valid_to >= ?)
 			AND COALESCE(ro.is_active, ?) = ? ORDER BY pr.role_no`, false, cc, p.id, today, today, true, true)
@@ -681,7 +683,12 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		}
 		for _, x := range rr.Rows {
 			role, rp, roleTo := crud.Str(x[0]), firstNonEmpty(crud.Str(x[1]), p.partner), dateStr(x[2])
-			p.pin = p.pin || crud.AsBool(x[4])
+			if crud.AsBool(x[4]) {
+				p.pin = true
+				p.pinLen = max(p.pinLen, toInt(x[5]))
+				p.pinTries = minPositive(p.pinTries, toInt(x[6]))
+				p.pinLock = minPositive(p.pinLock, toInt(x[7]))
+			}
 			rj := map[string]any{"rolle": role, "name": crud.Str(x[3])}
 			if rp != "" {
 				rj["bezug"] = map[string]any{"art": "PARTNER", "id": rp, "name": m.newNamer(ctx, cc).partner(rp)}
@@ -839,6 +846,9 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 			Schluessel: []map[string]any{}, Datasets: []map[string]any{}, Modules: []string{}, Hinweise: []any{}}
 		if p.context != "" {
 			st.Teilnehmer["kontext"] = p.context
+		}
+		if p.pin {
+			st.Teilnehmer["pin"] = pinRules(p.pinLen, p.pinTries, p.pinLock)
 		}
 		ids := make([]string, 0, len(p.want))
 		for id := range p.want {

@@ -172,12 +172,13 @@ func (m *Module) examplesAction(ctx context.Context, req sdk.Request) (sdk.Respo
 		Data struct {
 			Company string `json:"job_company"`
 			Update  any    `json:"ex_update"`
+			Bundle  string `json:"ex_bundle"`
 		} `json:"data"`
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
 	}
-	msg, err := m.setupExamples(ctx, strings.TrimSpace(in.Data.Company), crud.AsBool(in.Data.Update))
+	msg, err := m.setupExamples(ctx, strings.TrimSpace(in.Data.Company), crud.AsBool(in.Data.Update), strings.TrimSpace(in.Data.Bundle))
 	if err != nil {
 		return sdk.Response{}, err
 	}
@@ -188,11 +189,12 @@ func (m *Module) examplesCommand(ctx context.Context, req sdk.Request) (sdk.Resp
 	var in struct {
 		Company string `json:"company"`
 		Update  any    `json:"update"`
+		Bundle  string `json:"bundle"`
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
 	}
-	msg, err := m.setupExamples(ctx, strings.TrimSpace(in.Company), crud.AsBool(in.Update))
+	msg, err := m.setupExamples(ctx, strings.TrimSpace(in.Company), crud.AsBool(in.Update), strings.TrimSpace(in.Bundle))
 	if err != nil {
 		return sdk.Response{}, err
 	}
@@ -202,8 +204,9 @@ func (m *Module) examplesCommand(ctx context.Context, req sdk.Request) (sdk.Resp
 // setupExamples legt fehlende Beispiel-Bundles und -Vorlagen an und je Vorlage
 // einen Auftrag mit „Nicht löschen“ (falls es keinen gibt). Vorhandene Bundles
 // bleiben, außer update: dann bekommen sie den Inhalt dieser Version (eigene
-// Änderungen daran gehen verloren; Vorlagen und eigene Bundles bleiben).
-func (m *Module) setupExamples(ctx context.Context, cc string, update bool) (string, error) {
+// Änderungen daran gehen verloren; Vorlagen und eigene Bundles bleiben); only = nur dieses
+// Bundle aktualisieren (seit 0.18.1).
+func (m *Module) setupExamples(ctx context.Context, cc string, update bool, only string) (string, error) {
 	if cc == "" {
 		return "", crud.Invalid("Buchungskreis fehlt")
 	}
@@ -217,7 +220,7 @@ func (m *Module) setupExamples(ctx context.Context, cc string, update bool) (str
 			return "", err
 		}
 		if m.text(ctx, `SELECT code FROM template__bundle WHERE code = ?`, b.Code) != "" {
-			if update {
+			if update && (only == "" || only == b.Code) {
 				if err := m.setBundleFiles(ctx, b.Code, files); err != nil {
 					return "", err
 				}

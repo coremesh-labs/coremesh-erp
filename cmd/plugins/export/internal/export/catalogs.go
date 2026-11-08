@@ -541,8 +541,8 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 		if row != nil {
 			continue
 		}
-		if _, err := m.db.Exec(ctx, "INSERT INTO export__role (company_code, code, name, pin_required, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?)",
-			cc, r.code, r.name, r.pin, (i+1)*10, true); err != nil {
+		if _, err := m.db.Exec(ctx, "INSERT INTO export__role (company_code, code, name, pin_required, qr_setup, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			cc, r.code, r.name, r.pin, false, (i+1)*10, true); err != nil {
 			return 0, err
 		}
 		n++
