@@ -161,6 +161,10 @@ table "realestate__business_entity" {
   column "city" {
     type = text
     null = true
+  }
+  column "share_divisor" {
+    type = integer
+    null = true
   }` + validity + `
   primary_key { columns = [column.company_code, column.entity_id] }
 }

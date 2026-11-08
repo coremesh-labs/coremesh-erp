@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -68,7 +69,9 @@ func (m *Module) partnerRole() *crud.Entity {
 			{Key: "name", Label: "Bezeichnung (leer = aus dem Partnermodul)", Type: tText, Listable: true},
 			{Key: "levels", Label: "Ebenen (ENTITY, BUILDING, UNIT, SPACE, POOL, COMPOSITE; leer = alle)", Type: tText, Listable: true},
 			{Key: "is_exclusive", Label: "Exklusiv (ein Partner je Stichtag)", Type: tBool, Listable: true},
-			{Key: "with_share", Label: "Mit Anteil in % (Summe ≤ 100)", Short: "Anteil %", Type: tBool, Listable: true},
+			{Key: "with_share", Label: "Mit Anteil", Short: "Anteil", Type: tBool, Listable: true,
+				Help: "Zuordnungen dieser Rolle brauchen einen Anteil: in Prozent (zusammen höchstens 100) oder, wenn an der " +
+					"Wirtschaftseinheit ein Teiler steht, als ganze Zahl (zusammen höchstens der Teiler, z. B. 10000 MEA)."},
 			{Key: "inherits", Label: "Gilt für untergeordnete Objekte", Short: "Vererbt", Type: tBool, Listable: true},
 			{Key: "tenant_app", Label: "In der Mieter-App als Ansprechpartner zeigen (Name, Telefon, E-Mail)", Short: "Mieter-App", Type: tBool, Listable: true},
 			{Key: "emergency", Label: "In der Mieter-App als Notdienst zeigen (Bezeichnung der Rolle = Gewerk, z. B. Notdienst Heizung)", Short: "Notdienst",
@@ -204,7 +207,9 @@ func (m *Module) objectPartner() *crud.Entity {
 			crud.Field{Key: "partner_id", Label: "Geschäftspartner", Short: "Partner", Type: tText, Required: true, Listable: true, Immutable: true,
 				Lookup: &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"name1", "name2"},
 					Filters: map[string]string{"role": "role_code"}}},
-			crud.Field{Key: "share", Label: "Anteil in %", Type: tNum, Listable: true},
+			crud.Field{Key: "share", Label: "Anteil", Type: tNum, Listable: true,
+				Help: "In Prozent – oder als ganze Zahl, wenn an der Wirtschaftseinheit ein Teiler steht (z. B. 1111 von 10000 MEA). " +
+					"Nur bei Rollen mit Anteil (Einstellungen → Partnerrollen)."},
 			crud.Field{Key: "note", Label: "Bemerkung", Type: tText},
 		),
 		Access: &crud.Access{Object: objectPartnerObject, Records: true, CompanyCode: "company_code"},
@@ -292,12 +297,22 @@ func (m *Module) checkObjectPartner(ctx context.Context, rec, old crud.Record) e
 		rec["share"] = nil
 		return nil
 	}
+	divisor, err := m.shareDivisor(ctx, cc, obj)
+	if err != nil {
+		return err
+	}
+	limit := float64(100)
 	share := toFloat(rec["share"])
-	if rec["share"] == nil || share <= 0 || share > 100 {
+	if divisor > 0 {
+		limit = float64(divisor)
+		if rec["share"] == nil || share <= 0 || share > limit || share != math.Trunc(share) {
+			return crud.Invalid("%s: Anteil als ganze Zahl (größer 0, höchstens Teiler %d der Wirtschaftseinheit) ist Pflicht", rs.name, divisor)
+		}
+	} else if rec["share"] == nil || share <= 0 || share > 100 {
 		return crud.Invalid("%s: Anteil in %% (größer 0, höchstens 100) ist Pflicht", rs.name)
 	}
 	// Summe der Anteile an jedem Stichtag im Zeitraum (Beginn und Beginn der
-	// überschneidenden Zuordnungen) ≤ 100.
+	// überschneidenden Zuordnungen) ≤ 100 bzw. ≤ Teiler.
 	dates := []string{from}
 	for _, r := range res.Rows {
 		if d, _ := crud.ParseDate(r[1]); d > from {
@@ -313,7 +328,10 @@ func (m *Module) checkObjectPartner(ctx context.Context, rec, old crud.Record) e
 				sum += toFloat(r[3])
 			}
 		}
-		if sum > 100+1e-9 {
+		if sum > limit+1e-9 {
+			if divisor > 0 {
+				return crud.Invalid("%s an %s: Anteile ergeben am %s %s – mehr als der Teiler %d", rs.name, obj, d, formatNum(sum), divisor)
+			}
 			return crud.Invalid("%s an %s: Anteile ergeben am %s %s %% – mehr als 100 %%", rs.name, obj, d, formatNum(sum))
 		}
 	}
@@ -419,6 +437,7 @@ type EffectivePartner struct {
 	Partner     string  `json:"partner_id"`
 	PartnerName string  `json:"partner_name,omitempty"`
 	Share       float64 `json:"share,omitempty"`
+	Divisor     int64   `json:"share_divisor,omitempty"` // Teiler der Wirtschaftseinheit (leer: Share in %)
 	From        string  `json:"from_object"`
 	FromLevel   string  `json:"from_level"`
 	ValidFrom   string  `json:"valid_from"`
@@ -464,6 +483,10 @@ func (m *Module) EffectivePartners(ctx context.Context, cc, id, date string) ([]
 	if err != nil {
 		return nil, err
 	}
+	divisor, err := m.entityDivisor(ctx, cc, chain[len(chain)-1][0])
+	if err != nil {
+		return nil, err
+	}
 	var out []EffectivePartner
 	for _, rs := range settings {
 		for i, link := range chain {
@@ -480,7 +503,7 @@ func (m *Module) EffectivePartners(ctx context.Context, cc, id, date string) ([]
 				f, _ := crud.ParseDate(r[2])
 				t, _ := crud.ParseDate(r[3])
 				out = append(out, EffectivePartner{Role: rs.code, RoleName: rs.name, Partner: crud.Str(r[0]),
-					PartnerName: m.partnerName(ctx, crud.Str(r[0])), Share: toFloat(r[1]),
+					PartnerName: m.partnerName(ctx, crud.Str(r[0])), Share: toFloat(r[1]), Divisor: shareDivisorOf(rs, r[1], divisor),
 					From: link[0], FromLevel: link[1], ValidFrom: f, ValidTo: t})
 			}
 			if len(res.Rows) > 0 {
@@ -564,7 +587,7 @@ func (m *Module) partnersAction(ctx context.Context, req sdk.Request) (sdk.Respo
 			s = p.RoleName + ": " + p.Partner
 		}
 		if p.Share > 0 {
-			s += " (" + formatNum(p.Share) + " %)"
+			s += " (" + formatShare(p.Share, p.Divisor) + ")"
 		}
 		if p.Contract != "" {
 			s += " – Vertrag " + p.Contract
@@ -597,4 +620,75 @@ func nextDay(d string) string {
 		return d
 	}
 	return t.AddDate(0, 0, 1).Format(time.DateOnly)
+}
+
+// --- Teiler der Anteile (seit 0.7.0) ---------------------------------------------------
+
+// entityDivisor: Teiler der Anteile an der Wirtschaftseinheit (0 = Prozent).
+func (m *Module) entityDivisor(ctx context.Context, cc, entity string) (int64, error) {
+	res, err := m.db.Query(ctx, "SELECT share_divisor FROM realestate__business_entity WHERE company_code = ? AND entity_id = ?", cc, entity)
+	if err != nil || len(res.Rows) == 0 {
+		return 0, err
+	}
+	return int64(toFloat(res.Rows[0][0])), nil
+}
+
+// shareDivisor: Teiler der Wirtschaftseinheit, zu der das Objekt gehört.
+func (m *Module) shareDivisor(ctx context.Context, cc, obj string) (int64, error) {
+	chain, err := m.lineage(ctx, cc, obj)
+	if err != nil || len(chain) == 0 {
+		return 0, err
+	}
+	return m.entityDivisor(ctx, cc, chain[len(chain)-1][0])
+}
+
+// shareDivisorOf: Teiler nur bei Rollen mit Anteil und gesetztem Anteil.
+func shareDivisorOf(rs roleSetting, share any, divisor int64) int64 {
+	if !rs.shares || share == nil {
+		return 0
+	}
+	return divisor
+}
+
+// formatShare: „1111/10000“ mit Teiler, sonst „60 %“.
+func formatShare(share float64, divisor int64) string {
+	if divisor > 0 {
+		return fmt.Sprintf("%s/%d", formatNum(share), divisor)
+	}
+	return formatNum(share) + " %"
+}
+
+// checkShareDivisor: Teiler ganzzahlig > 0 (oder leer); vorhandene Anteile an der
+// Wirtschaftseinheit, ihren Gebäuden und Mietobjekten müssen dazu passen.
+func (m *Module) checkShareDivisor(ctx context.Context, cc, entity string, rec crud.Record) error {
+	if rec["share_divisor"] == nil || strings.TrimSpace(crud.Str(rec["share_divisor"])) == "" {
+		rec["share_divisor"] = nil
+	}
+	divisor := toFloat(rec["share_divisor"])
+	if rec["share_divisor"] != nil && (divisor <= 0 || divisor != math.Trunc(divisor)) {
+		return crud.Invalid("Teiler der Anteile: ganze Zahl größer 0 (z. B. 10000) oder leer")
+	}
+	if entity == "" {
+		return nil
+	}
+	res, err := m.db.Query(ctx, `SELECT object_id, partner_id, share FROM realestate__object_partner
+		WHERE company_code = ? AND share IS NOT NULL AND (object_id = ?
+		OR object_id IN (SELECT building_id FROM realestate__building WHERE company_code = ? AND entity_id = ?)
+		OR object_id IN (SELECT object_id FROM realestate__rent_object WHERE company_code = ? AND entity_id = ?))`,
+		cc, entity, cc, entity, cc, entity)
+	if err != nil {
+		return err
+	}
+	for _, r := range res.Rows {
+		share := toFloat(r[2])
+		if divisor > 0 && (share > divisor || share != math.Trunc(share)) {
+			return crud.Invalid("Teiler %s passt nicht zum Anteil %s von Partner %s an %s – erst den Anteil anpassen",
+				formatNum(divisor), formatNum(share), crud.Str(r[1]), crud.Str(r[0]))
+		}
+		if divisor == 0 && share > 100 {
+			return crud.Invalid("Ohne Teiler sind Anteile Prozent: Partner %s an %s hat %s – erst den Anteil anpassen",
+				crud.Str(r[1]), crud.Str(r[0]), formatNum(share))
+		}
+	}
+	return nil
 }

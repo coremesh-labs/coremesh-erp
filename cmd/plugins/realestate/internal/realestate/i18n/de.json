@@ -220,7 +220,7 @@
   "realestate.RentObjectPartner.fields.partner_id": "Geschäftspartner",
   "realestate.RentObjectPartner.fields.partner_id.short": "Partner",
   "realestate.RentObjectPartner.fields.role_code": "Rolle",
-  "realestate.RentObjectPartner.fields.share": "Anteil in %",
+  "realestate.RentObjectPartner.fields.share": "Anteil",
   "realestate.RentObjectPartner.fields.valid_from": "Gültig ab",
   "realestate.RentObjectPartner.fields.valid_to": "Gültig bis",
   "realestate.RentObjectPartner.options.object_level.BUILDING": "Gebäude",
@@ -240,8 +240,8 @@
   "realestate.RentPartnerRole.fields.name": "Bezeichnung (leer = aus dem Partnermodul)",
   "realestate.RentPartnerRole.fields.role_code": "Rolle (aus dem Partnermodul)",
   "realestate.RentPartnerRole.fields.sort_order": "Reihenfolge (auch in der Mieter-App)",
-  "realestate.RentPartnerRole.fields.with_share": "Mit Anteil in % (Summe ≤ 100)",
-  "realestate.RentPartnerRole.fields.with_share.short": "Anteil %",
+  "realestate.RentPartnerRole.fields.with_share": "Mit Anteil",
+  "realestate.RentPartnerRole.fields.with_share.short": "Anteil",
   "realestate.RentPartnerRole.title": "Partnerrollen",
   "realestate.Room.fields.area": "Fläche (m²)",
   "realestate.Room.fields.area.short": "Fläche",
@@ -314,5 +314,10 @@
   "realestate.RentPartnerRole.fields.emergency": "In der Mieter-App als Notdienst zeigen (Bezeichnung der Rolle = Gewerk, z. B. Notdienst Heizung)",
   "realestate.RentPartnerRole.fields.emergency.short": "Notdienst",
   "realestate.RentPartnerRole.fields.tenant_app": "In der Mieter-App als Ansprechpartner zeigen (Name, Telefon, E-Mail)",
-  "realestate.RentPartnerRole.fields.tenant_app.short": "Mieter-App"
+  "realestate.RentPartnerRole.fields.tenant_app.short": "Mieter-App",
+  "realestate.BusinessEntity.fields.share_divisor": "Teiler der Anteile",
+  "realestate.BusinessEntity.fields.share_divisor.short": "Teiler",
+  "realestate.BusinessEntity.fields.share_divisor.help": "Ganze Zahl, z. B. 10000 für Miteigentumsanteile (MEA) in Zehntausendsteln. Dann werden die Anteile der Partner (z. B. Eigentümer) an der Wirtschaftseinheit, ihren Gebäuden und Mietobjekten als ganze Zahlen erfasst, zusammen höchstens der Teiler. Leer: Anteile in Prozent, zusammen höchstens 100.",
+  "realestate.RentObjectPartner.fields.share.help": "In Prozent – oder als ganze Zahl, wenn an der Wirtschaftseinheit ein Teiler steht (z. B. 1111 von 10000 MEA). Nur bei Rollen mit Anteil (Einstellungen → Partnerrollen).",
+  "realestate.RentPartnerRole.fields.with_share.help": "Zuordnungen dieser Rolle brauchen einen Anteil: in Prozent (zusammen höchstens 100) oder, wenn an der Wirtschaftseinheit ein Teiler steht, als ganze Zahl (zusammen höchstens der Teiler, z. B. 10000 MEA)."
 }

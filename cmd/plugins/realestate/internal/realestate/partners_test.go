@@ -180,3 +180,47 @@ func TestPartnersHook(t *testing.T) {
 		t.Fatalf("Mieter aus dem Vertrag: %s", msg)
 	}
 }
+
+// TestShareDivisor: Teiler an der Wirtschaftseinheit – Anteile als ganze Zahlen, Summe ≤ Teiler.
+func TestShareDivisor(t *testing.T) {
+	e := setup(t)
+	e.house()
+	e.partner("O1", "Anna Eigner", "OWNER")
+	e.partner("O2", "Bernd Eigner", "OWNER")
+	if _, err := e.assign("LpzBrn", "OWNER", "O1", "2026-01-01", 100); err != nil {
+		t.Fatal(err)
+	}
+	upd := func(div any) error {
+		_, err := e.call("BusinessEntity", "update", map[string]any{"id": "1000|LpzBrn", "data": map[string]any{"share_divisor": div}})
+		return err
+	}
+	expect(t, upd(10.5), sdk.ErrInvalidArgument, "Teiler nicht ganzzahlig")
+	expect(t, upd(50), sdk.ErrInvalidArgument, "Teiler kleiner als vorhandener Anteil")
+	if err := upd(10000); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.assign("LpzBrn", "OWNER", "O2", "2026-01-01", 1111.5)
+	expect(t, err, sdk.ErrInvalidArgument, "Anteil nicht ganzzahlig")
+	_, err = e.assign("LpzBrn", "OWNER", "O2", "2026-01-01", 9901)
+	expect(t, err, sdk.ErrInvalidArgument, "Summe über dem Teiler")
+	if err == nil || !strings.Contains(err.Error(), "10001") {
+		t.Fatalf("Meldung: %v", err)
+	}
+	if _, err := e.assign("LpzBrn", "OWNER", "O2", "2026-01-01", 1111); err != nil {
+		t.Fatal(err)
+	}
+	ps, err := e.m.EffectivePartners(e.ctx, "1000", "LpzBrn", "2026-06-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range ps {
+		if p.Role == "OWNER" && p.Divisor != 10000 {
+			t.Fatalf("Teiler: %+v", p)
+		}
+	}
+	r := e.must("BusinessEntity", "partners", map[string]any{"id": "1000|LpzBrn", "date": "2026-06-01"})
+	if msg := r["message"].(string); !strings.Contains(msg, "Bernd Eigner (1111/10000)") {
+		t.Fatalf("Meldung: %s", msg)
+	}
+	expect(t, upd(nil), sdk.ErrInvalidArgument, "ohne Teiler wären 1111 Prozent")
+}

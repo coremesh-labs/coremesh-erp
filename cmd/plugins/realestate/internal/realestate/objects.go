@@ -125,6 +125,10 @@ func (m *Module) businessEntity() *crud.Entity {
 			{Key: "street", Label: "Straße", Type: tText, Group: "Adresse"},
 			{Key: "zip", Label: "PLZ", Type: tText, Group: "Adresse"},
 			{Key: "city", Label: "Ort", Type: tText, Listable: true, Group: "Adresse"},
+			{Key: "share_divisor", Label: "Teiler der Anteile", Short: "Teiler", Type: tNum,
+				Help: "Ganze Zahl, z. B. 10000 für Miteigentumsanteile (MEA) in Zehntausendsteln. Dann werden die Anteile der Partner " +
+					"(z. B. Eigentümer) an der Wirtschaftseinheit, ihren Gebäuden und Mietobjekten als ganze Zahlen erfasst, " +
+					"zusammen höchstens der Teiler. Leer: Anteile in Prozent, zusammen höchstens 100."},
 		}, validityFields()...),
 		Sections: []metamodel.SectionDefinition{
 			{Key: "gebaeude", Title: "Gebäude", Relation: &metamodel.Relation{Object: "Building", ForeignKey: "entity_id", Match: match("entity_id", "entity_id"),
@@ -161,6 +165,9 @@ func (m *Module) businessEntity() *crud.Entity {
 				rec["entity_id"] = id
 			}
 			if err := m.requireCatalog(ctx, "entity_type", "Art", cc, rec["entity_type"]); err != nil {
+				return err
+			}
+			if err := m.checkShareDivisor(ctx, cc, crud.Str(rec["entity_id"]), rec); err != nil {
 				return err
 			}
 			return m.checkValidity(ctx, rec)

@@ -220,7 +220,7 @@
   "realestate.RentObjectPartner.fields.partner_id": "业务伙伴",
   "realestate.RentObjectPartner.fields.partner_id.short": "伙伴",
   "realestate.RentObjectPartner.fields.role_code": "角色",
-  "realestate.RentObjectPartner.fields.share": "份额 (%)",
+  "realestate.RentObjectPartner.fields.share": "份额",
   "realestate.RentObjectPartner.fields.valid_from": "生效日期",
   "realestate.RentObjectPartner.fields.valid_to": "有效期至",
   "realestate.RentObjectPartner.options.object_level.BUILDING": "建筑",
@@ -240,8 +240,8 @@
   "realestate.RentPartnerRole.fields.name": "名称（空 = 取自业务伙伴模块）",
   "realestate.RentPartnerRole.fields.role_code": "角色（取自业务伙伴模块）",
   "realestate.RentPartnerRole.fields.sort_order": "排序（也用于租户应用）",
-  "realestate.RentPartnerRole.fields.with_share": "含份额 %（合计 ≤ 100）",
-  "realestate.RentPartnerRole.fields.with_share.short": "份额%",
+  "realestate.RentPartnerRole.fields.with_share": "含份额",
+  "realestate.RentPartnerRole.fields.with_share.short": "份额",
   "realestate.RentPartnerRole.title": "业务伙伴角色",
   "realestate.Room.fields.area": "面积（m²）",
   "realestate.Room.fields.area.short": "面积",
@@ -314,5 +314,10 @@
   "realestate.RentPartnerRole.fields.emergency": "在租户应用中显示为紧急服务（角色名称 = 工种，例如供暖紧急服务）",
   "realestate.RentPartnerRole.fields.emergency.short": "紧急服务",
   "realestate.RentPartnerRole.fields.tenant_app": "在租户应用中显示为联系人（姓名、电话、电子邮件）",
-  "realestate.RentPartnerRole.fields.tenant_app.short": "租户应用"
+  "realestate.RentPartnerRole.fields.tenant_app.short": "租户应用",
+  "realestate.BusinessEntity.fields.share_divisor": "份额除数",
+  "realestate.BusinessEntity.fields.share_divisor.short": "除数",
+  "realestate.BusinessEntity.fields.share_divisor.help": "整数，例如 10000 表示以万分之一计的共有份额。此时经济单元、其建筑和租赁对象上合作伙伴（如业主）的份额以整数录入，合计不超过除数。留空：份额按百分比，合计不超过 100。",
+  "realestate.RentObjectPartner.fields.share.help": "按百分比，或在经济单元设有除数时按整数（例如 10000 中的 1111）。仅适用于含份额的角色（设置 → 合作伙伴角色）。",
+  "realestate.RentPartnerRole.fields.with_share.help": "此角色的分配需要份额：按百分比（合计不超过 100），或在经济单元设有除数时按整数（合计不超过除数，例如 10000）。"
 }
