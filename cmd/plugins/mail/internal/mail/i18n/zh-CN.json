@@ -539,5 +539,8 @@
   "mail.MailFileRule.fields.with_process.help": "否则文档管理按原方式归档含流程的邮件（例如归入流程文件夹）",
   "mail.MailFileRule.fields.with_process.short": "含流程",
   "mail.MailOutgoing.fields.qr_info": "二维码",
-  "mail.MailOutgoing.fields.qr_info.help": "显示在正文下方（由其他模块提供，例如应用邀请链接）；纯文本中为链接"
+  "mail.MailOutgoing.fields.qr_info.help": "显示在正文下方（由其他模块提供，例如应用邀请链接）；纯文本中为链接",
+  "mail.MailMailbox.fields.no_mdn_file": "不自动归档已读回执",
+  "mail.MailMailbox.fields.no_mdn_file.short": "不归档已读回执",
+  "mail.MailMailbox.fields.no_mdn_file.help": "未勾选时，属于已发送邮件的已读回执由邮箱自动存入 DMS：归入已发送邮件的流程（及合同），否则归入与已发送邮件相同的档案位置，随后从列表中移除。勾选后保留在列表中，供手动分配。"
 }

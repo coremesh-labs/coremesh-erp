@@ -539,5 +539,8 @@
   "mail.MailFileRule.fields.with_process.short": "mit Vorgang",
   "mail.MailFileRule.title": "Ablage gesendeter Mails",
   "mail.MailOutgoing.fields.qr_info": "QR-Codes",
-  "mail.MailOutgoing.fields.qr_info.help": "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link"
+  "mail.MailOutgoing.fields.qr_info.help": "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link",
+  "mail.MailMailbox.fields.no_mdn_file": "Lesebestätigungen nicht automatisch ablegen",
+  "mail.MailMailbox.fields.no_mdn_file.short": "Lesebestätigung nicht ablegen",
+  "mail.MailMailbox.fields.no_mdn_file.help": "Ohne Haken legt das Postfach eine Lesebestätigung, die zu einer gesendeten Mail gehört, selbst ins DMS: zum Vorgang (und Vertrag) der gesendeten Mail, sonst in dieselbe Ablage wie die gesendete Mail. Sie verschwindet dann aus der Liste. Mit Haken bleibt sie zum Zuordnen stehen."
 }

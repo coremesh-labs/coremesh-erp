@@ -151,8 +151,16 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			return sdk.Response{}, fmt.Errorf("%w: Ablage für Dokumentart LETTER nicht ermittelt", sdk.ErrInvalidArgument)
 		}
 		h.docNo++
+		p["_doc_id"] = fmt.Sprintf("D%d", h.docNo)
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("D%d", h.docNo), "name": fmt.Sprintf("2000-SV-%04d", h.docNo)}}, nil
+	case "DmsDocument.get":
+		for _, st := range h.stored {
+			if st["_doc_id"] == fmt.Sprint(p["id"]) {
+				return sdk.Response{Payload: map[string]any{"id": p["id"], "file_account": st["file_account"]}}, nil
+			}
+		}
+		return sdk.Response{}, sdk.ErrNotFound
 	case "DmsInbox.upload":
 		h.docNo++
 		h.uploaded = append(h.uploaded, p)

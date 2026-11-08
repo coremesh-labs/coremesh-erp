@@ -539,5 +539,8 @@
   "mail.MailFileRule.fields.with_process.help": "Otherwise the DMS files mails with a process as before (e.g. in the process folder)",
   "mail.MailFileRule.fields.with_process.short": "with process",
   "mail.MailOutgoing.fields.qr_info": "QR codes",
-  "mail.MailOutgoing.fields.qr_info.help": "Shown below the text (provided by another module, e.g. the app invitation link); as a link in plain text"
+  "mail.MailOutgoing.fields.qr_info.help": "Shown below the text (provided by another module, e.g. the app invitation link); as a link in plain text",
+  "mail.MailMailbox.fields.no_mdn_file": "Do not file read receipts automatically",
+  "mail.MailMailbox.fields.no_mdn_file.short": "Don't file read receipts",
+  "mail.MailMailbox.fields.no_mdn_file.help": "Unchecked, the mailbox files a read receipt that belongs to a sent mail into the DMS itself: to the process (and contract) of the sent mail, otherwise into the same file account as the sent mail. It then leaves the list. Checked, it stays for manual assignment."
 }

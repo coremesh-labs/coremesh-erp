@@ -123,6 +123,12 @@ func (m *Module) scanMDN(ctx context.Context) (int, error) {
 			continue
 		}
 		_, _ = m.db.Exec(ctx, "UPDATE mail__message SET reason = ? WHERE company_code = ? AND msg_id = ?", "Lesebestätigung zu "+crud.Str(o[0]), cc, msgID)
+		m.syncProtocol(ctx, cc, crud.Str(o[0]))
+		if filed, err := m.fileMDN(ctx, cc, msgID, crud.Str(o[0])); err != nil {
+			m.log.Warn("Lesebestätigung ablegen", "message", cc+"|"+msgID, "error", err)
+		} else if filed {
+			continue // Verlauf im Vorgang schreibt das Ablegen (mit dem Dokument)
+		}
 		if proc := crud.Str(o[1]); proc != "" && m.available(ctx, "Process") {
 			if b, err := m.loadBox(ctx, cc, crud.Str(o[4]), false); err == nil {
 				t, _ := time.Parse(time.RFC3339, date)
@@ -133,9 +139,81 @@ func (m *Module) scanMDN(ctx context.Context) (int, error) {
 				}
 			}
 		}
-		m.syncProtocol(ctx, cc, crud.Str(o[0]))
 	}
+	m.fileOpenMDNs(ctx)
 	return n, nil
+}
+
+// fileOpenMDNs: schon zugeordnete Lesebestätigungen, die noch in der Liste stehen
+// (z. B. vor 0.9.1 eingegangen oder Ablegen fehlgeschlagen), nachträglich ablegen.
+func (m *Module) fileOpenMDNs(ctx context.Context) {
+	res, err := m.db.Query(ctx, `SELECT o.company_code, o.mdn_msg, o.out_id FROM mail__outgoing o
+		JOIN mail__message g ON g.company_code = o.company_code AND g.msg_id = o.mdn_msg AND g.parent_id IS NULL`)
+	if err != nil {
+		m.log.Warn("Lesebestätigungen nachträglich ablegen", "error", err)
+		return
+	}
+	for _, r := range res.Rows {
+		if _, err := m.fileMDN(ctx, crud.Str(r[0]), crud.Str(r[1]), crud.Str(r[2])); err != nil {
+			m.log.Warn("Lesebestätigung ablegen", "message", crud.Str(r[0])+"|"+crud.Str(r[1]), "error", err)
+		}
+	}
+}
+
+// fileAccountKey: interne Angabe an assign – Ablage der Mail im DMS (nicht im Formular).
+const fileAccountKey = "_file_account"
+
+// fileMDN (seit 0.9.1): eine zugeordnete Lesebestätigung selbst ablegen, wenn das
+// Postfach es vorsieht – zum Vorgang/Vertrag der gesendeten Mail, sonst in deren Ablage.
+func (m *Module) fileMDN(ctx context.Context, cc, msgID, outID string) (bool, error) {
+	row, err := m.loadMessage(ctx, cc+"|"+msgID)
+	if err != nil {
+		return false, nil // schon abgelegt bzw. nicht mehr in der Liste
+	}
+	b, err := m.loadBox(ctx, cc, row.Mailbox, false)
+	if err != nil || !b.MDNFile || b.DocType == "" {
+		return false, err
+	}
+	o, err := m.one(ctx, `SELECT COALESCE(process_id, ''), COALESCE(contract_id, ''), COALESCE(document_id, ''), COALESCE(partner_id, '')
+		FROM mail__outgoing WHERE company_code = ? AND out_id = ?`, cc, outID)
+	if err != nil || o == nil {
+		return false, err
+	}
+	proc, contract, doc := crud.Str(o[0]), crud.Str(o[1]), crud.Str(o[2])
+	d := map[string]any{"sel_note": "Lesebestätigung zu " + outID, "sel_partner": firstNonEmpty(row.Partner, crud.Str(o[3]))}
+	if contract != "" {
+		d["sel_contract"] = contract
+	}
+	a := actDMS
+	if proc != "" && m.available(ctx, "Process") {
+		a, d["sel_process"] = actAssign, proc
+	} else {
+		if doc == "" {
+			return false, nil // gesendete Mail noch nicht im DMS: Ablage unbekannt
+		}
+		acc, err := m.docFileAccount(ctx, doc)
+		if err != nil || acc == "" {
+			return false, err
+		}
+		d[fileAccountKey] = acc
+	}
+	if _, err := m.assign(ctx, b, row, a, d); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// docFileAccount: Ablage eines DMS-Dokuments.
+func (m *Module) docFileAccount(ctx context.Context, id string) (string, error) {
+	resp, err := m.services.Call(ctx, "DmsDocument", "get", map[string]any{"id": id})
+	if err != nil {
+		return "", err
+	}
+	var d struct {
+		FileAccount string `json:"file_account"`
+	}
+	_ = sdk.Decode(resp.Payload, &d)
+	return d.FileAccount, nil
 }
 
 // protocol: Versand und Bestätigungen einer gesendeten Mail als Text (Postausgang, DMS-Notiz).

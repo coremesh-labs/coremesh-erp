@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +68,7 @@ func TestMDNProtocol(t *testing.T) {
 		"Original-Message-ID: <" + ident + ">\r\nDisposition: manual-action/MDN-sent-manually; displayed\r\n\r\n--b1--\r\n"
 	w.srv.Add("INBOX", []byte(mdn), time.Date(2026, 11, 8, 6, 2, 34, 0, time.UTC))
 	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.h.needAccount = false // mit Vorgang findet das DMS die Ablage (Ordner je Vorgang)
 	before := len(w.h.entries)
 	r = w.must(outgoingObject, "trackPoll", map[string]any{})
 	if !strings.Contains(r["message"].(string), "1 Lesebestätigung(en) per Mail zugeordnet") {
@@ -76,9 +78,18 @@ func TestMDNProtocol(t *testing.T) {
 	if o["mdn_note"] != "gelesen" || o["mdn_by"] != "marthe@example.org" || !strings.Contains(o["protokoll"].(string), "Lesebestätigung per Mail: gelesen (marthe@example.org)") {
 		t.Fatalf("Lesebestätigung: %v / %v", o["mdn_note"], o["protokoll"])
 	}
-	if len(w.h.entries) != before+1 || !strings.Contains(w.h.entries[before]["text"].(string), "Lesebestätigung (gelesen)") ||
+	if len(w.h.entries) != before+1 || !strings.Contains(w.h.entries[before]["text"].(string), "Gelesen: Kontaktdaten Pflege") ||
 		!strings.Contains(w.h.notes[docID], "Lesebestätigung per Mail: gelesen") {
 		t.Fatalf("Verlauf bzw. Notiz: %v / %v", w.h.entries[before:], w.h.notes[docID])
+	}
+	// seit 0.9.1: die Lesebestätigung selbst liegt im DMS am Vorgang und ist aus der Liste
+	if n := w.str("SELECT COUNT(*) FROM mail__message WHERE subject = 'Gelesen: Kontaktdaten Pflege'"); n != "0" {
+		t.Fatalf("Lesebestätigung noch in der Liste: %s", n)
+	}
+	mdnDoc := w.h.stored[len(w.h.stored)-1]
+	if mdnDoc["content_type"] != "message/rfc822" || !strings.Contains(fmt.Sprint(mdnDoc["refs"]), "TK-2026-0011") ||
+		!strings.Contains(fmt.Sprint(mdnDoc["note"]), "Lesebestätigung zu ") {
+		t.Fatalf("Lesebestätigung im DMS: %v", mdnDoc)
 	}
 	// kein zweites Mal
 	if r = w.must(outgoingObject, "trackPoll", map[string]any{}); strings.Contains(r["message"].(string), "Lesebestätigung") {
@@ -86,6 +97,7 @@ func TestMDNProtocol(t *testing.T) {
 	}
 
 	// Ablage gesendeter Mails am Postfach: Ausweg, wenn das DMS keine findet
+	w.h.needAccount = true
 	mb = w.must(mailboxObject, "get", map[string]any{"id": "2000|FAUST"})
 	mb["out_file_account"] = "7.1.2"
 	delete(mb, "password")
@@ -95,5 +107,15 @@ func TestMDNProtocol(t *testing.T) {
 	r = w.must(outgoingObject, "send", map[string]any{"id": "2000|" + d["out_id"].(string)})
 	if strings.Contains(r["message"].(string), "DMS:") || w.h.stored[len(w.h.stored)-1]["file_account"] != "7.1.2" {
 		t.Fatalf("Ablage am Postfach: %v", r["message"])
+	}
+	// Lesebestätigung ohne Vorgang: in die Ablage der gesendeten Mail
+	ident = w.str("SELECT message_ident FROM mail__outgoing WHERE subject = 'Zweite'")
+	w.srv.Add("INBOX", []byte(strings.NewReplacer("Kontaktdaten Pflege", "Zweite", "mdn-1@", "mdn-2@", "<"+w.str("SELECT message_ident FROM mail__outgoing WHERE subject = 'Kontaktdaten Pflege'")+">", "<"+ident+">").Replace(mdn)),
+		time.Date(2026, 11, 8, 7, 0, 0, 0, time.UTC))
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.must(outgoingObject, "trackPoll", map[string]any{})
+	last = w.h.stored[len(w.h.stored)-1]
+	if n := w.str("SELECT COUNT(*) FROM mail__message WHERE subject = 'Gelesen: Zweite'"); n != "0" || last["file_account"] != "7.1.2" || last["content_type"] != "message/rfc822" {
+		t.Fatalf("ohne Vorgang: %s / %v", n, last)
 	}
 }
