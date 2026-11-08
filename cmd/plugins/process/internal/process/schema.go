@@ -299,6 +299,47 @@ table "process__notice" {
   }
 }
 
+# seit 0.14.0: Meldungen aus der App (Modul „Melden“): Kennung (GUID) von der App.
+table "process__report" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "report_id"    { type = text }
+  column "status"       { type = text }
+  column "subject"      { type = text }
+  column "received_at"  { type = text }` + optional("author", "partner_id", "participant_id", "process_id", "created_at", "changed_at", "note") +
+	intCols("device_no") + `
+  primary_key { columns = [column.company_code, column.report_id] }
+  index "process__report_status" {
+    columns = [column.company_code, column.status]
+  }
+}
+
+# Einträge einer Meldung: Text, Datei (im DMS) oder „Datei entfernt“ – je Nachricht einer.
+table "process__report_entry" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "report_id"    { type = text }
+  column "entry_no"     { type = bigint }
+  column "kind"         { type = text }
+  column "event_at"     { type = text }
+  column "received_at"  { type = text }
+  column "source_ref"   { type = text }` + optional("text", "file_name", "content_type", "document_id", "target_ref") +
+	intCols("size", "process_entry_no") + `
+  primary_key { columns = [column.company_code, column.report_id, column.entry_no] }
+  foreign_key "process__report_entry_report_fk" {
+    columns     = [column.company_code, column.report_id]
+    ref_columns = [table.process__report.column.company_code, table.process__report.column.report_id]
+  }
+}
+
+# Einstellungen der Meldungen je Buchungskreis.
+table "process__report_setting" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "doc_type"     { type = text }` + optional("notify_user", "process_type", "reporter_role") + `
+  primary_key { columns = [column.company_code] }
+}
+
 # Ereignisjournal (Ausgang): jede Änderung und jede Frist mit laufender Nummer.
 # Andere Systeme lesen ab einer Nummer (since); pushed_at: an den
 # Event-Dispatcher gemeldet (nach dem Commit, durch den Zeitgeber).

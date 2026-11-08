@@ -31,7 +31,7 @@
 
 const ALLOWED = /^(i\/[A-Za-z0-9._-]+|[om]\/[0-9a-f]{64}|app\/[A-Za-z0-9._\/-]*)$/;
 const MESSAGE = /^r\/[A-Za-z0-9_-]{16,64}$/;
-const MAX_MESSAGE = 1024 * 1024; // 1 MB
+const MAX_MESSAGE = 12 * 1024 * 1024; // 12 MB (Bilder und PDFs aus dem Modul „Melden“, export 0.19.0)
 const CONFIRM_ID = /^[A-Za-z0-9_-]{16,64}$/;
 // Einstellbar als Variablen des Workers (Dashboard → Einstellungen → Variablen):
 const CONFIRM_MIN_SECONDS = 2; // Mindestzeit zwischen Seitenaufruf und Klick

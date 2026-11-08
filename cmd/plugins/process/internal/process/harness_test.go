@@ -31,6 +31,7 @@ type testHost struct {
 	texts     []map[string]any            // Texts.list (alle Datensätze)
 	renders   []map[string]any            // Template.render
 	stored    []map[string]any            // DmsDocument.store
+	addRefs   []map[string]any            // DmsDocument.addRef
 	records   map[string]map[string]any   // Object|Schlüssel → Datensatz (get mit Feldern)
 	dmsByRef  map[string][]map[string]any // DmsDocument.list: Bezug → Dokumente
 }
@@ -114,6 +115,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "DmsDocument.store":
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("DOC-%d", len(h.stored)), "name": "VG_" + fmt.Sprint(len(h.stored))}}, nil
+	case "DmsDocument.addRef":
+		h.addRefs = append(h.addRefs, p)
+		return sdk.Response{Payload: map[string]any{"message": "Bezug hinzugefügt"}}, nil
 	case "DmsDocument.transfer":
 		h.transfers = append(h.transfers, p)
 		return sdk.Response{Payload: map[string]any{"moved": []any{"HGA.pdf → 7.1.0"}, "message": "1 Dokumente übernommen"}}, nil

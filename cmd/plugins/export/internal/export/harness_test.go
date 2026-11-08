@@ -43,6 +43,7 @@ type testHost struct {
 	sheets    int
 	exports   int
 	appNotes  []map[string]any // seit 0.10.0: Process.appNote (Rückkanal)
+	reports   []map[string]any // seit 0.19.0: ProcessReport.appReport (Modul „Melden“)
 	appDown   map[string]bool  // seit 0.11.0: Vorgänge, deren Verarbeitung scheitert (Fehler, kein Abweisen)
 	self      *module.Plugin   // seit 0.14.0: Aufrufe an das eigene Modul
 	payments  map[string][]any // seit 0.15.0: BankTransaction.documentPayments je Bezug
@@ -246,6 +247,9 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 			items = []any{}
 		}
 		return sdk.Response{Payload: map[string]any{"items": items, "partner_id": pr["partner_id"]}}, nil
+	case "ProcessReport.appReport":
+		h.reports = append(h.reports, maps.Clone(p))
+		return sdk.Response{Payload: map[string]any{"message": "Meldung: Eintrag"}}, nil
 	case "Process.appNote":
 		if fmt.Sprint(p["object_id"]) == "SM-2026-0099" {
 			return sdk.Response{}, fmt.Errorf("%w: Vorgang SM-2026-0099 gibt es nicht", sdk.ErrInvalidArgument)

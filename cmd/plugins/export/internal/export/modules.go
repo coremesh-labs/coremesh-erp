@@ -52,6 +52,11 @@ var bundledMieter []byte
 //go:embed bundled/aushang.zip
 var bundledAushang []byte
 
+// seit 0.19.0: Modul „Melden“ (Anliegen mit Texten, Bildern und PDFs an die Verwaltung)
+//
+//go:embed bundled/melden.zip
+var bundledMelden []byte
+
 //go:embed bundled/app.zip
 var bundledApp []byte
 
@@ -63,7 +68,8 @@ var bundledModules = []struct {
 	allRoles bool
 	roles    []string
 }{{bundledExplorer, true, nil}, {bundledVorgang, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
-	{bundledMieter, false, []string{"MIETER"}}, {bundledAushang, false, []string{"MIETER"}}}
+	{bundledMieter, false, []string{"MIETER"}}, {bundledAushang, false, []string{"MIETER"}},
+	{bundledMelden, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}}}
 
 const (
 	moduleObject       = "ExportModule"
