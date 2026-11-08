@@ -70,6 +70,19 @@ var invStatus = []metamodel.Option{
 	{Value: invRevoked, Label: "widerrufen", Tone: metamodel.ToneMuted},
 }
 
+// Meldung nach dem Einrichten (seit 0.17.0)
+const (
+	notifyMailLetter = "MAIL_LETTER"
+	notifyLetter     = "LETTER"
+	notifyNone       = "NONE"
+)
+
+var notifyOptions = []metamodel.Option{
+	{Value: notifyMailLetter, Label: "per Mail, ohne Mailadresse per Brief"},
+	{Value: notifyLetter, Label: "per Brief"},
+	{Value: notifyNone, Label: "keine Meldung"},
+}
+
 var inviteChannels = []metamodel.Option{
 	{Value: chMailLetter, Label: "Link per Mail, Code per Brief (ohne Mailadresse: zwei Briefe)"},
 	{Value: chLetterLetter, Label: "Link und Code in zwei getrennten Briefen"},
@@ -84,6 +97,12 @@ const (
 		"Den **Einladungscode** erhalten Sie per Brief. Die App fragt danach: Sie können ihn eintippen oder den QR-Code im Brief scannen – " +
 		"die Reihenfolge ist gleich.\n\n**Wichtig:** Die Einladung gilt für ein Gerät. Möchten Sie die App auf einem weiteren Gerät nutzen, wenden Sie sich bitte an uns.\n\n" +
 		"Die Einladung ist gültig bis {gueltig_bis}.\n\nMit freundlichen Grüßen"
+
+	// Meldung nach dem Einrichten; Platzhalter {datum}, {geraet}, {name}
+	defaultDoneSubject = "Ihre App wurde eingerichtet"
+	defaultDoneBody    = "{{ANREDE}},\n\nam {datum} wurde unsere App mit Ihrer Einladung eingerichtet (Gerät: {geraet}).\n\n" +
+		"Waren Sie das? Dann ist nichts weiter zu tun.\n\n**Waren Sie es nicht**, melden Sie sich bitte sofort bei uns. Wir sperren das Gerät dann, " +
+		"und Sie erhalten eine neue Einladung.\n\nMit freundlichen Grüßen"
 )
 
 // inviteLink: Inhalt des Einladungslinks (#inv:).
@@ -200,6 +219,7 @@ func (m *Module) invitation() *crud.Entity {
 				Short: "Brief", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "letter_doc", Label: "Aktenfassung im DMS", Help: "Brief ohne Code", Type: tText, ReadOnly: true},
 			{Key: "process_id", Label: "Vorgang", Type: tText, ReadOnly: true, Lookup: lookupProcess},
+			{Key: "notified", Label: "Meldung an den Teilnehmer", Help: "Nach dem Einlösen: Mail im Postausgang bzw. Druckauftrag des Briefs „Ihre App wurde eingerichtet“", Short: "Meldung", Type: tText, ReadOnly: true},
 			{Key: "redeemed_at", Label: "Eingelöst am", Help: "Die App hat die Einrichtung gemeldet (Rückkanal, Nachricht EINLADUNG)", Short: "Eingelöst", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "closed_at", Label: "Erledigt am", Help: "Eingelöst, abgelaufen oder widerrufen – die Einladungsdatei ist gelöscht", Type: tText, ReadOnly: true},
 			{Key: "created_at", Label: "Angelegt am", Type: tText, ReadOnly: true},
@@ -231,19 +251,22 @@ func (m *Module) invitation() *crud.Entity {
 // inviteRole: Einstellungen der Einladung an der (ersten) Rolle des Teilnehmers.
 type inviteRole struct {
 	code, channel, template, docType, account, subject, body string
+	notify, doneSubject, doneBody                            string
 	days                                                     int
 	draft                                                    bool
 }
 
 func (m *Module) inviteRoleOf(ctx context.Context, cc, pid string) (*inviteRole, error) {
 	r, err := m.one(ctx, `SELECT r.code, COALESCE(r.invite_channel, ''), COALESCE(r.invite_template, ''), COALESCE(r.invite_doc_type, ''), COALESCE(r.invite_file_account, ''),
-		COALESCE(r.invite_mail_subject, ''), COALESCE(r.invite_mail_body, ''), COALESCE(r.invite_days, 0), COALESCE(r.invite_mail_draft, false)
+		COALESCE(r.invite_mail_subject, ''), COALESCE(r.invite_mail_body, ''), COALESCE(r.invite_days, 0), COALESCE(r.invite_mail_draft, false),
+		COALESCE(r.invite_notify, ''), COALESCE(r.invite_done_subject, ''), COALESCE(r.invite_done_body, '')
 		FROM export__participant_role pr JOIN export__role r ON r.company_code = pr.company_code AND r.code = pr.role
 		WHERE pr.company_code = ? AND pr.participant_id = ? AND (pr.valid_to IS NULL OR pr.valid_to >= ?) ORDER BY pr.role_no`, cc, pid, m.today())
 	if err != nil {
 		return nil, err
 	}
-	ir := &inviteRole{channel: chMailLetter, days: defaultInviteDays, subject: defaultInviteSubject, body: defaultInviteBody}
+	ir := &inviteRole{channel: chMailLetter, days: defaultInviteDays, subject: defaultInviteSubject, body: defaultInviteBody,
+		notify: notifyMailLetter, doneSubject: defaultDoneSubject, doneBody: defaultDoneBody}
 	if r == nil {
 		return ir, nil
 	}
@@ -262,6 +285,15 @@ func (m *Module) inviteRoleOf(ctx context.Context, cc, pid string) (*inviteRole,
 		ir.days = d
 	}
 	ir.draft = crud.AsBool(r[8])
+	if c := crud.Str(r[9]); c != "" {
+		ir.notify = c
+	}
+	if s := strings.TrimSpace(crud.Str(r[10])); s != "" {
+		ir.doneSubject = s
+	}
+	if s := strings.TrimSpace(crud.Str(r[11])); s != "" {
+		ir.doneBody = s
+	}
 	return ir, nil
 }
 
@@ -282,10 +314,25 @@ func (m *Module) participantInviteAction(ctx context.Context, req sdk.Request) (
 	}
 	devName := firstNonEmpty(strings.TrimSpace(crud.Str(in.Data["invite_device"])), "Handy")
 	process := strings.TrimSpace(crud.Str(in.Data["invite_process"]))
-	return m.invite(ctx, cc, pid, devName, process)
+	return m.invite(ctx, cc, pid, devName, process, 0)
 }
 
-func (m *Module) invite(ctx context.Context, cc, pid, devName, process string) (sdk.Response, error) {
+// deviceInviteAction: ExportDevice.invite (seit 0.17.0) – Schlüssel des Geräts erneuern, die
+// Einrichtung kommt als Einladung (Link per Mail, Code per Brief) statt als QR-Code am Bildschirm.
+func (m *Module) deviceInviteAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	cc, pid, no, err := deviceKey(req)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, participantObject, "setup", cc); err != nil {
+		return sdk.Response{}, err
+	}
+	return m.invite(ctx, cc, pid, "", "", no)
+}
+
+// invite: no = 0 legt ein neues Gerät an, sonst bekommt Gerät no einen neuen Schlüssel;
+// offene Einladungen dieses Geräts werden dann widerrufen.
+func (m *Module) invite(ctx context.Context, cc, pid, devName, process string, no int) (sdk.Response, error) {
 	p, err := m.one(ctx, `SELECT name, COALESCE(partner_id, ''), COALESCE(email, ''), status FROM export__participant WHERE company_code = ? AND participant_id = ?`, cc, pid)
 	if err != nil {
 		return sdk.Response{}, err
@@ -335,9 +382,21 @@ func (m *Module) invite(ctx context.Context, cc, pid, devName, process string) (
 		return sdk.Response{}, err
 	}
 
+	if no > 0 {
+		res, err := m.db.Query(ctx, "SELECT invitation_id FROM export__invitation WHERE company_code = ? AND participant_id = ? AND device_no = ? AND status = ?", cc, pid, no, invOpen)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		for _, r := range res.Rows {
+			if _, err := m.closeInvitation(ctx, cc, crud.Str(r[0]), invRevoked, "ersetzt durch eine neue Einladung", false); err != nil {
+				return sdk.Response{}, err
+			}
+		}
+	}
+
 	// Gerät und Einladungsdatei
 	m.mu.Lock()
-	ds, err := m.setupDeviceLink(ctx, cc, pid, 0, devName)
+	ds, err := m.setupDeviceLink(ctx, cc, pid, no, devName)
 	if err != nil {
 		m.mu.Unlock()
 		return sdk.Response{}, err
@@ -640,7 +699,108 @@ func (m *Module) invitationRedeemAction(ctx context.Context, req sdk.Request) (s
 	if _, err := m.closeInvitation(ctx, in.CompanyCode, id, invRedeemed, "", false); err != nil {
 		return sdk.Response{}, err
 	}
-	return sdk.Response{Payload: map[string]any{"message": "Einladung " + id + " eingelöst"}}, nil
+	msg := "Einladung " + id + " eingelöst"
+	if n := m.notifyRedeemed(ctx, in.CompanyCode, id); n != "" {
+		msg += " – " + n
+	}
+	return sdk.Response{Payload: map[string]any{"message": msg}}, nil
+}
+
+// notifyRedeemed (seit 0.17.0): dem Teilnehmer melden, dass die App mit seiner Einladung
+// eingerichtet wurde – war er es nicht, meldet er sich, und die Verwaltung sperrt das Gerät.
+// Per Mail (ohne Mailadresse per Brief) bzw. per Brief nach der Rolle; Fehler stehen nur in
+// der Bemerkung der Einladung (das Einlösen gilt trotzdem).
+func (m *Module) notifyRedeemed(ctx context.Context, cc, invID string) string {
+	note, ref := m.sendRedeemedNotice(ctx, cc, invID)
+	if note == "" {
+		return ""
+	}
+	_, _ = m.db.Exec(ctx, `UPDATE export__invitation SET notified = ?, note = CASE WHEN COALESCE(note, '') = '' THEN ? ELSE note || '; ' || ? END
+		WHERE company_code = ? AND invitation_id = ?`, nilIfEmpty(ref), note, note, cc, invID)
+	return note
+}
+
+func (m *Module) sendRedeemedNotice(ctx context.Context, cc, invID string) (note, ref string) {
+	r, err := m.one(ctx, `SELECT i.participant_id, i.device_no, COALESCE(i.process_id, ''), p.name, COALESCE(p.partner_id, ''), COALESCE(p.email, ''), COALESCE(d.name, '')
+		FROM export__invitation i JOIN export__participant p ON p.company_code = i.company_code AND p.participant_id = i.participant_id
+		LEFT JOIN export__device d ON d.company_code = i.company_code AND d.participant_id = i.participant_id AND d.device_no = i.device_no
+		WHERE i.company_code = ? AND i.invitation_id = ?`, cc, invID)
+	if err != nil || r == nil {
+		return "Meldung nicht gesendet: " + firstNonEmpty(errText(err), "Einladung fehlt"), ""
+	}
+	pid, devNo, process, name, partner, email, devName := crud.Str(r[0]), toInt(r[1]), crud.Str(r[2]), crud.Str(r[3]), crud.Str(r[4]), strings.TrimSpace(crud.Str(r[5])), crud.Str(r[6])
+	ir, err := m.inviteRoleOf(ctx, cc, pid)
+	if err != nil {
+		return "Meldung nicht gesendet: " + errText(err), ""
+	}
+	if ir.notify == notifyNone || partner == "" {
+		return "", ""
+	}
+	pd := reportapi.Partner(ctx, m.services, partner)
+	if email == "" && pd != nil {
+		if c, ok := pd["contact"].(map[string]any); ok {
+			email = strings.TrimSpace(crud.Str(c["EMAIL"]))
+		}
+	}
+	when := m.now().Format("02.01.2006 um 15:04 Uhr")
+	dev := firstNonEmpty(devName, fmt.Sprintf("Gerät %d", devNo))
+	if ir.notify == notifyMailLetter && email != "" {
+		repl := strings.NewReplacer("{datum}", when, "{geraet}", dev, "{name}", name)
+		res, err := m.services.Call(ctx, "MailOutgoing", "compose", map[string]any{"company_code": cc, "partner_id": partner, "recipients": email,
+			"subject": repl.Replace(ir.doneSubject), "body": repl.Replace(ir.doneBody), "process_id": process, "send": !ir.draft})
+		var mr struct {
+			OutID string `json:"out_id"`
+		}
+		if err == nil && sdk.Decode(res.Payload, &mr) == nil && mr.OutID != "" {
+			m.participantLog(ctx, cc, pid, "Meldung „App eingerichtet“ per Mail "+mr.OutID)
+			return "Meldung per Mail " + mr.OutID, mr.OutID
+		}
+		note = "Meldung per Mail nicht angelegt (" + errText(err) + "), "
+	}
+	if pd == nil || crud.Str(pd["street"]) == "" {
+		return note + "Meldung per Brief nicht möglich: Anschrift fehlt", ""
+	}
+	tmpl := ir.template
+	if tmpl == "" {
+		if opts := reportapi.Templates(ctx, m.services, usageInvite); len(opts) > 0 {
+			tmpl = opts[0].Value
+		}
+	}
+	if tmpl == "" {
+		return note + "Meldung per Brief nicht möglich: keine Vorlage " + usageInvite, ""
+	}
+	if !strings.Contains(tmpl, "|") {
+		tmpl += "|de"
+	}
+	company := reportapi.Company(ctx, m.services, cc)
+	sender := map[string]any{"name": crud.Str(company["name"])}
+	if cp, ok := company["partner"].(map[string]any); ok {
+		if s := reportapi.Partner(ctx, m.services, crud.Str(cp["id"])); s != nil {
+			sender = s
+		}
+	}
+	letter := map[string]any{"sender": sender, "recipient": letterRecipient(pd), "participant": name, "kind": "done", "invitation": invID,
+		"subject": "Ihre App wurde eingerichtet", "redeemed_at": m.now().Format(time.DateOnly), "redeemed_time": m.now().Format("15:04"), "device": dev}
+	data := map[string]any{"format": inviteFormat, "title": "App eingerichtet – " + name, "company": company, "letters": []any{letter}}
+	out, err := reportapi.Render(ctx, m.services, cc, tmpl, "Einladung "+invID+" eingelöst – "+name, data)
+	if err != nil {
+		return note + "Meldung per Brief nicht erzeugt: " + errText(err), ""
+	}
+	job := crud.Str(out["job_number"])
+	if ir.docType != "" {
+		var f metamodel.Content
+		if d, ok := out["download"]; ok && sdk.Decode(d, &f) == nil && f.Content != "" {
+			refs := []any{map[string]any{"object": "BusinessPartner", "key": partner}}
+			if process != "" {
+				refs = append(refs, map[string]any{"object": "Process", "key": cc + "|" + process})
+			}
+			_, _ = m.services.Call(ctx, "DmsDocument", "store", map[string]any{"company_code": cc, "content": f.Content, "file_name": "Einladung-" + invID + "-eingerichtet.pdf",
+				"content_type": "application/pdf", "doc_type": ir.docType, "doc_date": m.today(), "title": "App eingerichtet " + invID + " – " + name,
+				"partner_id": partner, "file_account": ir.account, "refs": refs})
+		}
+	}
+	m.participantLog(ctx, cc, pid, "Meldung „App eingerichtet“ per Brief (Auftrag "+job+")")
+	return note + "Meldung per Brief: Auftrag " + job + " drucken und verschicken", job
 }
 
 // expireInvitations: abgelaufene offene Einladungen schließen (Zeitgeber). Das Gerät bleibt –
@@ -658,4 +818,39 @@ func (m *Module) expireInvitations(ctx context.Context) (int, error) {
 		n++
 	}
 	return n, nil
+}
+
+// --- PIN in der App (seit 0.17.0) ------------------------------------------------------
+
+// Vorgaben, wenn die Rolle nichts angibt.
+const (
+	defaultPinLength   = 6
+	defaultPinAttempts = 5
+	defaultPinLockMin  = 5
+)
+
+// pinRules: Regeln für die App (Startdatei, teilnehmer.pin): Mindestlänge, Fehlversuche bis
+// zum Löschen der Schlüssel, Minuten im Hintergrund bis zur erneuten Abfrage.
+func pinRules(length, attempts, lockMin int) map[string]any {
+	if length <= 0 {
+		length = defaultPinLength
+	}
+	if attempts <= 0 {
+		attempts = defaultPinAttempts
+	}
+	if lockMin <= 0 {
+		lockMin = defaultPinLockMin
+	}
+	return map[string]any{"laenge": length, "versuche": attempts, "sperre_min": lockMin}
+}
+
+func minPositive(a, b int) int {
+	switch {
+	case b <= 0:
+		return a
+	case a <= 0:
+		return b
+	default:
+		return min(a, b)
+	}
 }

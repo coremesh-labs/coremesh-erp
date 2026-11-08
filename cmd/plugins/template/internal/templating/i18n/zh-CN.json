@@ -126,5 +126,7 @@
   "template.module.title": "模板",
   "template.navigation.auftraege": "任务",
   "template.navigation.einstellungen": "设置",
-  "template.navigation.vorlagen": "模板"
+  "template.navigation.vorlagen": "模板",
+  "template.TemplateDefinition.fields.ex_bundle": "仅此 Bundle",
+  "template.TemplateDefinition.fields.ex_bundle.help": "留空 = 所有示例 Bundle。否则只有此 Bundle 更新到本版本——其余保持不变。"
 }

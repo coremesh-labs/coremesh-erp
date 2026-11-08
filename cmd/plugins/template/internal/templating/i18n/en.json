@@ -126,5 +126,7 @@
   "template.module.title": "Templates",
   "template.navigation.auftraege": "Jobs",
   "template.navigation.einstellungen": "Settings",
-  "template.navigation.vorlagen": "Templates"
+  "template.navigation.vorlagen": "Templates",
+  "template.TemplateDefinition.fields.ex_bundle": "Only this bundle",
+  "template.TemplateDefinition.fields.ex_bundle.help": "Empty = all example bundles. Otherwise only this one is brought up to this version – the others stay as they are."
 }

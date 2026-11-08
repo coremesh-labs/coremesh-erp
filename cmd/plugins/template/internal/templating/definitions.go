@@ -41,6 +41,10 @@ func (m *Module) definition() *crud.Entity {
 			{Key: "job_data", Label: "Daten (YAML oder JSON)", Type: tArea, ActionOnly: true},
 			{Key: "job_keep", Label: "Nicht löschen", Type: tBool, ActionOnly: true},
 			{Key: "ex_update", Label: "Vorhandene Beispiel-Bundles auf den Stand dieser Version bringen (eigene Änderungen daran gehen verloren)", Type: tBool, ActionOnly: true},
+			// seit 0.18.1: nur ein Bundle aktualisieren
+			{Key: "ex_bundle", Label: "Nur dieses Bundle", Help: "Leer = alle Beispiel-Bundles. Sonst bekommt nur dieses den Stand dieser Version – die übrigen bleiben, wie sie sind.",
+				Type: tText, ActionOnly: true, Lookup: &metamodel.Lookup{Object: bundleObject, ValueField: "code", LabelFields: []string{"name"}},
+				ShowIf: &metamodel.Condition{Field: "ex_update", Values: []string{"true"}}},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "vorlage", Title: "Vorlage", Fields: []string{"code", "language", "name", "target", "usage", "template_bundle", "binary_bundle",
@@ -56,7 +60,7 @@ func (m *Module) definition() *crud.Entity {
 				Handle: m.copyDefinitionAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "tryRender", Label: "Probeauftrag …", Record: true, Fields: []string{"job_company", "job_data", "job_keep"},
 				FormState: true}, Handle: m.tryRenderAction},
-			{ActionConfig: metamodel.ActionConfig{Name: "examples", Label: "Beispiele anlegen …", Fields: []string{"job_company", "ex_update"}}, Handle: m.examplesAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "examples", Label: "Beispiele anlegen …", Fields: []string{"job_company", "ex_update", "ex_bundle"}}, Handle: m.examplesAction},
 		},
 		FormState: m.definitionFormState,
 	}

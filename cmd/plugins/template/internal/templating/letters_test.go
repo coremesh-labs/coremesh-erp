@@ -229,5 +229,8 @@ func TestAppInvitationExample(t *testing.T) {
 		`{\LARGE\ttfamily 7KQ4-M9TX-2HPA}\par`, `\includegraphics[width=32mm]{code-1.png}`, `per E-Mail an gretchen@example.org geschickt`,
 		`Die Einladung gilt für \textbf{ein Gerät}`, `\textbf{29. November 2026}`, `telefonisch unter 0341 123456 oder per E-Mail an faust@faust.example`,
 		`\setkomavar{subject}{Ihre Einladung zur App – Einladungslink}`, `\includegraphics[width=32mm]{link-2.png}`, `den Einladungscode erhalten Sie mit getrennter Post`,
-		`QR-Code im Brief mit dem Einladungslink scannen`)
+		`QR-Code im Brief mit dem Einladungslink scannen`,
+		// seit 0.18.1: Meldung nach dem Einrichten
+		`\setkomavar{subject}{Ihre App wurde eingerichtet}`, `am 10. November 2026 um 18:42~Uhr wurde unsere App mit Ihrer Einladung eingerichtet (Gerät: Handy).`,
+		`\textbf{Waren Sie es nicht}`)
 }

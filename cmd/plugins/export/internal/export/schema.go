@@ -219,8 +219,11 @@ table "export__role" {
   column "code"         { type = text }
   column "name"         { type = text }` + optional("note",
 	// seit 0.16.0: Einladung (Versandweg, Vorlage, Aktenfassung im DMS, Mail)
-	"invite_channel", "invite_template", "invite_doc_type", "invite_file_account", "invite_mail_subject", "invite_mail_body") +
-	intCols("invite_days") + boolCol("invite_mail_draft", false) + boolCol("pin_required", false) + catalogTail + `
+	"invite_channel", "invite_template", "invite_doc_type", "invite_file_account", "invite_mail_subject", "invite_mail_body",
+	// seit 0.17.0: Meldung nach dem Einrichten
+	"invite_notify", "invite_done_subject", "invite_done_body") +
+	intCols("invite_days", "pin_min_length", "pin_attempts", "pin_lock_minutes") + boolCol("invite_mail_draft", false) + boolCol("pin_required", false) +
+	boolCol("qr_setup", true) + catalogTail + `
 # seit 0.16.0: Einladungen der Teilnehmer (Link per Mail bzw. Brief, Code per Brief)
 table "export__invitation" {
   schema = schema.main
@@ -228,7 +231,7 @@ table "export__invitation" {
   column "invitation_id"  { type = text }
   column "participant_id" { type = text }
   column "status"         { type = text }` + optional("channel", "target", "file_path", "valid_until", "mail_out", "letter_job", "letter_doc", "process_id",
-	"redeemed_at", "closed_at", "created_at", "created_by", "note") + intCols("device_no") + `
+	"redeemed_at", "closed_at", "created_at", "created_by", "note", "notified") + intCols("device_no") + `
   primary_key { columns = [column.company_code, column.invitation_id] }
 }
 

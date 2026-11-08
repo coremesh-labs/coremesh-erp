@@ -14,7 +14,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 )
 
-// TestInvitation (0.16.0): Einladung – Link per Mail (Text und QR-Code), Code per Brief;
+// TestInvitation (0.16.0, Meldung, QR-Sperre und „Neu einladen …“ seit 0.17.0): Einladung – Link per Mail (Text und QR-Code), Code per Brief;
 // ohne Mailadresse zwei Briefe; Aktenfassung ohne Code im DMS; Einladungsdatei mit dem Code
 // verschlüsselt, eingelöst über die Nachricht EINLADUNG; Ablauf und Widerruf löschen sie.
 func TestInvitation(t *testing.T) {
@@ -124,10 +124,15 @@ func TestInvitation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "i", il.I)); !os.IsNotExist(err) {
 		t.Fatal("Einladungsdatei nach dem Einlösen noch da")
 	}
+	// seit 0.17.0: Meldung „App eingerichtet“ per Mail
+	if len(e.h.mails) != 2 || !strings.Contains(e.h.mails[1]["body"].(string), "Gerät: Handy") || e.h.mails[1]["subject"] != defaultDoneSubject ||
+		e.str("SELECT notified FROM export__invitation WHERE invitation_id = ?", "EL-2026-0001") != "PA-2026-0002" {
+		t.Fatalf("Meldung: %v", e.h.mails[1:])
+	}
 
 	// Valentin ohne Mailadresse: zwei Briefe, keine Mail
 	r = e.must(participantObject, "invite", map[string]any{"id": valentin, "data": map[string]any{}})
-	if len(e.h.mails) != 1 || !strings.Contains(r["message"].(string), "zwei Briefe") {
+	if len(e.h.mails) != 2 || !strings.Contains(r["message"].(string), "zwei Briefe") {
 		t.Fatalf("Valentin: %v", r)
 	}
 	letters = e.h.renders[2]["data"].(map[string]any)["letters"].([]any)
@@ -135,6 +140,29 @@ func TestInvitation(t *testing.T) {
 		t.Fatalf("zwei Briefe: %v", letters)
 	}
 	path := e.str("SELECT file_path FROM export__invitation WHERE invitation_id = ?", "EL-2026-0002")
+	// seit 0.17.0: QR-Code am Bildschirm für Mieter aus, „Neu einladen …“ am Gerät
+	e.must(roleObject, "update", map[string]any{"id": "1000|MIETER", "data": map[string]any{"qr_setup": false, "pin_required": true, "pin_min_length": 8}})
+	if _, err := e.call(participantObject, "setup", map[string]any{"id": valentin, "data": map[string]any{"device_name": "Tablet"}}); err == nil || !strings.Contains(err.Error(), "QR-Code") {
+		t.Fatalf("QR trotz Sperre: %v", err)
+	}
+	e.must(deviceObject, "invite", map[string]any{"id": "1000|TN-2026-0002|1"})
+	if st := e.str("SELECT status FROM export__invitation WHERE invitation_id = ?", "EL-2026-0002"); st != invRevoked {
+		t.Fatalf("alte Einladung des Geräts: %q", st)
+	}
+	path = e.str("SELECT file_path FROM export__invitation WHERE invitation_id = ?", "EL-2026-0003")
+	// Valentin löst ein: Meldung per Brief (keine Mailadresse)
+	nr := len(e.h.renders)
+	e.must(invitationObject, "redeem", map[string]any{"company_code": "1000", "participant_id": "TN-2026-0002", "device_no": 1, "data": map[string]any{}})
+	done := e.h.renders[nr]["data"].(map[string]any)["letters"].([]any)[0].(map[string]any)
+	if done["kind"] != "done" || done["device"] != "Handy" || len(e.h.mails) != 2 {
+		t.Fatalf("Meldung per Brief: %v", done)
+	}
+	// PIN-Regeln in der Startdatei
+	if rules := pinRules(8, 0, 0); rules["laenge"] != 8 || rules["versuche"] != defaultPinAttempts {
+		t.Fatalf("PIN-Regeln: %v", rules)
+	}
+	e.must(participantObject, "invite", map[string]any{"id": valentin, "data": map[string]any{"invite_device": "Laptop"}})
+	path = e.str("SELECT file_path FROM export__invitation WHERE invitation_id = ?", "EL-2026-0004")
 	// abgelaufen: Datei weg, Gerät bleibt
 	e.at("2026-11-23")
 	if n, err := e.m.expireInvitations(e.ctx); err != nil || n != 1 {
@@ -145,11 +173,11 @@ func TestInvitation(t *testing.T) {
 	}
 	// Widerruf sperrt das Gerät
 	e.must(participantObject, "invite", map[string]any{"id": valentin, "data": map[string]any{"invite_device": "Tablet"}})
-	e.must(invitationObject, "revoke", map[string]any{"id": "1000|EL-2026-0003"})
+	e.must(invitationObject, "revoke", map[string]any{"id": "1000|EL-2026-0005"})
 	if d := e.str("SELECT status FROM export__device WHERE participant_id = ? AND name = ?", "TN-2026-0002", "Tablet"); d != devLocked {
 		t.Fatalf("Gerät nach Widerruf: %q", d)
 	}
-	if _, err := e.call(invitationObject, "revoke", map[string]any{"id": "1000|EL-2026-0003"}); err == nil {
+	if _, err := e.call(invitationObject, "revoke", map[string]any{"id": "1000|EL-2026-0005"}); err == nil {
 		t.Fatal("zweimal widerrufen")
 	}
 	// ohne Postausgang: zwei Briefe; Vorlage kaputt: Einladung widerrufen
@@ -161,7 +189,7 @@ func TestInvitation(t *testing.T) {
 	if _, err := e.call(participantObject, "invite", map[string]any{"id": gretchen, "data": map[string]any{}}); err == nil {
 		t.Fatal("ohne Brief eingeladen")
 	}
-	if st := e.str("SELECT status FROM export__invitation WHERE invitation_id = ?", "EL-2026-0005"); st != invRevoked {
+	if st := e.str("SELECT status FROM export__invitation WHERE invitation_id = ?", "EL-2026-0007"); st != invRevoked {
 		t.Fatalf("ohne Brief: %q", st)
 	}
 }

@@ -32,6 +32,19 @@ letters:
     link_qr: link-2.png
     link_by: letter
     valid_until: "2026-11-29"
+  - sender: { name: Heinrich Faust, street: Grimmaische Straße 2, zip: "04109", city: Leipzig, contact: { PHONE: 0341 123456 } }
+    recipient:
+      persons:
+        - { title: Herr, first_name: Valentin, last_name: Soldat, letter_salutation: Sehr geehrter Herr Soldat }
+      street: Auerbachs Hof 3
+      zip: "04109"
+      city: Leipzig
+    subject: Ihre App wurde eingerichtet
+    participant: Valentin Soldat
+    kind: done
+    redeemed_at: "2026-11-10"
+    redeemed_time: "18:42"
+    device: Handy
 files:
   - name: code-1.png
     content: iVBORw0KGgoAAAANSUhEUgAAAKQAAACkAQMAAAAjexcCAAAABlBMVEX///8AAABVwtN+AAABLklEQVR4nOyWwXHDMBAD0QH67xIdILOU7GTyFfwz5Ye1nBHvcOCR+o5Pj7ZJdD28jGik89nazGpGCdeRqyrNktoyLxnTOKzkKZVYLRYz0opSwPf4V+Mn9DxG9twZbGjctmqtyxAjqkZH9VPRZkV9LK02ddOuaEOgaXmxZtRxbRMvBdWKRtduw8Dqu5qP6dUrqvDhdElZi56hYsERxXAnTF+bTCNqQjZdkkxerh5Q/rgojzFmNNg6LRO9TbigVLN4xCVkZ0QhR16as16qP6enLdA2z8KvXTig6Kve2t9JDOjpvuhqDv8bDii/0pJOBsmKnk3mWEfRdEU5TTmHMNlvHgPK5kYfjN3csm8ovuMK0bf9NpRbRVWOjs7oEagn/3ZH79sKFvnTPZ/T7/jg+BkAkvXwdUEULdEAAAAASUVORK5CYII=

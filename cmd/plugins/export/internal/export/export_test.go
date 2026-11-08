@@ -52,6 +52,11 @@ func faust(t *testing.T) *env {
 	e.addDoc("D6", "INVOICE", "2025-05-05", "4712", "Ohne Leserecht")
 	e.h.hidden["D6"] = true
 	e.addDoc("D7", "NOTICE", "2025-07-01", "", "Grundsteuer")
+	// seit 0.17.0 legt setup-company die Rollen ohne Einrichtung per QR-Code an; die Tests
+	// richten die Geräte meist so ein (TestInvitation prüft die Sperre)
+	if _, err := e.m.db.Exec(e.ctx, "UPDATE export__role SET qr_setup = ?", true); err != nil {
+		t.Fatal(err)
+	}
 	return e
 }
 

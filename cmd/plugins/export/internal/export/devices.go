@@ -62,6 +62,10 @@ func (m *Module) device() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Schlüssel erneuern …", Icon: "icon-key", Record: true,
 				Confirm: "Neuen Schlüssel für dieses Gerät erzeugen? Es gibt einen neuen QR-Code bzw. Link, den das Gerät öffnen muss; bis dahin sieht es nichts mehr. Die übrigen Geräte bleiben."},
 				Handle: m.deviceSetupAction},
+			// seit 0.17.0: neuer Schlüssel per Einladung statt QR-Code
+			{ActionConfig: metamodel.ActionConfig{Name: "invite", Label: "Neu einladen …", Icon: "icon-mail", Record: true,
+				Confirm: "Neuen Schlüssel für dieses Gerät per Einladung (Link per Mail, Code per Brief)? Bis zum Einlösen sieht das Gerät nichts mehr; offene Einladungen des Geräts werden ungültig."},
+				Handle: m.deviceInviteAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "lock", Label: "Sperren", Icon: "icon-lock", Record: true,
 				Confirm: "Gerät sperren (z. B. verloren)? Die App löscht dort beim nächsten Öffnen alle Daten; die übrigen Geräte bekommen neue Schlüssel."},
 				Handle: m.deviceLockAction},
@@ -176,6 +180,11 @@ func deviceKey(req sdk.Request) (string, string, int, error) {
 func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName string) (sdk.Response, error) {
 	if err := requireWrite(ctx, participantObject, "setup", cc); err != nil {
 		return sdk.Response{}, err
+	}
+	if role, err := m.qrBlocked(ctx, cc, id); err != nil {
+		return sdk.Response{}, err
+	} else if role != "" {
+		return sdk.Response{}, crud.Invalid("Einrichtung per QR-Code ist für die Rolle %s ausgeschaltet – bitte „Einladen …“ am Teilnehmer bzw. „Neu einladen …“ am Gerät (Link und Code getrennt)", role)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -433,4 +442,15 @@ func (m *Module) revokeDeviceSigner(ctx context.Context, cc, pid string, no int)
 	_, err := m.db.Exec(ctx, `UPDATE export__key SET revoked_at = ? WHERE revoked_at IS NULL AND key_name IN
 		(SELECT sign_key FROM export__device WHERE company_code = ? AND participant_id = ? AND device_no = ? AND sign_key IS NOT NULL)`, m.stamp(), cc, pid, no)
 	return err
+}
+
+// qrBlocked (seit 0.17.0): Rolle (Schlüssel und Bezeichnung) des Teilnehmers, die keine
+// Einrichtung per QR-Code am Bildschirm erlaubt; "" = erlaubt.
+func (m *Module) qrBlocked(ctx context.Context, cc, pid string) (string, error) {
+	r, err := m.one(ctx, `SELECT r.code, r.name FROM export__participant_role pr JOIN export__role r ON r.company_code = pr.company_code AND r.code = pr.role
+		WHERE pr.company_code = ? AND pr.participant_id = ? AND (pr.valid_to IS NULL OR pr.valid_to >= ?) AND r.qr_setup = ? ORDER BY pr.role_no`, cc, pid, m.today(), false)
+	if err != nil || r == nil {
+		return "", err
+	}
+	return crud.Str(r[0]) + " " + crud.Str(r[1]), nil
 }

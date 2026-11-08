@@ -126,5 +126,7 @@
   "template.module.title": "Vorlagen",
   "template.navigation.auftraege": "Aufträge",
   "template.navigation.einstellungen": "Einstellungen",
-  "template.navigation.vorlagen": "Vorlagen"
+  "template.navigation.vorlagen": "Vorlagen",
+  "template.TemplateDefinition.fields.ex_bundle": "Nur dieses Bundle",
+  "template.TemplateDefinition.fields.ex_bundle.help": "Leer = alle Beispiel-Bundles. Sonst bekommt nur dieses den Stand dieser Version – die übrigen bleiben, wie sie sind."
 }

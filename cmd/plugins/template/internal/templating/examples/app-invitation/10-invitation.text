@@ -5,18 +5,25 @@
                         per Mail (link_by = "mail", link_to = Adresse) oder mit getrennter
                         Post (link_by = "letter");
          kind = "link"  Brief mit dem Einladungslink (Text und QR-Code), der Code kommt mit
-                        getrennter Post.
+                        getrennter Post;
+         kind = "done"  Meldung nach dem Einlösen (seit 0.18.1): „Ihre App wurde eingerichtet“
+                        mit redeemed_at, redeemed_time, device – war es nicht der Empfänger,
+                        meldet er sich.
        Felder je Brief: sender, recipient, subject, participant, kind, link_lines (Link in
        Stücken), link_qr (Bild), code, code_qr (Bild), masked (Aktenfassung: Code und
        Code-QR ausgeblendet), valid_until, link_by, link_to, contact {PHONE, EMAIL}.
 
        Blöcke: Inhalt, Einleitung, Teil (Link bzw. Code), Schritte, EinGeraet, Gueltig,
-       Kontakt. */ ->>
+       Kontakt, Eingerichtet. */ ->>
 << define "LetterPreamble" >>
 \newcommand{\invbox}[1]{\par\medskip\noindent\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{#1}}\par\medskip}
 << end >>
 
 << define "Inhalt" >>
+<< if eq .kind "done" >><< template "Eingerichtet" . >>
+
+<< template "Kontakt" . >>
+<< else >>
 << template "Einleitung" . >>
 
 << template "Teil" . >>
@@ -24,6 +31,15 @@
 << template "EinGeraet" . >>
 << template "Gueltig" . >>
 << template "Kontakt" . >>
+<< end >>
+<< end >>
+
+<< define "Eingerichtet" >>
+am << fmtDateLong .redeemed_at >><< with .redeemed_time >> um << tex . >>~Uhr<< end >> wurde unsere App mit Ihrer Einladung eingerichtet<< with .device >> (Gerät: << tex . >>)<< end >>.
+
+Waren Sie das? Dann ist nichts weiter zu tun.
+
+\textbf{Waren Sie es nicht}, melden Sie sich bitte sofort bei uns. Wir sperren das Gerät dann, und Sie erhalten eine neue Einladung.
 << end >>
 
 << define "Einleitung" >>
