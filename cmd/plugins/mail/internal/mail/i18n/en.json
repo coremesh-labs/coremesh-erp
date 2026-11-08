@@ -537,5 +537,7 @@
   "mail.MailFileRule.fields.sort_order.short": "Order",
   "mail.MailFileRule.fields.with_process": "Also with process",
   "mail.MailFileRule.fields.with_process.help": "Otherwise the DMS files mails with a process as before (e.g. in the process folder)",
-  "mail.MailFileRule.fields.with_process.short": "with process"
+  "mail.MailFileRule.fields.with_process.short": "with process",
+  "mail.MailOutgoing.fields.qr_info": "QR codes",
+  "mail.MailOutgoing.fields.qr_info.help": "Shown below the text (provided by another module, e.g. the app invitation link); as a link in plain text"
 }
