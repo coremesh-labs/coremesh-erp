@@ -24,6 +24,9 @@ import (
 //   - Contract.participants {id} – Vertragspartner mit Rolle (Bezugsregel BETEILIGTE).
 //   - Contract.buildingTenants {id: BuKr|Gebäude} – Partner der Mietverhältnisse im Gebäude.
 //
+// Seit 0.55.0: nennt die Sicht ein Gebäude (params.building_id), liefern tenantKeys und
+// tenantBuildings nur dessen Mietverhältnisse bzw. nur dieses Gebäude (z. B. Haus für Haus einführen).
+//
 // Verträge mit Bezugsvertrag (z. B. Mietkaution → Mietvertrag) erscheinen im Teil
 // „kaution“ ihres Mietverhältnisses, nicht als eigene Karte. Deterministisch: gleicher
 // Stand ergibt dieselben Bytes (keine Erzeugungszeit; stand = letzte wirksame Änderung).
@@ -106,9 +109,17 @@ func (m *Module) tenantObject(ctx context.Context, c *contractRow, day string) s
 		c.CompanyCode, c.ID)
 }
 
+// onlyBuilding: Gebäude aus den Angaben der Sicht (leer = alle).
+func onlyBuilding(p map[string]any) string {
+	params, _ := p["params"].(map[string]any)
+	return strings.TrimSpace(crud.Str(params["building_id"]))
+}
+
 func (m *Module) tenantKeysAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	p, _ := req.Payload.(map[string]any)
 	cc := strings.TrimSpace(crud.Str(p["company_code"]))
+	only := onlyBuilding(p)
+	cache := map[string]string{}
 	if err := m.checkRead(ctx, cc); err != nil {
 		return sdk.Response{}, err
 	}
@@ -124,7 +135,11 @@ func (m *Module) tenantKeysAction(ctx context.Context, req sdk.Request) (sdk.Res
 		to, _ := crud.ParseDate(r[3])
 		c := &contractRow{CompanyCode: cc, ID: crud.Str(r[0])}
 		name := crud.Str(r[4])
-		if o := m.tenantObject(ctx, c, minStr(maxStr(day, from), to)); o != "" {
+		o := m.tenantObject(ctx, c, minStr(maxStr(day, from), to))
+		if only != "" && (o == "" || m.buildingOf(ctx, cc, o, cache) != only) {
+			continue
+		}
+		if o != "" {
 			if ro := m.record(ctx, "RentObject", cc+"|"+o); ro != nil {
 				name = firstNonEmpty(strings.TrimSpace(crud.Str(ro["designation"])), name)
 			}
@@ -158,6 +173,7 @@ func (m *Module) tenantBuildingsAction(ctx context.Context, req sdk.Request) (sd
 		return sdk.Response{}, err
 	}
 	m.migrate(ctx)
+	only := onlyBuilding(p)
 	rows, err := m.tenantContracts(ctx, cc)
 	if err != nil {
 		return sdk.Response{}, err
@@ -174,7 +190,7 @@ func (m *Module) tenantBuildingsAction(ctx context.Context, req sdk.Request) (sd
 		}
 		for _, o := range res.Rows {
 			b := m.buildingOf(ctx, cc, crud.Str(o[0]), cache)
-			if b == "" {
+			if b == "" || (only != "" && b != only) {
 				continue
 			}
 			s := spans[b]
