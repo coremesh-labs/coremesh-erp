@@ -554,5 +554,8 @@
   "mail.MailSeen.actions.markMove": "标记移动",
   "mail.MailSeen.options.delete_status.MOVE": "已标记移动",
   "mail.MailSeen.options.delete_status.MOVED": "已移至已归档文件夹",
-  "mail.MailMailbox.options.after_file.KEEP": "留在收件箱"
+  "mail.MailMailbox.options.after_file.KEEP": "留在收件箱",
+  "mail.MailMailbox.fields.no_reply_file": "不自动将回复归档到流程",
+  "mail.MailMailbox.fields.no_reply_file.help": "不勾选时，收取邮件会把对带流程邮件的回复归档到该流程（及合同）——依据 In-Reply-To 识别：从发件箱发送的邮件或已归档到流程的邮件。勾选时，回复留在列表中等待分配。",
+  "mail.MailMailbox.fields.no_reply_file.short": "不归档回复"
 }

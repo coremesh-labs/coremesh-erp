@@ -34,7 +34,7 @@ func (m *Module) process() *crud.Entity {
 		FilterCtx: map[string]func(context.Context, any) (string, []any, error){"view": m.viewFilter},
 		Search:    []string{"process_id", "subject", "description", "waiting_for"},
 		Events:    true, CompanyCodeField: "company_code", EventFields: []string{"process_type", "status", "assignee", "next_due"},
-		Fields: []crud.Field{
+		Fields: append([]crud.Field{
 			{Key: "view", Label: "Sicht", Type: tText, Virtual: true, FilterOnly: true, Lookup: catalogLookup(viewObject)},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Immutable: true, Lookup: lookupCC},
 			{Key: "process_type", Label: "Vorgangsart", Short: "Art", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("ProcessType")},
@@ -87,7 +87,7 @@ func (m *Module) process() *crud.Entity {
 			{Key: "print_children", Label: "Teilvorgänge einbinden (alle Ebenen)", Type: tBool, ActionOnly: true},
 			{Key: "print_history", Label: "Verlauf einbinden", Type: tBool, ActionOnly: true},
 			{Key: "print_public", Label: "Für Dritte: Texte „nur lokal“ weglassen", Type: tBool, ActionOnly: true},
-		},
+		}, append(subFields, mailFields...)...),
 		Sections: []metamodel.SectionDefinition{
 			{Key: "schritte", Title: "Schritte", Relation: &metamodel.Relation{Object: stepObject, ForeignKey: "process_id",
 				Match: match("process_id", "process_id"), Columns: []string{"step_no", "name", "due_date", "status", "done_on", "role_hint"}}},
@@ -104,6 +104,10 @@ func (m *Module) process() *crud.Entity {
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "note", Label: "Eintrag …", Record: true, Fields: []string{"entry_kind", "entry_when", "entry_text", "new_follow_up"}},
 				Handle: m.noteAction},
+			{ActionConfig: metamodel.ActionConfig{Name: actMail, Label: "E-Mail schreiben …", Record: true, FormState: true,
+				Fields: mailFieldKeys}, Handle: m.mailAction},
+			{ActionConfig: metamodel.ActionConfig{Name: actSubProcess, Label: "Teilvorgang anlegen …", Record: true, FormState: true,
+				Fields: subFieldKeys}, Handle: m.subProcessAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "transferDocs", Label: "Dokumente übernehmen …", Record: true,
 				Fields: []string{"transfer_account", "transfer_doc_type"}}, Handle: m.transferDocsAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "print", Label: "Drucken …", Record: true, FormState: true,
@@ -129,7 +133,7 @@ func (m *Module) process() *crud.Entity {
 			return m.refresh(ctx, crud.Str(rec["company_code"]), crud.Str(rec["process_id"]))
 		},
 		Decorate:  m.decorateProcess,
-		FormState: m.sheetFormState,
+		FormState: m.processFormState,
 	}
 }
 

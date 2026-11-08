@@ -554,5 +554,8 @@
   "mail.MailSeen.actions.markMove": "Zum Verschieben vormerken",
   "mail.MailSeen.options.delete_status.MOVE": "zum Verschieben vorgemerkt",
   "mail.MailSeen.options.delete_status.MOVED": "in den Ordner für Abgelegtes verschoben",
-  "mail.MailMailbox.options.after_file.KEEP": "im Posteingang lassen"
+  "mail.MailMailbox.options.after_file.KEEP": "im Posteingang lassen",
+  "mail.MailMailbox.fields.no_reply_file": "Antworten nicht automatisch zum Vorgang ablegen",
+  "mail.MailMailbox.fields.no_reply_file.help": "Ohne Haken legt der Abruf eine Antwort auf eine Mail mit Vorgang selbst zu diesem Vorgang (und Vertrag) ab – erkannt an „Antwort auf“ (In-Reply-To): eine aus dem Postausgang gesendete Mail oder eine schon zum Vorgang abgelegte Mail. Mit Haken bleibt sie zum Zuordnen stehen.",
+  "mail.MailMailbox.fields.no_reply_file.short": "Antwort nicht ablegen"
 }

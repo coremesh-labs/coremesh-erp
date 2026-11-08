@@ -53,6 +53,7 @@ type fillResult struct {
 	Ruled, Own             int // seit 0.3.0: per Regel entschieden; aus dem Postausgang gesendet
 	Gone                   int // seit 0.3.1: aus der Liste, weil im Postfach nicht mehr vorhanden
 	Partners               int // seit 0.3.4: offenen Mails Partner nachgetragen
+	Replies                int // seit 0.10.0: Antworten zum Vorgang abgelegt
 	Folders                []string
 	Errors                 []string
 }
@@ -73,6 +74,9 @@ func (r fillResult) text() string {
 	}
 	if r.Own > 0 {
 		s += fmt.Sprintf(", %d aus dem Postausgang (schon verarbeitet)", r.Own)
+	}
+	if r.Replies > 0 {
+		s += fmt.Sprintf(", %d Antwort(en) zum Vorgang abgelegt", r.Replies)
 	}
 	if len(r.Folders) > 0 {
 		s += " – " + strings.Join(r.Folders, ", ")
@@ -109,7 +113,16 @@ func (m *Module) fillAndMove(ctx context.Context, cc, code string) (fillResult, 
 	if err != nil {
 		return res, err
 	}
-	if b, e := m.loadBox(ctx, cc, code, false); e == nil && b.AfterFile == afterMove && b.DeleteAllowed {
+	b, e := m.loadBox(ctx, cc, code, false)
+	if e == nil {
+		if n, e := m.fileReplies(ctx, b); e != nil {
+			m.log.Warn("Antworten ablegen", "mailbox", cc+"|"+code, "error", e)
+		} else if n > 0 {
+			m.log.Info(fmt.Sprintf("%s: %d Antwort(en) zum Vorgang abgelegt", code, n))
+			res.Replies = n
+		}
+	}
+	if e == nil && b.AfterFile == afterMove && b.DeleteAllowed {
 		if n, failed, e := m.moveFiled(ctx, cc, code); e != nil {
 			m.log.Warn("Abgelegtes verschieben", "mailbox", cc+"|"+code, "error", e)
 		} else if n > 0 || failed > 0 {

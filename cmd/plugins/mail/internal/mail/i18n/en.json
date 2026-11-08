@@ -554,5 +554,8 @@
   "mail.MailSeen.actions.markMove": "Mark for moving",
   "mail.MailSeen.options.delete_status.MOVE": "marked for moving",
   "mail.MailSeen.options.delete_status.MOVED": "moved to the filed folder",
-  "mail.MailMailbox.options.after_file.KEEP": "leave in inbox"
+  "mail.MailMailbox.options.after_file.KEEP": "leave in inbox",
+  "mail.MailMailbox.fields.no_reply_file": "Do not file replies to the process automatically",
+  "mail.MailMailbox.fields.no_reply_file.help": "Unchecked, fetching files a reply to a mail with a process to that process (and contract) – recognised by In-Reply-To: a mail sent from the outbox or a mail already filed to the process. Checked, it stays in the list to be assigned.",
+  "mail.MailMailbox.fields.no_reply_file.short": "Do not file reply"
 }
