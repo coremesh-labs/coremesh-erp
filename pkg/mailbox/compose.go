@@ -29,6 +29,7 @@ type Outgoing struct {
 	MessageID  string    // ohne <>; leer = NewMessageID(From)
 	Date       time.Time // leer = jetzt
 	Files      []File
+	Inline     []File // seit mail 0.9.0: Bilder im HTML (cid:<ContentID>), als multipart/related
 }
 
 // File: Anhang.
@@ -36,6 +37,7 @@ type File struct {
 	Name        string
 	ContentType string
 	Data        []byte
+	ContentID   string // nur Inline: ohne <>, im HTML als cid:<ContentID>
 }
 
 // NewMessageID: weltweit eindeutige Kennung mit der Domain des Absenders.
@@ -120,7 +122,7 @@ func (o *Outgoing) Build() ([]byte, error) {
 			return err
 		}
 		if o.HTML != "" {
-			return writeText(w, "text/html", o.HTML)
+			return o.writeHTML(w)
 		}
 		return nil
 	}
@@ -168,28 +170,68 @@ func (o *Outgoing) Build() ([]byte, error) {
 			}
 		}
 		for _, f := range o.Files {
-			ct := firstNonEmpty(f.ContentType, "application/octet-stream")
-			name := oneLine(firstNonEmpty(f.Name, "anhang"))
-			pw, err := mixed.CreatePart(textproto.MIMEHeader{
-				"Content-Type":              {mime.FormatMediaType(ct, map[string]string{"name": name})},
-				"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": name})},
-				"Content-Transfer-Encoding": {"base64"},
-			})
-			if err != nil {
+			if err := writeFile(mixed, f, "attachment"); err != nil {
 				return nil, err
 			}
-			enc := base64.StdEncoding.EncodeToString(f.Data)
-			for len(enc) > 76 {
-				pw.Write([]byte(enc[:76] + "\r\n"))
-				enc = enc[76:]
-			}
-			pw.Write([]byte(enc + "\r\n"))
 		}
 		if err := mixed.Close(); err != nil {
 			return nil, err
 		}
 	}
 	return b.Bytes(), nil
+}
+
+// writeHTML: HTML-Teil; mit Inline-Bildern als multipart/related (HTML, dann die Bilder).
+func (o *Outgoing) writeHTML(w *multipart.Writer) error {
+	if len(o.Inline) == 0 {
+		return writeText(w, "text/html", o.HTML)
+	}
+	var rel bytes.Buffer
+	rw := multipart.NewWriter(&rel)
+	if err := writeText(rw, "text/html", o.HTML); err != nil {
+		return err
+	}
+	for _, f := range o.Inline {
+		if err := writeFile(rw, f, "inline"); err != nil {
+			return err
+		}
+	}
+	if err := rw.Close(); err != nil {
+		return err
+	}
+	pw, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {`multipart/related; type="text/html"; boundary=` + rw.Boundary()}})
+	if err != nil {
+		return err
+	}
+	_, err = pw.Write(rel.Bytes())
+	return err
+}
+
+// writeFile: Anhang bzw. Inline-Bild (Base64, Zeilen zu 76 Zeichen).
+func writeFile(w *multipart.Writer, f File, disposition string) error {
+	ct := firstNonEmpty(f.ContentType, "application/octet-stream")
+	name := oneLine(firstNonEmpty(f.Name, "anhang"))
+	hdr := textproto.MIMEHeader{
+		"Content-Type":              {mime.FormatMediaType(ct, map[string]string{"name": name})},
+		"Content-Disposition":       {mime.FormatMediaType(disposition, map[string]string{"filename": name})},
+		"Content-Transfer-Encoding": {"base64"},
+	}
+	if f.ContentID != "" {
+		hdr.Set("Content-ID", "<"+trimID(f.ContentID)+">")
+	}
+	pw, err := w.CreatePart(hdr)
+	if err != nil {
+		return err
+	}
+	enc := base64.StdEncoding.EncodeToString(f.Data)
+	for len(enc) > 76 {
+		if _, err := pw.Write([]byte(enc[:76] + "\r\n")); err != nil {
+			return err
+		}
+		enc = enc[76:]
+	}
+	_, err = pw.Write([]byte(enc + "\r\n"))
+	return err
 }
 
 func writeText(w *multipart.Writer, media, text string) error {

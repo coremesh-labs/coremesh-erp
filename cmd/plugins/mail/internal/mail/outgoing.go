@@ -64,6 +64,8 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "bcc", Label: "Blindkopie an", Type: tText, Wide: true},
 			{Key: "subject", Label: "Betreff", Type: tText, Required: true, Listable: true, Wide: true},
 			{Key: "body", Label: "Text", Type: metamodel.TypeMarkdown, Required: true, Snippets: snippetObject, Preview: true},
+			{Key: "qr_info", Label: "QR-Codes", Help: "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link",
+				Type: tArea, ReadOnly: true, Virtual: true, Wide: true},
 			{Key: "process_id", Label: "Bezug: Vorgang (Verlaufseintrag, im DMS am Vorgang)", Short: "Vorgang", Type: tText, Listable: true, Lookup: lookupProcess, Group: "Bezug"},
 			{Key: "contract_id", Label: "Bezug: Vertrag (im DMS am Vertrag)", Short: "Vertrag", Type: tText, Lookup: lookupContract, Group: "Bezug"},
 			{Key: "empfang", Label: "Empfang", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
@@ -97,7 +99,7 @@ func (m *Module) outgoing() *crud.Entity {
 				Handle: m.fileOutgoingAction},
 		},
 		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
-		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction},
+		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction, "compose": m.composeAction},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
 			t := firstNonEmpty(crud.Str(rec["sent_at"]), crud.Str(rec["created_at"]))
 			if d, err := time.Parse(time.RFC3339, t); err == nil {
@@ -105,6 +107,15 @@ func (m *Module) outgoing() *crud.Entity {
 			}
 			rec["empfang"] = receiptStatus(rec)
 			rec["protokoll"] = protocol(rec)
+			var qi []string
+			qr := ""
+			if r, _ := m.one(ctx, "SELECT COALESCE(qr_codes, '') FROM mail__outgoing WHERE company_code = ? AND out_id = ?", rec["company_code"], rec["out_id"]); r != nil {
+				qr = crud.Str(r[0])
+			}
+			for _, q := range parseQR(qr) {
+				qi = append(qi, strings.TrimSpace(q.Caption+" "+q.Text))
+			}
+			rec["qr_info"] = strings.Join(qi, "\n")
 			for _, k := range []string{"confirmed_at", "mdn_at"} {
 				if d, err := time.Parse(time.RFC3339, crud.Str(rec[k])); err == nil {
 					rec[k] = germanTime(d)
@@ -241,6 +252,7 @@ func (m *Module) partnerEmail(ctx context.Context, partner string) string {
 type outRow struct {
 	CC, ID, Mailbox, Status, Partner, To, Cc, Bcc, Subject, Body string
 	Contract, Process, InReplyTo, Refs, ReplyMsg                 string
+	QR                                                           []qrItem // seit 0.9.0
 }
 
 func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
@@ -249,8 +261,8 @@ func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
 		return nil, err
 	}
 	r, err := m.one(ctx, `SELECT mailbox, status, COALESCE(partner_id, ''), COALESCE(recipients, ''), COALESCE(cc, ''), COALESCE(bcc, ''), COALESCE(subject, ''),
-		COALESCE(body, ''), COALESCE(contract_id, ''), COALESCE(process_id, ''), COALESCE(in_reply_to, ''), COALESCE(refs_ident, ''), COALESCE(reply_msg, '')
-		FROM mail__outgoing WHERE company_code = ? AND out_id = ?`, cc, oid)
+		COALESCE(body, ''), COALESCE(contract_id, ''), COALESCE(process_id, ''), COALESCE(in_reply_to, ''), COALESCE(refs_ident, ''), COALESCE(reply_msg, ''),
+		COALESCE(qr_codes, '') FROM mail__outgoing WHERE company_code = ? AND out_id = ?`, cc, oid)
 	if err != nil {
 		return nil, err
 	}
@@ -261,6 +273,7 @@ func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
 	for i, p := range []*string{&o.Mailbox, &o.Status, &o.Partner, &o.To, &o.Cc, &o.Bcc, &o.Subject, &o.Body, &o.Contract, &o.Process, &o.InReplyTo, &o.Refs, &o.ReplyMsg} {
 		*p = crud.Str(r[i])
 	}
+	o.QR = parseQR(crud.Str(r[13]))
 	return o, nil
 }
 
@@ -300,7 +313,7 @@ func (m *Module) composeOutgoing(ctx context.Context, o *outRow, b *box, trackID
 			out.NotifyTo = []mailbox.Address{out.From}
 		}
 	}
-	body := o.Body
+	body := withQR(o.Body, o.QR)
 	if trackID != "" && !b.NoConfirmLink {
 		body = strings.TrimRight(body, "\n") + "\n\n" + confirmText(b.ConfirmText, trackPub, trackID)
 	}
@@ -308,7 +321,11 @@ func (m *Module) composeOutgoing(ctx context.Context, o *outRow, b *box, trackID
 	if err != nil {
 		return nil, "", nil, crud.Invalid("Nicht gesendet – %v", err)
 	}
-	out.Text, out.HTML = text, composeHTML(text)
+	out.Text = qrText(text, o.QR)
+	if out.HTML, out.Inline, err = qrHTML(composeHTML(text), o.QR, true); err != nil {
+		return nil, "", nil, crud.Invalid("Mail %s: %v", o.ID, err)
+	}
+	text = out.Text
 	raw, err := out.Build()
 	if err != nil {
 		return nil, "", nil, crud.Invalid("Mail %s: %v", o.ID, err)
@@ -593,7 +610,13 @@ func (m *Module) outgoingPreviewAction(ctx context.Context, req sdk.Request) (sd
 			sig = b.Signature
 		}
 	}
-	text, err := m.resolveRefs(ctx, withSignature(v["body"], sig), v["partner_id"])
+	var qrs []qrItem // seit 0.9.0: QR-Codes des gespeicherten Entwurfs
+	if v["out_id"] != "" {
+		if r, _ := m.one(ctx, "SELECT COALESCE(qr_codes, '') FROM mail__outgoing WHERE out_id = ?", v["out_id"]); r != nil {
+			qrs = parseQR(crud.Str(r[0]))
+		}
+	}
+	text, err := m.resolveRefs(ctx, withSignature(withQR(v["body"], qrs), sig), v["partner_id"])
 	warn := ""
 	if err != nil {
 		warn = `<p style="background:#fff3cd;border:1px solid #e0c36c;padding:.4em .6em;font-family:Arial,sans-serif;font-size:13px">` + html.EscapeString(strings.TrimPrefix(err.Error(), "invalid argument: ")) + `</p>`
@@ -606,7 +629,10 @@ func (m *Module) outgoingPreviewAction(ctx context.Context, req sdk.Request) (sd
 	}
 	head := `<table style="font-family:Arial,Helvetica,sans-serif;font-size:13px;border-bottom:1px solid #ddd;margin-bottom:12px;padding-bottom:8px;width:100%">` +
 		row("Von", from) + row("An", v["recipients"]) + row("Kopie", v["cc"]) + row("Blindkopie", v["bcc"]) + row("Betreff", v["subject"]) + `</table>`
-	doc := composeHTML(text)
+	doc, _, qerr := qrHTML(composeHTML(text), qrs, false)
+	if qerr != nil {
+		doc = composeHTML(text)
+	}
 	b := strings.Index(doc, "<body")
 	i := b + strings.Index(doc[b:], ">") + 1
 	doc = doc[:i] + warn + head + doc[i:]

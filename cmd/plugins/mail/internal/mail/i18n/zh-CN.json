@@ -537,5 +537,7 @@
   "mail.MailFileRule.fields.sort_order.short": "顺序",
   "mail.MailFileRule.fields.with_process": "含流程的邮件也适用",
   "mail.MailFileRule.fields.with_process.help": "否则文档管理按原方式归档含流程的邮件（例如归入流程文件夹）",
-  "mail.MailFileRule.fields.with_process.short": "含流程"
+  "mail.MailFileRule.fields.with_process.short": "含流程",
+  "mail.MailOutgoing.fields.qr_info": "二维码",
+  "mail.MailOutgoing.fields.qr_info.help": "显示在正文下方（由其他模块提供，例如应用邀请链接）；纯文本中为链接"
 }

@@ -537,5 +537,7 @@
   "mail.MailFileRule.fields.with_process": "Auch mit Vorgang",
   "mail.MailFileRule.fields.with_process.help": "Sonst legt das DMS Mails mit Vorgang wie bisher ab (z. B. in den Ordner des Vorgangs)",
   "mail.MailFileRule.fields.with_process.short": "mit Vorgang",
-  "mail.MailFileRule.title": "Ablage gesendeter Mails"
+  "mail.MailFileRule.title": "Ablage gesendeter Mails",
+  "mail.MailOutgoing.fields.qr_info": "QR-Codes",
+  "mail.MailOutgoing.fields.qr_info.help": "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link"
 }
