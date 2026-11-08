@@ -670,5 +670,14 @@
   "export.ExportTarget.groups.rueckkanal": "Rückkanal",
   "export.ExportRule.fields.docs_call": "Dokumente aus dem Fachmodul",
   "export.ExportRule.fields.docs_call.help": "Object.Aktion, z. B. Process.noticeDocuments: das Fachmodul nennt die Dokumente zur Angabe des Bezugs (statt der Verknüpfung im DMS)",
-  "export.ExportRule.fields.docs_call.short": "Abruf"
+  "export.ExportRule.fields.docs_call.short": "Abruf",
+  "export.ExportDevice.fields.push_at": "Benachrichtigungen erlaubt am",
+  "export.ExportDevice.fields.push_at.help": "Die App hat sich für Push-Benachrichtigungen angemeldet (Nachricht PUSH_ABO). Leer: keine Anmeldung, abgemeldet oder vom Push-Dienst erloschen.",
+  "export.ExportDevice.fields.push_at.short": "Push",
+  "export.ExportMessageType.fields.from_app": "Von der App selbst",
+  "export.ExportMessageType.fields.from_app.help": "Die Nachricht kommt von der App, nicht von einem Modul (z. B. PUSH_ABO: Anmeldung für Benachrichtigungen). Dann prüft der Server nur Gerät und Teilnehmer, nicht das Manifest eines Moduls.",
+  "export.ExportMessageType.fields.from_app.short": "App",
+  "export.ExportViewType.fields.push": "Push-Meldungen",
+  "export.ExportViewType.fields.push.help": "Liefert das Fachmodul zu einem Dataset Meldungen (z. B. ein neuer Aushang), schickt der Server sie nach dem Veröffentlichen als Benachrichtigung an alle Geräte mit Zugriff, die Benachrichtigungen erlaubt haben. Ausgeschaltet merkt er sich die Meldungen nur, schickt aber nichts.",
+  "export.ExportViewType.fields.push.short": "Push"
 }

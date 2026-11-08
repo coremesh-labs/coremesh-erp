@@ -82,7 +82,9 @@ table "export__view_type" {
 	// seit 0.4.0: Freigabe (Vorschlag) für Sichten ohne eigene Freigaben
 	"grant_role", "grant_rule",
 	// seit 0.6.0: Objektdaten (JSON eines Fachobjekts), Beteiligte, Modul der App, Umfang, Vorgangsrollen (BETEILIGTE)
-	"export_call", "participants_call", "app_module", "scope", "grant_process_roles", "keys_call") + intCols("lifetime_months", "end_days") + boolCol("replace_same", false) + catalogTail + `
+	"export_call", "participants_call", "app_module", "scope", "grant_process_roles", "keys_call") + intCols("lifetime_months", "end_days") + boolCol("replace_same", false) +
+	// seit 0.14.0: Meldungen des Fachmoduls als Push an die Geräte
+	boolCol("push", true) + catalogTail + `
 # Regel einer Sichtart: Dokumente des Buchungskreises (abgelegt), eingeschränkt nach
 # Dokumentart, Kategorie, Ablage (Anfang der Nummer), Bezug (Object + Parameter der Sicht),
 # Partner und Zeitraum; exclude nimmt Treffer wieder heraus; folder übersteuert die Gliederung.
@@ -188,7 +190,9 @@ table "export__dataset" {
 	optional("key_value", "view_type", "key_by", "rhythm", "partner_id", "process_id", "pointer", "created_by", "closed_at", "deleted_at", "deleted_by",
 		"last_run", "last_delivery", "refreshed_at", "note", "log",
 		// seit 0.4.0: in der Ablage (Objektspeicher) – ID, Ziel, Zeitpunkt, letzter Index
-		"store_id", "store_target", "store_at", "store_index") +
+		"store_id", "store_target", "store_at", "store_index",
+		// seit 0.14.0: Push – Kennungen des letzten Abbilds, noch zu sendende Meldungen
+		"push_ids", "push_pending") +
 	dateCols("period_from", "period_to", "next_due", "delete_after") + intCols("item_count", "marked_count", "state_count", "store_version") + boolCol("pending", false) + `
   primary_key { columns = [column.company_code, column.dataset_id] }
   index "export__dataset_key" {
@@ -245,7 +249,9 @@ table "export__device" {
   column "device_no"      { type = bigint }
   column "name"           { type = text }
   column "status"         { type = text }` +
-	optional("user_key", "user_public", "start_id", "start_hash", "start_at", "setup_at", "setup_by", "locked_at", "note", "sign_key") + intCols("key_no", "start_version") + `
+	optional("user_key", "user_public", "start_id", "start_hash", "start_at", "setup_at", "setup_by", "locked_at", "note", "sign_key",
+		// seit 0.14.0: Push-Anmeldung des Browsers (PushSubscription als JSON)
+		"push_sub", "push_at") + intCols("key_no", "start_version") + `
   primary_key { columns = [column.company_code, column.participant_id, column.device_no] }
   foreign_key "export__device_fk" {
     columns     = [column.company_code, column.participant_id]
@@ -258,7 +264,9 @@ table "export__message_type" {
   schema = schema.main
   column "company_code" { type = text }
   column "code"         { type = text }
-  column "name"         { type = text }` + optional("handler", "ref_kind", "note") + catalogTail + `
+  column "name"         { type = text }` + optional("handler", "ref_kind", "note") +
+	// seit 0.14.0: von der App selbst (ohne Modul), z. B. PUSH_ABO
+	boolCol("from_app", false) + catalogTail + `
 table "export__message" {
   schema = schema.main
   column "company_code" { type = text }

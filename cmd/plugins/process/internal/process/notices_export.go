@@ -140,7 +140,32 @@ func (m *Module) exportNoticesAction(ctx context.Context, req sdk.Request) (sdk.
 		"quelle": map[string]any{"system": "coremesh", "buchungskreis": map[string]any{"code": cc}}}
 	name := crud.Str(g["name"])
 	return sdk.Response{Payload: map[string]any{"content_type": noticesContentType, "name": noticesFile, "titel": "Aushänge " + name,
-		"datum": stand[:10], "stand": stand, "data": data}}, nil
+		"datum": stand[:10], "stand": stand, "data": data, "meldungen": noticeMessages(items, name)}}, nil
+}
+
+// noticeMessages: je Aushang eine Meldung für Push (seit 0.13.0); der Export schickt nur
+// Kennungen, die im letzten Abbild noch nicht vorkamen – also neue Aushänge.
+func noticeMessages(items []any, building string) []any {
+	out := []any{}
+	for _, x := range items {
+		it := x.(map[string]any)
+		text := building
+		if v := crud.Str(it["von"]); v != "" {
+			text += " · ab " + germanDate(v)
+		}
+		if b := crud.Str(it["bis"]); b != "" {
+			text += " bis " + germanDate(b)
+		}
+		out = append(out, map[string]any{"id": crud.Str(it["id"]), "titel": "Neuer Aushang: " + crud.Str(it["titel"]), "text": text})
+	}
+	return out
+}
+
+func germanDate(iso string) string {
+	if len(iso) >= 10 && iso[4] == '-' && iso[7] == '-' {
+		return iso[8:10] + "." + iso[5:7] + "." + iso[0:4]
+	}
+	return iso
 }
 
 func (m *Module) noticeDocumentsAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {

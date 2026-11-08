@@ -194,6 +194,7 @@ type objResult struct {
 	Partner     string         `json:"partner"`
 	Art         *codeName      `json:"art"`
 	Data        map[string]any `json:"data"`
+	Meldungen   []pushMsg      `json:"meldungen"` // seit 0.14.0: Anlass für Push (Kennung, Titel, Text)
 }
 
 // buildObject: Abbild des Objekts zum Dataset erzeugen; liefert das Element (doc) mit
@@ -229,6 +230,11 @@ func (m *Module) buildObject(ctx context.Context, c objCfg, ds dsRow, docs []obj
 	}
 	if res.ContentType == "" || res.Data == nil {
 		return doc{}, false, crud.Invalid("%s: %s liefert keine Objektdaten", ds.id, c.call)
+	}
+	if res.Meldungen != nil {
+		if err := m.notePushes(ctx, ds.cc, ds.id, res.Meldungen); err != nil {
+			return doc{}, false, err
+		}
 	}
 	data, err := json.Marshal(res.Data) // Schlüssel sortiert: gleicher Inhalt, gleiche Bytes
 	if err != nil {

@@ -44,6 +44,7 @@ type testHost struct {
 	exports   int
 	appNotes  []map[string]any // seit 0.10.0: Process.appNote (Rückkanal)
 	appDown   map[string]bool  // seit 0.11.0: Vorgänge, deren Verarbeitung scheitert (Fehler, kein Abweisen)
+	self      *module.Plugin   // seit 0.14.0: Aufrufe an das eigene Modul
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -108,7 +109,7 @@ func (h *testHost) grants(object, action string) sdk.GrantSet {
 	return sdk.GrantSet{CompanyCodeGrant: sdk.CompanyCodeGrant{All: true}, Rules: []sdk.GrantRule{{CompanyCodes: []string{"*"}}}}
 }
 
-func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, error) {
+func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	p, _ := req.Payload.(map[string]any)
 	if p == nil {
 		_ = sdk.Decode(req.Payload, &p)
@@ -210,13 +211,14 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			dm := d.(map[string]any)
 			docs = append(docs, map[string]any{"ref": dm["ref"], "titel": dm["titel"]})
 		}
-		var ns []any
+		var ns, msgs []any
 		for _, t := range h.notices {
 			ns = append(ns, map[string]any{"id": "AH-" + t, "titel": t, "dokumente": docs})
+			msgs = append(msgs, map[string]any{"id": "AH-" + t, "titel": "Neuer Aushang: " + t, "text": "Auerbachs Keller"})
 		}
 		data := map[string]any{"schema": "notices/1", "stand": "2026-11-06T00:00:00Z", "aushaenge": ns}
 		return sdk.Response{Payload: map[string]any{"content_type": "application/vnd.coremesh.notices+json;v=1", "name": "aushang.json",
-			"titel": "Aushänge", "datum": "2026-11-06", "stand": "2026-11-06T00:00:00Z", "data": data}}, nil
+			"titel": "Aushänge", "datum": "2026-11-06", "stand": "2026-11-06T00:00:00Z", "data": data, "meldungen": msgs}}, nil
 	case "Contract.exportTenant":
 		h.exports++
 		_, id, _ := strings.Cut(fmt.Sprint(p["id"]), "|")
@@ -294,6 +296,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "Account.Granted":
 		return sdk.Response{Payload: h.grants(fmt.Sprint(p["object"]), fmt.Sprint(p["action"]))}, nil
 	}
+	if h.self != nil && strings.HasPrefix(req.Object, "Export") { // eigene Objekte (z. B. ExportDevice.pushSubscribe aus dem Rückkanal)
+		return h.self.Handle(ctx, req)
+	}
 	return sdk.Response{}, fmt.Errorf("%w: %s.%s", sdk.ErrUnimplemented, req.Object, req.Action)
 }
 
@@ -359,6 +364,7 @@ func setup(t *testing.T) *env {
 	if err := p.Err(); err != nil {
 		t.Fatal(err)
 	}
+	h.self = p
 	hctx := sdk.WithHost(ctx, h)
 	settings := map[string]any{"modules": map[string]any{Name: map[string]any{"check_minutes": -1}}} // ohne Zeitgeber
 	if err := p.Configure(hctx, sdk.Config{Host: h, Settings: settings}); err != nil {

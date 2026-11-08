@@ -670,5 +670,14 @@
   "export.ExportTarget.groups.rueckkanal": "Back channel",
   "export.ExportRule.fields.docs_call": "Documents from the business module",
   "export.ExportRule.fields.docs_call.help": "Object.Action, e.g. Process.noticeDocuments: the business module names the documents for the reference (instead of the link in the DMS)",
-  "export.ExportRule.fields.docs_call.short": "Call"
+  "export.ExportRule.fields.docs_call.short": "Call",
+  "export.ExportDevice.fields.push_at": "Notifications allowed on",
+  "export.ExportDevice.fields.push_at.help": "The app has subscribed to push notifications (message PUSH_ABO). Empty: no subscription, unsubscribed or expired at the push service.",
+  "export.ExportDevice.fields.push_at.short": "Push",
+  "export.ExportMessageType.fields.from_app": "From the app itself",
+  "export.ExportMessageType.fields.from_app.help": "The message comes from the app, not from a module (e.g. PUSH_ABO: subscription to notifications). The server then checks only device and participant, not a module manifest.",
+  "export.ExportMessageType.fields.from_app.short": "App",
+  "export.ExportViewType.fields.push": "Push notifications",
+  "export.ExportViewType.fields.push.help": "If the business module supplies notifications for a dataset (e.g. a new notice), the server sends them after publishing to all devices with access that have allowed notifications. When switched off it only remembers them and sends nothing.",
+  "export.ExportViewType.fields.push.short": "Push"
 }
