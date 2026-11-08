@@ -380,8 +380,8 @@ func intp(v int) *int { return &v }
 var typeDefaults = []typeDef{
 	{code: "STEUERBUERO", name: "Steuerbüro (Belege eines Zeitraums)", params: "period", folder: "{dokumentart}",
 		file: "{lfd}_{belegdatum}_{partner}_{titel}", sort: "TYPE", keyBy: keyYear, rhythm: rhQuarterly, pattern: "Steuerunterlagen {jahr}", grantRole: "STB", grantRule: ruleAll,
-		infoCalls: "BankTransaction.documentPayments, JournalReference.documents", // seit 0.15.0
-		note: "Buchhaltungsbelege mit Belegdatum im Zeitraum (Dokumentarten des DMS-Vorschlags), je Dokumentart ein Ordner; Verträge und Schriftverkehr nur über eigene Regeln.",
+		note:      "Buchhaltungsbelege mit Belegdatum im Zeitraum (Dokumentarten des DMS-Vorschlags), je Dokumentart ein Ordner; Verträge und Schriftverkehr nur über eigene Regeln.",
+		infoCalls: "BankTransaction.documentPayments, JournalReference.documents", // seit 0.15.0: Zahlung und Buchungssatz je Beleg
 		rules: []ruleDef{{no: 10, name: "Rechnungen", docType: "INVOICE", inPeriod: true}, {no: 20, name: "Rechnungen aus Verträgen", docType: "CONTRACT_INVOICE", inPeriod: true},
 			{no: 30, name: "Gutschriften", docType: "CREDIT_NOTE", inPeriod: true}, {no: 40, name: "Gutschriften aus Verträgen", docType: "CONTRACT_CREDIT", inPeriod: true},
 			{no: 50, name: "Barbelege", docType: "CASH_RECEIPT", inPeriod: true}, {no: 60, name: "Kontoauszüge", docType: "BANK", inPeriod: true},
