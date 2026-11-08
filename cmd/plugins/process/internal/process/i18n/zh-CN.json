@@ -431,5 +431,7 @@
   "process.ProcessNotice.options.kind.REACTION": "新回应",
   "process.ProcessView.fields.reaction_only": "仅含新回应",
   "process.ProcessView.fields.reaction_only.help": "仅显示历史中出现非本人操作的新内容（邮件回复、应用备注或报告）且尚无人知悉的流程。",
-  "process.ProcessView.fields.reaction_only.short": "新回应"
+  "process.ProcessView.fields.reaction_only.short": "新回应",
+  "process.ProcessPartner.actions.remove": "移除",
+  "process.ProcessPartner.actions.remove.confirm": "将该角色的合作伙伴从流程中移除？历史记录会记下此操作。"
 }

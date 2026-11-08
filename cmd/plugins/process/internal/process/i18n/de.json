@@ -431,5 +431,7 @@
   "process.ProcessNotice.options.kind.REACTION": "Neue Reaktion",
   "process.ProcessView.fields.reaction_only": "Nur mit neuer Reaktion",
   "process.ProcessView.fields.reaction_only.help": "Nur Vorgänge, in deren Verlauf ohne eigenes Zutun etwas Neues gekommen ist (Antwort per Mail, Anmerkung oder Meldung aus der App) und die noch niemand zur Kenntnis genommen hat.",
-  "process.ProcessView.fields.reaction_only.short": "Neue Reaktion"
+  "process.ProcessView.fields.reaction_only.short": "Neue Reaktion",
+  "process.ProcessPartner.actions.remove": "Entfernen",
+  "process.ProcessPartner.actions.remove.confirm": "Partner in dieser Rolle aus dem Vorgang nehmen? Der Verlauf vermerkt es."
 }

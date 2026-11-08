@@ -16,8 +16,9 @@ import (
 // Sicht mit „Nur mit neuer Reaktion“ (Vorschlag NEU_REAKTION).
 
 const (
-	actSeen        = "seen"
-	noticeReaction = "REACTION"
+	actSeen          = "seen"
+	actRemovePartner = "remove"
+	noticeReaction   = "REACTION"
 )
 
 // markReaction: Vorgang als „neue Reaktion“ markieren und den Verantwortlichen melden.

@@ -431,5 +431,7 @@
   "process.ProcessNotice.options.kind.REACTION": "New reaction",
   "process.ProcessView.fields.reaction_only": "Only with new reaction",
   "process.ProcessView.fields.reaction_only.help": "Only processes whose history received something new without your doing (reply by mail, note or report from the app) that nobody has acknowledged yet.",
-  "process.ProcessView.fields.reaction_only.short": "New reaction"
+  "process.ProcessView.fields.reaction_only.short": "New reaction",
+  "process.ProcessPartner.actions.remove": "Remove",
+  "process.ProcessPartner.actions.remove.confirm": "Remove this partner in this role from the process? The history records it."
 }
