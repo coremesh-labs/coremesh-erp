@@ -72,6 +72,13 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "confirmed_at", Label: "Empfang bestätigt am", Help: "Über den Link in der Mail", Short: "Bestätigt", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
 			{Key: "confirm_note", Label: "Vermerk", Help: "„automatisch?“ = vermutlich der Linkprüfer eines Mailprogramms, keine echte Bestätigung", Short: "Vermerk", Type: tText, ReadOnly: true, Wide: true, Group: "Empfangsbestätigung"},
 			{Key: "track_id", Label: "Kennung der Empfangsbestätigung", Short: "Kennung", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
+			// Lesebestätigung per Mail (seit 0.7.0, mdn.go)
+			{Key: "mdn_at", Label: "Gelesen am", Help: "Lesebestätigung, die das Mailprogramm des Empfängers geschickt hat (auf Anforderung in der Mail)", Short: "Gelesen", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
+			{Key: "mdn_by", Label: "Bestätigt von", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
+			{Key: "mdn_note", Label: "Art", Help: "gelesen; „ungelesen gelöscht“ bzw. „verarbeitet“, wenn das Programm das meldet", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
+			{Key: "protokoll", Label: "Versandprotokoll", Help: "Versand, Ablage im DMS, Lesebestätigung per Mail und Bestätigung über den Link. Steht auch in der Notiz des Dokuments im DMS.",
+				Type: tArea, ReadOnly: true, Virtual: true, Wide: true, Group: "Protokoll"},
+			{Key: "file_account_pick", Label: "Ablage", Help: "Leer = Ablagefindung des DMS bzw. Ablage gesendeter Mails am Postfach", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
 			{Key: "sent_by", Label: "Gesendet von", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "document_name", Label: "Im DMS", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "error", Label: "Fehler", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
@@ -86,6 +93,8 @@ func (m *Module) outgoing() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "discard", Label: "Verwerfen", Icon: "icon-trash", Record: true,
 				Confirm: "Entwurf verwerfen? Er wird gelöscht."}, Handle: m.discardOutgoingAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "trackPoll", Label: "Bestätigungen abholen", Icon: "icon-refresh"}, Handle: m.trackPollAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "fileDoc", Label: "Im DMS ablegen …", Icon: "icon-archive", Record: true, Fields: []string{"file_account_pick"}},
+				Handle: m.fileOutgoingAction},
 		},
 		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
 		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction},
@@ -95,13 +104,21 @@ func (m *Module) outgoing() *crud.Entity {
 				rec["datum"] = germanTime(d)
 			}
 			rec["empfang"] = receiptStatus(rec)
-			if d, err := time.Parse(time.RFC3339, crud.Str(rec["confirmed_at"])); err == nil {
-				rec["confirmed_at"] = germanTime(d)
+			rec["protokoll"] = protocol(rec)
+			for _, k := range []string{"confirmed_at", "mdn_at"} {
+				if d, err := time.Parse(time.RFC3339, crud.Str(rec[k])); err == nil {
+					rec[k] = germanTime(d)
+				}
 			}
+			hidden := []any{}
 			if crud.Str(rec["status"]) == outSent {
 				rec["_locked"] = true
-				rec["_hidden_actions"] = []any{"send", "discard"}
+				hidden = append(hidden, "send", "discard")
 			}
+			if crud.Str(rec["status"]) != outSent || crud.Str(rec["document_id"]) != "" {
+				hidden = append(hidden, "fileDoc")
+			}
+			rec["_hidden_actions"] = hidden
 			return nil
 		},
 		FormState: m.outgoingFormState,
@@ -261,6 +278,73 @@ func withSignature(body, sig string) string {
 	return body + "\n\n-- \n" + strings.TrimSpace(sig)
 }
 
+// composeOutgoing: Mail aus Entwurf und Postfach (Text mit Signatur und Bestätigungslink,
+// HTML, Lesebestätigung); msgID/date nur beim Nachbauen einer gesendeten Mail.
+func (m *Module) composeOutgoing(ctx context.Context, o *outRow, b *box, trackID, trackPub, msgID string, date time.Time) (*mailbox.Outgoing, string, []byte, error) {
+	out := &mailbox.Outgoing{Subject: o.Subject, InReplyTo: o.InReplyTo, MessageID: msgID, Date: date}
+	out.From = mailbox.Address{Name: b.SenderName, Email: strings.ToLower(firstNonEmpty(b.SenderEmail, b.Account.User))}
+	parse := func(s string) []mailbox.Address {
+		l, _ := mailbox.ParseAddresses(s)
+		return l
+	}
+	out.To, out.Cc, out.Bcc = parse(o.To), parse(o.Cc), parse(o.Bcc)
+	if b.ReplyTo != "" {
+		out.ReplyTo = parse(b.ReplyTo)
+	}
+	if o.Refs != "" {
+		out.References = strings.Fields(o.Refs)
+	}
+	if !b.NoMDN { // Lesebestätigung anfordern (seit 0.5.0)
+		out.NotifyTo = out.ReplyTo
+		if len(out.NotifyTo) == 0 {
+			out.NotifyTo = []mailbox.Address{out.From}
+		}
+	}
+	body := o.Body
+	if trackID != "" && !b.NoConfirmLink {
+		body = strings.TrimRight(body, "\n") + "\n\n" + confirmText(b.ConfirmText, trackPub, trackID)
+	}
+	text, err := m.resolveRefs(ctx, withSignature(body, b.Signature), o.Partner)
+	if err != nil {
+		return nil, "", nil, crud.Invalid("Nicht gesendet – %v", err)
+	}
+	out.Text, out.HTML = text, composeHTML(text)
+	raw, err := out.Build()
+	if err != nil {
+		return nil, "", nil, crud.Invalid("Mail %s: %v", o.ID, err)
+	}
+	return out, text, raw, nil
+}
+
+// fileSent: gesendete Mail im DMS ablegen – Bezüge Vorgang und Vertrag; Ablage: fileAccount,
+// sonst Ablagefindung des DMS, und wenn die keine findet, die Ablage gesendeter Mails am
+// Postfach (seit 0.7.0). Ohne Dokumentart bzw. ohne DMS: nichts.
+func (m *Module) fileSent(ctx context.Context, o *outRow, b *box, raw []byte, sent time.Time, fileAccount string) (string, string, error) {
+	docType := firstNonEmpty(b.OutDocType, b.DocType)
+	if docType == "" {
+		return "", "", nil
+	}
+	var refs []ref
+	if o.Process != "" {
+		refs = append(refs, ref{"Process", o.CC + "|" + o.Process, "Process " + o.Process})
+	}
+	if o.Contract != "" {
+		refs = append(refs, ref{"Contract", o.CC + "|" + o.Contract, "Contract " + o.Contract})
+	}
+	store := func(account string) (string, string, error) {
+		return m.storeDocWith(ctx, o.CC, raw, emlName(o.Subject, sent), "message/rfc822", docType, sent, firstNonEmpty(o.Subject, "E-Mail"), o.Partner, "", refs,
+			storeOpt{FileAccount: account})
+	}
+	id, name, err := store(fileAccount)
+	if err != nil && fileAccount == "" && b.OutFileAccount != "" && !errors.Is(err, sdk.ErrUnimplemented) {
+		id, name, err = store(b.OutFileAccount)
+	}
+	if errors.Is(err, sdk.ErrUnimplemented) {
+		return "", "", nil // ohne DMS
+	}
+	return id, name, err
+}
+
 func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in recordInput
 	if err := sdk.Decode(req.Payload, &in); err != nil {
@@ -283,48 +367,21 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	if b.SMTPHost == "" {
 		return sdk.Response{}, crud.Invalid("Postfach %s: Server für den Versand (SMTP) fehlt (Einstellung am Postfach, Gruppe Versand)", b.Code)
 	}
-	out := &mailbox.Outgoing{Subject: o.Subject, InReplyTo: o.InReplyTo}
-	out.From = mailbox.Address{Name: b.SenderName, Email: strings.ToLower(firstNonEmpty(b.SenderEmail, b.Account.User))}
-	parse := func(s string) []mailbox.Address {
-		l, _ := mailbox.ParseAddresses(s)
-		return l
-	}
-	out.To, out.Cc, out.Bcc = parse(o.To), parse(o.Cc), parse(o.Bcc)
-	if b.ReplyTo != "" {
-		out.ReplyTo = parse(b.ReplyTo)
-	}
-	if o.Refs != "" {
-		out.References = strings.Fields(o.Refs)
-	}
-	if !b.NoMDN { // Lesebestätigung anfordern (seit 0.5.0)
-		out.NotifyTo = out.ReplyTo
-		if len(out.NotifyTo) == 0 {
-			out.NotifyTo = []mailbox.Address{out.From}
-		}
-	}
+	fromEmail := strings.ToLower(firstNonEmpty(b.SenderEmail, b.Account.User))
 	// Nachverfolgung (seit 0.5.0): Fehler verhindern den Versand nicht.
 	var trackProblem string
 	trackID, trackPub := "", ""
 	if b.TrackTarget != "" {
 		id := newTrackID()
-		if pub, err := m.trackArm(ctx, b, id, firstNonEmpty(b.SenderName, out.From.Email), o.Subject, m.now()); err != nil {
+		if pub, err := m.trackArm(ctx, b, id, firstNonEmpty(b.SenderName, fromEmail), o.Subject, m.now()); err != nil {
 			trackProblem = "ohne Nachverfolgung (" + err.Error() + ")"
 		} else {
 			trackID, trackPub = id, pub
 		}
 	}
-	body := o.Body
-	if trackID != "" && !b.NoConfirmLink {
-		body = strings.TrimRight(body, "\n") + "\n\n" + confirmText(b.ConfirmText, trackPub, trackID)
-	}
-	text, err := m.resolveRefs(ctx, withSignature(body, b.Signature), o.Partner)
+	out, text, raw, err := m.composeOutgoing(ctx, o, b, trackID, trackPub, "", time.Time{})
 	if err != nil {
-		return sdk.Response{}, crud.Invalid("Nicht gesendet – %v", err)
-	}
-	out.Text, out.HTML = text, composeHTML(text)
-	raw, err := out.Build()
-	if err != nil {
-		return sdk.Response{}, crud.Invalid("Mail %s: %v", o.ID, err)
+		return sdk.Response{}, err
 	}
 	snd := mailbox.Sender{Host: b.SMTPHost, Port: b.SMTPPort, TLS: b.Account.TLS, User: b.Account.User, Auth: b.Account.Auth, Secret: b.Account.Secret,
 		Timeout: b.Account.Timeout}
@@ -348,25 +405,16 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		upd["track_id"] = trackID
 		done = append(done, "Nachverfolgung über "+b.TrackTarget)
 	}
-	var refs []ref
-	if o.Process != "" {
-		refs = append(refs, ref{"Process", o.CC + "|" + o.Process, "Process " + o.Process})
+	// seit 0.7.0: die gesendete Mail aufheben (später ablegen, Protokoll)
+	if gz, err := gzipB64(raw); err == nil {
+		upd["raw_gz"] = gz
 	}
-	if o.Contract != "" {
-		refs = append(refs, ref{"Contract", o.CC + "|" + o.Contract, "Contract " + o.Contract})
-	}
-	docType := firstNonEmpty(b.OutDocType, b.DocType)
-	docID, docName := "", ""
-	if docType != "" {
-		docID, docName, err = m.storeDoc(ctx, o.CC, raw, emlName(o.Subject, now), "message/rfc822", docType, now, firstNonEmpty(o.Subject, "E-Mail"), o.Partner, "", refs)
-		if errors.Is(err, sdk.ErrUnimplemented) {
-			docID, docName = "", "" // ohne DMS
-		} else if err != nil {
-			problems = append(problems, "DMS: "+err.Error())
-		} else {
-			upd["document_id"], upd["document_name"] = docID, docName
-			done = append(done, "im DMS ("+docName+")")
-		}
+	docID, docName, err := m.fileSent(ctx, o, b, raw, now, "")
+	if err != nil {
+		problems = append(problems, "DMS: "+err.Error()+" – „Im DMS ablegen …“ am Postausgang")
+	} else if docID != "" {
+		upd["document_id"], upd["document_name"] = docID, docName
+		done = append(done, "im DMS ("+docName+")")
 	}
 	if o.Process != "" {
 		entry := "E-Mail an " + strings.Join(out.Recipients(), ", ") + "\nBetreff: " + o.Subject + "\n\n" + cut(text, entryTextMax)
@@ -386,6 +434,7 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	if err := m.updateRow(ctx, "mail__outgoing", upd, "company_code = ? AND out_id = ?", o.CC, o.ID); err != nil {
 		return sdk.Response{}, err
 	}
+	m.syncProtocol(ctx, o.CC, o.ID)
 	msg := strings.Join(done, "; ")
 	if len(problems) > 0 {
 		msg += " – aber: " + strings.Join(problems, "; ")
@@ -555,4 +604,81 @@ func (m *Module) outgoingPreviewAction(ctx context.Context, req sdk.Request) (sd
 	i := b + strings.Index(doc[b:], ">") + 1
 	doc = doc[:i] + warn + head + doc[i:]
 	return sdk.Response{Payload: map[string]any{"html": doc}}, nil
+}
+
+// fileOutgoingAction: „Im DMS ablegen …“ – gesendete Mail nachträglich ablegen (seit 0.7.0).
+// Aufgehoben ist sie seit 0.7.0; ältere baut die Aktion mit Message-ID und Sendezeitpunkt nach.
+func (m *Module) fileOutgoingAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in struct {
+		ID   string         `json:"id"`
+		Data map[string]any `json:"data"`
+	}
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	o, err := m.loadOutgoing(ctx, in.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := requireWrite(ctx, outgoingObject, "send", o.CC); err != nil {
+		return sdk.Response{}, err
+	}
+	r, err := m.one(ctx, "SELECT COALESCE(raw_gz, ''), COALESCE(document_id, ''), COALESCE(sent_at, ''), COALESCE(message_ident, ''), COALESCE(track_id, ''), COALESCE(error, '') FROM mail__outgoing WHERE company_code = ? AND out_id = ?", o.CC, o.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if o.Status != outSent {
+		return sdk.Response{}, crud.Invalid("Mail %s ist nicht gesendet", o.ID)
+	}
+	if crud.Str(r[1]) != "" {
+		return sdk.Response{}, crud.Invalid("Mail %s liegt schon im DMS", o.ID)
+	}
+	b, err := m.loadBox(ctx, o.CC, o.Mailbox, false)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	sent, _ := time.Parse(time.RFC3339, crud.Str(r[2]))
+	var raw []byte
+	rebuilt := false
+	if gz := crud.Str(r[0]); gz != "" {
+		if raw, err = gunzipB64(gz); err != nil {
+			return sdk.Response{}, err
+		}
+	} else {
+		pub := ""
+		if id := crud.Str(r[4]); id != "" && b.TrackTarget != "" {
+			if pub, err = m.trackPublic(ctx, b); err != nil {
+				return sdk.Response{}, err
+			}
+		}
+		if _, _, raw, err = m.composeOutgoing(ctx, o, b, crud.Str(r[4]), pub, crud.Str(r[3]), sent); err != nil {
+			return sdk.Response{}, err
+		}
+		rebuilt = true
+	}
+	id, name, err := m.fileSent(ctx, o, b, raw, sent, strings.TrimSpace(crud.Str(in.Data["file_account_pick"])))
+	if err != nil {
+		return sdk.Response{}, crud.Invalid("Nicht abgelegt: %v", err)
+	}
+	if id == "" {
+		return sdk.Response{}, crud.Invalid("Postfach %s: keine Dokumentart für Mails bzw. kein DMS", b.Code)
+	}
+	upd := map[string]any{"document_id": id, "document_name": name, "changed_at": m.stamp(), "changed_by": nilIfEmpty(userOf(ctx))}
+	if e := crud.Str(r[5]); strings.HasPrefix(e, "gesendet; DMS:") {
+		upd["error"] = nil
+	}
+	if rebuilt {
+		if gz, err := gzipB64(raw); err == nil {
+			upd["raw_gz"] = gz
+		}
+	}
+	if err := m.updateRow(ctx, "mail__outgoing", upd, "company_code = ? AND out_id = ?", o.CC, o.ID); err != nil {
+		return sdk.Response{}, err
+	}
+	m.syncProtocol(ctx, o.CC, o.ID)
+	msg := "Im DMS: " + name
+	if rebuilt {
+		msg += " (aus Entwurf, Message-ID und Sendezeitpunkt nachgebaut)"
+	}
+	return sdk.Response{Payload: map[string]any{"message": msg}}, nil
 }

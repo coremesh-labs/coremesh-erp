@@ -206,6 +206,14 @@ func (m *Module) tickAction(ctx context.Context, _ sdk.Request) (sdk.Response, e
 			m.log.Warn("Bestätigungen abholen", "errors", strings.Join(errs, "; "))
 		}
 	}
+	// seit 0.7.0: Lesebestätigungen per Mail (nach dem Abruf)
+	if n > 0 {
+		if k, err := m.scanMDN(ctx); err != nil {
+			m.log.Warn("Lesebestätigungen zuordnen", "error", err)
+		} else if k > 0 {
+			m.log.Info(fmt.Sprintf("%d Lesebestätigung(en) per Mail zugeordnet", k))
+		}
+	}
 	return sdk.Response{Payload: map[string]any{"message": fmt.Sprintf("%d Postfächer abgerufen", n)}}, nil
 }
 

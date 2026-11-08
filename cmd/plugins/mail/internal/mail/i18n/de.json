@@ -496,5 +496,21 @@
   "mail.MailMessage.fields.plan_contract.help": "Gewählt oder aus dem Vorgang",
   "mail.MailMessage.fields.plan_process": "Vorgang (vorgemerkt)",
   "mail.MailOutgoing.actions.discard": "Verwerfen",
-  "mail.MailOutgoing.actions.discard.confirm": "Entwurf verwerfen? Er wird gelöscht."
+  "mail.MailOutgoing.actions.discard.confirm": "Entwurf verwerfen? Er wird gelöscht.",
+  "mail.MailMailbox.fields.out_file_account": "Ablage gesendeter Mails",
+  "mail.MailMailbox.fields.out_file_account.help": "Wenn das DMS für eine gesendete Mail keine Ablage findet (z. B. Mail ohne Vorgang und Vertrag), kommt sie hierhin. Leer = die Mail bleibt dann ohne Ablage im Postausgang; „Im DMS ablegen …“ holt es nach.",
+  "mail.MailMailbox.fields.out_file_account.short": "Ablage gesendet",
+  "mail.MailOutgoing.actions.fileDoc": "Im DMS ablegen …",
+  "mail.MailOutgoing.fields.file_account_pick": "Ablage",
+  "mail.MailOutgoing.fields.file_account_pick.help": "Leer = Ablagefindung des DMS bzw. Ablage gesendeter Mails am Postfach",
+  "mail.MailOutgoing.fields.mdn_at": "Gelesen am",
+  "mail.MailOutgoing.fields.mdn_at.help": "Lesebestätigung, die das Mailprogramm des Empfängers geschickt hat (auf Anforderung in der Mail)",
+  "mail.MailOutgoing.fields.mdn_at.short": "Gelesen",
+  "mail.MailOutgoing.fields.mdn_by": "Bestätigt von",
+  "mail.MailOutgoing.fields.mdn_note": "Art",
+  "mail.MailOutgoing.fields.mdn_note.help": "gelesen; „ungelesen gelöscht“ bzw. „verarbeitet“, wenn das Programm das meldet",
+  "mail.MailOutgoing.fields.protokoll": "Versandprotokoll",
+  "mail.MailOutgoing.fields.protokoll.help": "Versand, Ablage im DMS, Lesebestätigung per Mail und Bestätigung über den Link. Steht auch in der Notiz des Dokuments im DMS.",
+  "mail.MailOutgoing.groups.lesebestaetigung_per_mail": "Lesebestätigung per Mail",
+  "mail.MailOutgoing.groups.protokoll": "Protokoll"
 }

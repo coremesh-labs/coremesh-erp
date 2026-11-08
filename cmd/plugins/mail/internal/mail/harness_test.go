@@ -27,8 +27,10 @@ type testHost struct {
 	missing map[string]bool // Objects ohne Modul (Private Edition)
 	// Protokoll
 	stored, uploaded, refs, entries, created []map[string]any
-	processes                                []map[string]any // für Process.list
-	contacts, partners                       []map[string]any // angelegte Kommunikation bzw. Partner
+	needAccount                              bool              // seit 0.7.0: DMS findet ohne Angabe keine Ablage
+	notes                                    map[string]string // seit 0.7.0: DmsDocument.update (Notiz)
+	processes                                []map[string]any  // für Process.list
+	contacts, partners                       []map[string]any  // angelegte Kommunikation bzw. Partner
 	docNo                                    int
 	// Nachverfolgung: Ablage (Pfad → Inhalt) und wartende Ereignisse
 	trackStore  map[string]string
@@ -138,7 +140,16 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"items": []any{}}}, nil
 	case "PartnerAddressData.get":
 		return sdk.Response{Payload: map[string]any{"street": "Am Brunnen", "house_no": "3", "zip_code": "04109", "city": "Leipzig", "country": "DE"}}, nil
+	case "DmsDocument.update":
+		if h.notes == nil {
+			h.notes = map[string]string{}
+		}
+		h.notes[fmt.Sprint(p["id"])] = fmt.Sprint(data["note"])
+		return sdk.Response{Payload: data}, nil
 	case "DmsDocument.store":
+		if h.needAccount && fmt.Sprint(p["file_account"]) == "" {
+			return sdk.Response{}, fmt.Errorf("%w: Ablage für Dokumentart LETTER nicht ermittelt", sdk.ErrInvalidArgument)
+		}
 		h.docNo++
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("D%d", h.docNo), "name": fmt.Sprintf("2000-SV-%04d", h.docNo)}}, nil

@@ -496,5 +496,21 @@
   "mail.MailMessage.fields.plan_contract.help": "已选择或取自事务",
   "mail.MailMessage.fields.plan_process": "事务（已预定）",
   "mail.MailOutgoing.actions.discard": "放弃",
-  "mail.MailOutgoing.actions.discard.confirm": "放弃草稿？草稿将被删除。"
+  "mail.MailOutgoing.actions.discard.confirm": "放弃草稿？草稿将被删除。",
+  "mail.MailMailbox.fields.out_file_account": "已发送邮件的归档",
+  "mail.MailMailbox.fields.out_file_account.help": "如果文档管理系统找不到已发送邮件的归档位置（例如没有流程和合同的邮件），则归入此处。空 = 邮件留在发件箱中未归档；可用“归档到文档管理…”补办。",
+  "mail.MailMailbox.fields.out_file_account.short": "发送归档",
+  "mail.MailOutgoing.actions.fileDoc": "归档到文档管理 …",
+  "mail.MailOutgoing.fields.file_account_pick": "归档",
+  "mail.MailOutgoing.fields.file_account_pick.help": "空 = 文档管理自动确定，或使用邮箱中已发送邮件的归档",
+  "mail.MailOutgoing.fields.mdn_at": "阅读时间",
+  "mail.MailOutgoing.fields.mdn_at.help": "收件人邮件程序发送的已读回执（邮件中已请求）",
+  "mail.MailOutgoing.fields.mdn_at.short": "已读",
+  "mail.MailOutgoing.fields.mdn_by": "确认人",
+  "mail.MailOutgoing.fields.mdn_note": "类型",
+  "mail.MailOutgoing.fields.mdn_note.help": "已读；如程序报告，则为“未读已删除”或“已处理”",
+  "mail.MailOutgoing.fields.protokoll": "发送记录",
+  "mail.MailOutgoing.fields.protokoll.help": "发送、文档管理归档、邮件已读回执及链接确认。也记录在文档管理中文档的备注里。",
+  "mail.MailOutgoing.groups.lesebestaetigung_per_mail": "邮件已读回执",
+  "mail.MailOutgoing.groups.protokoll": "记录"
 }
