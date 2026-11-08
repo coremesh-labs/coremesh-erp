@@ -26,6 +26,9 @@ func TestAppReport(t *testing.T) {
 		t.Fatal("Datei ohne Dokumentart angenommen")
 	}
 	e.create(reportSettingObject, map[string]any{"company_code": "1000", "doc_type": "FOTO", "notify_user": "mephisto", "process_type": "SCHADEN", "reporter_role": "MIETER"})
+	if len(e.h.catObjects) != 1 || e.h.catObjects[0]["object"] != reportObject || e.h.catObjects[0]["category"] != "OTHER" {
+		t.Fatalf("im DMS angemeldet: %v", e.h.catObjects)
+	}
 
 	if r := e.must(reportObject, "appReport", msg("m1", map[string]any{"schritt": "TEXT", "betreff": "Wasserfleck Küche", "text": "Seit gestern ein Fleck an der Decke."})); r["duplicate"] != false {
 		t.Fatalf("Text: %v", r)
