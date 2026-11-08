@@ -220,7 +220,7 @@
   "realestate.RentObjectPartner.fields.partner_id": "Business partner",
   "realestate.RentObjectPartner.fields.partner_id.short": "Partner",
   "realestate.RentObjectPartner.fields.role_code": "Role",
-  "realestate.RentObjectPartner.fields.share": "Share in %",
+  "realestate.RentObjectPartner.fields.share": "Share",
   "realestate.RentObjectPartner.fields.valid_from": "Valid from",
   "realestate.RentObjectPartner.fields.valid_to": "Valid until",
   "realestate.RentObjectPartner.options.object_level.BUILDING": "Building",
@@ -240,8 +240,8 @@
   "realestate.RentPartnerRole.fields.name": "Name (empty = from the partner module)",
   "realestate.RentPartnerRole.fields.role_code": "Role (from the partner module)",
   "realestate.RentPartnerRole.fields.sort_order": "Sort order (also in the tenant app)",
-  "realestate.RentPartnerRole.fields.with_share": "With share in % (total ≤ 100)",
-  "realestate.RentPartnerRole.fields.with_share.short": "Share %",
+  "realestate.RentPartnerRole.fields.with_share": "With share",
+  "realestate.RentPartnerRole.fields.with_share.short": "Share",
   "realestate.RentPartnerRole.title": "Partner roles",
   "realestate.Room.fields.area": "Area (m²)",
   "realestate.Room.fields.area.short": "Space",
@@ -314,5 +314,10 @@
   "realestate.RentPartnerRole.fields.emergency": "Show as emergency service in the tenant app (role name = trade, e.g. heating emergency service)",
   "realestate.RentPartnerRole.fields.emergency.short": "Emergency",
   "realestate.RentPartnerRole.fields.tenant_app": "Show as contact in the tenant app (name, phone, e-mail)",
-  "realestate.RentPartnerRole.fields.tenant_app.short": "Tenant app"
+  "realestate.RentPartnerRole.fields.tenant_app.short": "Tenant app",
+  "realestate.BusinessEntity.fields.share_divisor": "Share divisor",
+  "realestate.BusinessEntity.fields.share_divisor.short": "Divisor",
+  "realestate.BusinessEntity.fields.share_divisor.help": "Whole number, e.g. 10000 for co-ownership shares in ten-thousandths. Partner shares (e.g. owners) at the business entity, its buildings and rental objects are then entered as whole numbers, in total at most the divisor. Empty: shares in percent, in total at most 100.",
+  "realestate.RentObjectPartner.fields.share.help": "In percent – or as a whole number if the business entity has a divisor (e.g. 1111 of 10000). Only for roles with a share (Settings → Partner roles).",
+  "realestate.RentPartnerRole.fields.with_share.help": "Assignments of this role need a share: in percent (in total at most 100) or, if the business entity has a divisor, as a whole number (in total at most the divisor, e.g. 10000)."
 }
