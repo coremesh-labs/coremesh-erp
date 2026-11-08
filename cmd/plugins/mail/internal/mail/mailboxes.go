@@ -72,6 +72,13 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "fill_minutes", Label: "Abrufen alle … Minuten", Help: "Leer = nur von Hand („Postfach abrufen“, „Aktualisieren“)", Short: "Takt", Type: tNum, Group: "Arbeitsfenster"},
 			{Key: "inline_limit_kb", Label: "Kleine Bilder bis … KB", Help: "Eingebettete Bilder bis zu dieser Größe (Logos u. Ä.) sind nicht vorausgewählt; Fotos von Zählerständen lassen sich trotzdem übernehmen.\nLeer = 20",
 				Short: "Bilder bis", Type: tNum, Group: "Arbeitsfenster"},
+			{Key: "after_file", Label: "Nach dem Ablegen", Short: "Nach Ablage", Type: tSel, Options: afterFileOptions, Group: "Aufräumen", Trigger: true,
+				Help: "Was mit einer Mail im Postfach geschieht, wenn sie abgelegt ist (Zuordnen, Ablegen, Nur ins DMS, Lesebestätigung): " +
+					"„In den Ordner für Abgelegtes“ verschiebt sie beim nächsten Abruf dorthin (bei Gmail ein Label, die Mail bleibt erhalten); " +
+					"„Zum Löschen vormerken“ – „Vorgemerkte im Postfach löschen“ legt sie dann in den Papierkorb. „Im Posteingang lassen“ oder leer: sie bleibt dort. " +
+					"Beides braucht „Löschen im Postfach erlaubt“."},
+			{Key: "file_folder", Label: "Ordner für Abgelegtes", Short: "Ordner Abgelegt", Type: tText, Group: "Aufräumen",
+				Help: "Name des Ordners bzw. Gmail-Labels, z. B. Abgelegt; fehlt er, wird er angelegt. Ohne Umlaute."},
 			{Key: "delete_allowed", Label: "Löschen im Postfach erlaubt", Help: "Nur vorgemerkte Mails und nur auf Knopfdruck („Vorgemerkte im Postfach löschen“); sie kommen in den Papierkorb des Postfachs", Short: "Löschen", Type: tBool, Listable: true, Group: "Aufräumen"},
 			{Key: "mail_doc_type", Label: "Dokumentart der Mail im DMS", Short: "Dokumentart", Type: tText, Required: true, Lookup: lookupDocType, Group: "Zuordnen"},
 			{Key: "dms_inbox", Label: "DMS-Eingang für Anhänge", Help: "Anhänge „über den Workflow“ (z. B. Rechnungen) kommen in diesen Eingang", Short: "DMS-Eingang", Type: tText, Lookup: lookupDmsInbox, Group: "Zuordnen"},
@@ -151,6 +158,9 @@ func (m *Module) mailbox() *crud.Entity {
 				return crud.Invalid("Protokoll %q wird nicht unterstützt (%s)", crud.Str(rec["protocol"]), strings.Join(mailbox.Protocols(), ", "))
 			}
 			rec["auth"] = firstNonEmpty(trimUpper(rec["auth"]), mailbox.AuthPassword)
+			if crud.Str(rec["after_file"]) == afterMove && strings.TrimSpace(crud.Str(rec["file_folder"])) == "" {
+				return crud.Invalid("Nach dem Ablegen verschieben: Ordner für Abgelegtes angeben (z. B. Abgelegt)")
+			}
 			if rec["auth"] != mailbox.AuthPassword && rec["auth"] != mailbox.AuthOAuth2 {
 				return crud.Invalid("Anmeldung %q gibt es nicht (PASSWORD, OAUTH2)", crud.Str(rec["auth"]))
 			}
@@ -271,16 +281,26 @@ type box struct {
 	// Nachverfolgung (seit 0.5.0)
 	TrackTarget, ConfirmText string
 	NoMDN, NoConfirmLink     bool
-	MDNFile                  bool // seit 0.9.1: Lesebestätigungen selbst ablegen
+	MDNFile                  bool   // seit 0.9.1: Lesebestätigungen selbst ablegen
+	AfterFile, FileFolder    string // seit 0.9.3: nach dem Ablegen verschieben bzw. vormerken
 	TrackMinutes             int
 }
+
+// Nach dem Ablegen (seit 0.9.3).
+const (
+	afterMove = "MOVE"
+	afterMark = "MARK"
+)
+
+var afterFileOptions = []metamodel.Option{{Value: "KEEP", Label: "im Posteingang lassen"}, {Value: afterMove, Label: "in den Ordner für Abgelegtes verschieben"},
+	{Value: afterMark, Label: "zum Löschen vormerken"}}
 
 func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) (*box, error) {
 	r, err := m.one(ctx, `SELECT name, protocol, host, port, tls, user_name, auth, timeout_seconds, folders, window_size, since_date, inline_limit_kb,
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
 		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
 		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains,
-		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, ''), no_mdn_file FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, ''), no_mdn_file, COALESCE(after_file, ''), COALESCE(file_folder, '') FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -318,6 +338,7 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.NoMDN, b.TrackMinutes, b.NoConfirmLink = toBool(r[35]), toInt(r[36]), toBool(r[37])
 	b.OutFileAccount = crud.Str(r[38])
 	b.MDNFile = !toBool(r[39])
+	b.AfterFile, b.FileFolder = crud.Str(r[40]), crud.Str(r[41])
 	if withSecret {
 		if !toBool(r[18]) {
 			return nil, crud.Invalid("Postfach %s ist inaktiv", code)

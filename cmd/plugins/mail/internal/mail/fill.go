@@ -35,6 +35,8 @@ const (
 	delMarked = "MARKED"
 	delDone   = "DONE"
 	delFailed = "FAILED"
+	delMove   = "MOVE"  // seit 0.9.3: zum Verschieben in den Ordner für Abgelegtes vorgemerkt
+	delMoved  = "MOVED" // verschoben
 
 	stOpen     = "OPEN"
 	stRelevant = "RELEVANT"
@@ -93,7 +95,7 @@ func (m *Module) fillAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	if err := requireWrite(ctx, mailboxObject, "update", cc); err != nil {
 		return sdk.Response{}, err
 	}
-	res, err := m.fill(ctx, cc, code)
+	res, err := m.fillAndMove(ctx, cc, code)
 	if err != nil {
 		return sdk.Response{}, err
 	}
@@ -101,6 +103,22 @@ func (m *Module) fillAction(ctx context.Context, req sdk.Request) (sdk.Response,
 }
 
 // fill: Fenster aller Ordner eines Postfachs auffüllen; Ergebnis am Postfach.
+// fillAndMove: abrufen, danach (seit 0.9.3) Abgelegtes in den Ordner für Abgelegtes.
+func (m *Module) fillAndMove(ctx context.Context, cc, code string) (fillResult, error) {
+	res, err := m.fill(ctx, cc, code)
+	if err != nil {
+		return res, err
+	}
+	if b, e := m.loadBox(ctx, cc, code, false); e == nil && b.AfterFile == afterMove && b.DeleteAllowed {
+		if n, failed, e := m.moveFiled(ctx, cc, code); e != nil {
+			m.log.Warn("Abgelegtes verschieben", "mailbox", cc+"|"+code, "error", e)
+		} else if n > 0 || failed > 0 {
+			m.log.Info(fmt.Sprintf("%s: %d Mail(s) nach %s verschoben, %d fehlgeschlagen", code, n, b.FileFolder, failed))
+		}
+	}
+	return res, nil
+}
+
 func (m *Module) fill(ctx context.Context, cc, code string) (fillResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

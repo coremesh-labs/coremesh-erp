@@ -542,5 +542,17 @@
   "mail.MailOutgoing.fields.qr_info.help": "显示在正文下方（由其他模块提供，例如应用邀请链接）；纯文本中为链接",
   "mail.MailMailbox.fields.no_mdn_file": "不自动归档已读回执",
   "mail.MailMailbox.fields.no_mdn_file.short": "不归档已读回执",
-  "mail.MailMailbox.fields.no_mdn_file.help": "未勾选时，属于已发送邮件的已读回执由邮箱自动存入 DMS：归入已发送邮件的流程（及合同），否则归入与已发送邮件相同的档案位置，随后从列表中移除。勾选后保留在列表中，供手动分配。"
+  "mail.MailMailbox.fields.no_mdn_file.help": "未勾选时，属于已发送邮件的已读回执由邮箱自动存入 DMS：归入已发送邮件的流程（及合同），否则归入与已发送邮件相同的档案位置，随后从列表中移除。勾选后保留在列表中，供手动分配。",
+  "mail.MailMailbox.fields.after_file": "归档后",
+  "mail.MailMailbox.fields.after_file.help": "邮件归档后（分配、归档、仅存入DMS、已读回执）在邮箱中如何处理：“移至已归档文件夹”在下次收取时移动（Gmail中为标签，邮件保留）；“标记删除”——随后“删除邮箱中已标记的邮件”将其移入回收站。“留在收件箱”或留空：保留在收件箱。两者都需要“允许在邮箱中删除”。",
+  "mail.MailMailbox.fields.after_file.short": "归档后",
+  "mail.MailMailbox.fields.file_folder": "已归档文件夹",
+  "mail.MailMailbox.fields.file_folder.help": "文件夹或Gmail标签名称，例如 Abgelegt；不存在时自动创建。不含变音字母。",
+  "mail.MailMailbox.fields.file_folder.short": "已归档文件夹",
+  "mail.MailMailbox.options.after_file.MARK": "标记删除",
+  "mail.MailMailbox.options.after_file.MOVE": "移至已归档文件夹",
+  "mail.MailSeen.actions.markMove": "标记移动",
+  "mail.MailSeen.options.delete_status.MOVE": "已标记移动",
+  "mail.MailSeen.options.delete_status.MOVED": "已移至已归档文件夹",
+  "mail.MailMailbox.options.after_file.KEEP": "留在收件箱"
 }

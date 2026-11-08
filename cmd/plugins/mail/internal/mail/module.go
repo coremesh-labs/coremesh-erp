@@ -178,7 +178,7 @@ func (m *Module) tickAction(ctx context.Context, _ sdk.Request) (sdk.Response, e
 			continue
 		}
 		m.fillAt[k] = m.now()
-		if _, err := m.fill(ctx, cc, code); err != nil {
+		if _, err := m.fillAndMove(ctx, cc, code); err != nil {
 			m.log.Warn("Postfach abrufen", "mailbox", k, "error", err)
 		}
 		n++

@@ -145,7 +145,8 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 			return "", crud.Invalid("In der Mail sind noch %d weitergeleitete Mail(s) offen – bitte zuerst diese zuordnen bzw. als irrelevant markieren", n)
 		}
 	}
-	del := toBool(d["sel_delete"]) && row.Parent == ""
+	del := (toBool(d["sel_delete"]) || b.AfterFile == afterMark) && row.Parent == ""
+	move := !del && b.AfterFile == afterMove && row.Parent == ""
 	if b.DocType == "" {
 		return "", crud.Invalid("Postfach %s: Dokumentart der Mail im DMS fehlt (Einstellung am Postfach)", b.Code)
 	}
@@ -255,6 +256,9 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	if del {
 		upd["delete_status"], upd["delete_reason"] = delMarked, "verarbeitet"
 		done = append(done, "zum Löschen im Postfach vorgemerkt"+deleteHint(b))
+	} else if move {
+		upd["delete_status"], upd["delete_reason"] = delMove, "abgelegt"
+		done = append(done, "wird beim nächsten Abruf in den Ordner "+firstNonEmpty(b.FileFolder, "für Abgelegtes")+" verschoben")
 	}
 	if row.Parent != "" {
 		// weitergeleitete Mail: nur sie verlässt die Liste; im Gedächtnis ergänzen
