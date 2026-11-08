@@ -294,7 +294,8 @@ func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbo
 		return 0, nil, nil
 	}
 	res, err := m.db.Query(ctx, `SELECT part_no, take, workflow, COALESCE(doc_type, ''), COALESCE(contract_id, ''), COALESCE(equipment_id, ''), COALESCE(point_id, ''),
-		COALESCE(asset_id, ''), COALESCE(note, ''), COALESCE(handling, '') FROM mail__part WHERE company_code = ? AND msg_id = ? ORDER BY part_no`, row.CC, row.ID)
+		COALESCE(asset_id, ''), COALESCE(note, ''), COALESCE(handling, '') FROM mail__part WHERE company_code = ? AND msg_id = ?
+		AND COALESCE(content_type, '') <> ? ORDER BY part_no`, row.CC, row.ID, ctMDN) // Lesebestätigung: technischer Teil, steckt in der .eml
 	if err != nil {
 		return 0, nil, err
 	}
