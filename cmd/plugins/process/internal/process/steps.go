@@ -275,6 +275,11 @@ func (m *Module) partner() *crud.Entity {
 			{Key: "partner_id", Label: "Partner", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupPartner},
 			{Key: "note", Label: "Bemerkung", Type: tText, Listable: true},
 		},
+		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: actRemovePartner, Label: "Entfernen", Icon: "icon-x", Record: true, Bulk: true,
+				Confirm: "Partner in dieser Rolle aus dem Vorgang nehmen? Der Verlauf vermerkt es."},
+				Handle: m.removePartnerAction},
+		},
 		Access: access(),
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
@@ -310,6 +315,37 @@ func (m *Module) partner() *crud.Entity {
 			return nil
 		},
 	}
+}
+
+// removePartnerAction: ProcessPartner.remove {id cc|vorgang|rolle|partner} – Partner aus dem Vorgang nehmen (seit 0.17.0).
+func (m *Module) removePartnerAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	k := strings.Split(in.ID, "|")
+	if len(k) != 4 {
+		return sdk.Response{}, crud.Invalid("Schlüssel %q: erwartet Buchungskreis|Vorgang|Rolle|Partner", in.ID)
+	}
+	cc, id, role, bp := k[0], k[1], k[2], k[3]
+	if err := requireWrite(ctx, processObject, "update", cc); err != nil {
+		return sdk.Response{}, err
+	}
+	res, err := m.db.Exec(ctx, "DELETE FROM process__partner WHERE company_code = ? AND process_id = ? AND role_code = ? AND partner_id = ?", cc, id, role, bp)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if res.RowsAffected == 0 {
+		return sdk.Response{}, crud.Invalid("Partner %s in Rolle %s am Vorgang %s gibt es nicht", bp, role, id)
+	}
+	label := strings.TrimSpace(bp + " " + m.partnerName(ctx, bp))
+	if err := m.systemEntry(ctx, cc, id, m.name(ctx, "role", cc, role)+" entfernt: "+label); err != nil {
+		return sdk.Response{}, err
+	}
+	if err := m.touch(ctx, cc, id); err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"message": fmt.Sprintf("Vorgang %s: %s (%s) entfernt", id, label, m.name(ctx, "role", cc, role))}}, nil
 }
 
 // --- Verlauf ------------------------------------------------------------------------

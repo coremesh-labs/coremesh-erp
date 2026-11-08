@@ -457,6 +457,7 @@ var catalogDefaults = map[string][]map[string]any{
 		{"code": "OWNER", "name": "Eigentümer"}, {"code": "PROSPECT", "name": "Interessent"},
 		{"code": "CRAFTSMAN", "name": "Handwerker"}, {"code": "BOARD", "name": "Beirat"},
 		{"code": "ADMIN", "name": "Verwaltung"}, {"code": "INSURER", "name": "Versicherung"},
+		{"code": "MAKLER", "name": "Makler"},
 	},
 	"resolution": {
 		{"code": "SOLVED", "name": "erledigt"}, {"code": "ANSWERED", "name": "beantwortet"},
