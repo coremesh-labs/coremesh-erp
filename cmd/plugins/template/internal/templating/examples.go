@@ -26,6 +26,7 @@ import (
 // Auftragsschreiben (seit 0.12.0): letter ← order-letter (ORDER_LETTER, Modul procurement, Textbausteine als Markdown).
 // Vorgang (seit 0.13.0): latex-basis ← process-sheet (PROCESS_SHEET, Modul process, Texte als Markdown, Teilvorgänge).
 // Protokoll (seit 0.14.0): latex-basis ← protocol-sheet (PROTOCOL_SHEET, Modul inspection, Formular und Unterschriften).
+// App-Einladung (seit 0.18.0): letter ← app-invitation (APP_INVITATION, Modul export, Link bzw. Code mit QR-Code).
 // Heizkosten (seit 0.15.0): latex-basis ← heatcost-statement (HEATCOST_STATEMENT, Modul heatcost, doppelseitig, mehrere Nutzer); seit 0.16.0 als Brief: letter ← heatcost-statement; seit 0.17.0 Verbrauchsinformation letter ← heatcost-info (HEATCOST_INFO).
 
 //go:embed examples
@@ -72,6 +73,8 @@ var exampleBundles = []exampleBundle{
 		"Datenformat inspection.protocol/1: Kopf, Anwesende, Zustand je Raum und Bauteil, Zählerstände, Schlüssel und Prüfliste, Mängel, Bemerkungen, Unterschriften; blank = Formular zum Ausfüllen vor Ort"},
 	{"heatcost-info", "Verbrauchsinformation (§ 6a HeizkostenV)", kindTemplate, "letter",
 		"Datenformat heatcost.info/1: je Nutzer ein Brief mit dem Verbrauch des Monats in kWh bzw. m³, Vormonat, Vorjahresmonat, Durchschnittsnutzer, Balken, Herleitung der Umrechnung und Kontakten"},
+	{"app-invitation", "Einladung zur App", kindTemplate, "letter",
+		"Datenformat export.invitation/1: je Brief Einladungscode (Text und QR-Code; Link per Mail oder getrennter Post) bzw. Einladungslink (Text und QR-Code), Schritte, Hinweis „ein Gerät“, gültig bis, Kontakt; Aktenfassung ohne Code"},
 	{"heatcost-statement", "Einzelabrechnung Heizkosten", kindTemplate, "letter",
 		"Datenformat heatcost.statement/2: je Nutzer ein Brief an die Mieter (ohne Mieter: Bezeichnung des Nutzers), Zeiträume mit Tagen und Gradtagen, Kosten auf einen Blick, Kostenaufstellung, Warmwasser, Aufteilung, Ihre Abrechnung mit Zeitfaktor, Verbrauchswerte, CO2-Kosten, Angaben nach § 6a, Erläuterungen mit Gradtagszahlen, Anlage Rechenweg; jeder Brief beginnt auf einer ungeraden Seite"},
 }
@@ -122,6 +125,8 @@ var exampleDefs = []exampleDef{
 		"Wohnungsübergabe und Begehung (Modul inspection, „Protokoll drucken …“): Formular für vor Ort, Vorschau, Abschluss mit Unterschriften", false, usageProtocol, ""},
 	{"HEATCOST_INFO", "Verbrauchsinformation (PDF)", targetPDF, "heatcost-info", "", "Verbrauchsinformation.pdf",
 		"Monatliche Verbrauchsinformation nach § 6a HeizkostenV (Modul heatcost, „Drucken …“ an der Verbrauchsinformation), je Nutzer ein Brief", false, usageHeatCostInfo, ""},
+	{"APP_INVITATION", "Einladung zur App (PDF)", targetPDF, "app-invitation", "", "Einladung.pdf",
+		"Einladung der Teilnehmer der Sichten (Modul export, „Einladen …“): Brief mit dem Einladungscode, bei zwei Briefen auch der Brief mit dem Link", false, usageAppInvitation, ""},
 	{"HEATCOST_STATEMENT", "Einzelabrechnung Heizkosten (PDF)", targetPDF, "heatcost-statement", "", "Heizkostenabrechnung.pdf",
 		"Einzelabrechnungen der Heiz- und Hausnebenkosten (Modul heatcost, „Einzelabrechnungen drucken …“), mehrere Nutzer in einem Druck, doppelseitig", false, usageHeatCost, ""},
 }
@@ -141,6 +146,7 @@ const (
 	usageProtocol       = "PROTOCOL_SHEET"
 	usageHeatCost       = "HEATCOST_STATEMENT"
 	usageHeatCostInfo   = "HEATCOST_INFO"
+	usageAppInvitation  = "APP_INVITATION"
 )
 
 func exampleFiles(code string) ([]zipFile, error) {

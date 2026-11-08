@@ -1,0 +1,39 @@
+# Einladung zur App (Bundle app-invitation, Datenformat export.invitation/1)
+format: export.invitation/1
+title: Einladung zur App
+company: { code: "1000", name: Faust Hausverwaltung }
+letters:
+  - sender: { name: Heinrich Faust, street: Grimmaische Straße 2, zip: "04109", city: Leipzig, contact: { PHONE: 0341 123456, EMAIL: faust@faust.example } }
+    recipient:
+      persons:
+        - { title: Frau, first_name: Margarete, last_name: Gretchen, letter_salutation: Sehr geehrte Frau Gretchen }
+      street: Auerbachs Hof 1
+      zip: "04109"
+      city: Leipzig
+    subject: Ihre Einladung zur App – Einladungscode
+    participant: Margarete Gretchen
+    kind: code
+    code: 7KQ4-M9TX-2HPA
+    code_qr: code-1.png
+    link_by: mail
+    link_to: gretchen@example.org
+    valid_until: "2026-11-29"
+  - sender: { name: Heinrich Faust, street: Grimmaische Straße 2, zip: "04109", city: Leipzig, contact: { PHONE: 0341 123456 } }
+    recipient:
+      persons:
+        - { title: Herr, first_name: Valentin, last_name: Soldat, letter_salutation: Sehr geehrter Herr Soldat }
+      street: Auerbachs Hof 3
+      zip: "04109"
+      city: Leipzig
+    subject: Ihre Einladung zur App – Einladungslink
+    participant: Valentin Soldat
+    kind: link
+    link_lines: ["https://app.faust.example/#inv:eyJ2IjoxLCJhIjoiaHR0cHM6Ly9h", "YmxhZ2UuZmF1c3QuZXhhbXBsZS8iLCJpIjoiSzJ4UTlwV3Ix"]
+    link_qr: link-2.png
+    link_by: letter
+    valid_until: "2026-11-29"
+files:
+  - name: code-1.png
+    content: iVBORw0KGgoAAAANSUhEUgAAAKQAAACkAQMAAAAjexcCAAAABlBMVEX///8AAABVwtN+AAABLklEQVR4nOyWwXHDMBAD0QH67xIdILOU7GTyFfwz5Ye1nBHvcOCR+o5Pj7ZJdD28jGik89nazGpGCdeRqyrNktoyLxnTOKzkKZVYLRYz0opSwPf4V+Mn9DxG9twZbGjctmqtyxAjqkZH9VPRZkV9LK02ddOuaEOgaXmxZtRxbRMvBdWKRtduw8Dqu5qP6dUrqvDhdElZi56hYsERxXAnTF+bTCNqQjZdkkxerh5Q/rgojzFmNNg6LRO9TbigVLN4xCVkZ0QhR16as16qP6enLdA2z8KvXTig6Kve2t9JDOjpvuhqDv8bDii/0pJOBsmKnk3mWEfRdEU5TTmHMNlvHgPK5kYfjN3csm8ovuMK0bf9NpRbRVWOjs7oEagn/3ZH79sKFvnTPZ/T7/jg+BkAkvXwdUEULdEAAAAASUVORK5CYII=
+  - name: link-2.png
+    content: iVBORw0KGgoAAAANSUhEUgAAANQAAADUAQMAAADeEJ9bAAAABlBMVEX///8AAABVwtN+AAACAklEQVR4nOyXQW7rQAxDdQPe/5a8AT+eZuL8dh0uCsQx0NQvwIw0IiXP9/rrVxJ7EmVGUjTmUY15xrH4hce2tY96LPbdgSezLO6yyBNHk9HIdQYi6ZmThCrj5uv+wJzqj3P4NKNwfl0/6+zDjJs0s5eN/PWwxBxFOuUbUVe25BqjLrMSjzOo3vPkpcCOStgF+RxRUaMe26ivQiJnk6upMVGwJ0aUeQXqGqM2V/JBG1KG4pkaoypkZSJTntwzPUZ26UTsA8EQ+duXPs+09j2yJNw6okCnxryxhXzmfJ/HERoMszviQ+enw0vTY2ifLXCkefVF1xi5RZXCcQh//+0x1g0Nn/DFgn5qqcHIM37DggRGN4yKjFZ81huMnD01GT2K4SYkmdRzntNkuOn+uWPc0xorjOZ4R6lZhWIIU2ScFzcH/NiPa4w08yRM+uQZFc7U2J22WZjpguXf2iwwNkB09GJE8X+yG+wmV7sZ9jSep5gKDPXhAvjOWihdIkWGb+a+XmgP2qMe43BxHCYahkLmDhcZuqB/6Bo6jfBVuw220xOyRCVsgjk8rrGbb0Knmq63T42x8BkjzJzN6bnJePckeMqG0pXevbjCcnNNjrcVvb2nxcgjMzB6Oa9uXYYB8BzZicA1Pbbpxux4NVrL89P7C+yOhrRG4ekY6w29wr6fP/z5NwCjuQ9wE6f8JAAAAABJRU5ErkJggg==
