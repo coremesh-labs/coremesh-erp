@@ -45,6 +45,7 @@ type testHost struct {
 	appNotes  []map[string]any // seit 0.10.0: Process.appNote (Rückkanal)
 	appDown   map[string]bool  // seit 0.11.0: Vorgänge, deren Verarbeitung scheitert (Fehler, kein Abweisen)
 	self      *module.Plugin   // seit 0.14.0: Aufrufe an das eigene Modul
+	payments  map[string][]any // seit 0.15.0: BankTransaction.documentPayments je Bezug
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -293,6 +294,26 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 			maps.Copy(attrs, a)
 		}
 		return sdk.Response{Payload: map[string]any{"allowed": h.grants(fmt.Sprint(p["object"]), fmt.Sprint(p["action"])).Allows(attrs)}}, nil
+	case "DmsDocumentRef.list":
+		var items []any
+		for id, rs := range h.refs {
+			for r := range rs {
+				obj, key, _ := strings.Cut(r, "|")
+				items = append(items, map[string]any{"document_id": id, "object": obj, "object_key": key, "is_active": true})
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "BankTransaction.documentPayments":
+		out := map[string]any{}
+		for _, d := range p["dokumente"].([]any) {
+			dm := d.(map[string]any)
+			for _, r := range dm["refs"].([]string) {
+				if l := h.payments[r]; l != nil {
+					out[dm["id"].(string)] = l
+				}
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": out}}, nil
 	case "Account.Granted":
 		return sdk.Response{Payload: h.grants(fmt.Sprint(p["object"]), fmt.Sprint(p["action"]))}, nil
 	}

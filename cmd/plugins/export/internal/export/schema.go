@@ -84,7 +84,9 @@ table "export__view_type" {
 	// seit 0.6.0: Objektdaten (JSON eines Fachobjekts), Beteiligte, Modul der App, Umfang, Vorgangsrollen (BETEILIGTE)
 	"export_call", "participants_call", "app_module", "scope", "grant_process_roles", "keys_call") + intCols("lifetime_months", "end_days") + boolCol("replace_same", false) +
 	// seit 0.14.0: Meldungen des Fachmoduls als Push an die Geräte
-	boolCol("push", true) + catalogTail + `
+	boolCol("push", true) +
+	// seit 0.15.0: Zusatzangaben je Dokument (Systemaufrufe, Komma)
+	optional("info_calls") + catalogTail + `
 # Regel einer Sichtart: Dokumente des Buchungskreises (abgelegt), eingeschränkt nach
 # Dokumentart, Kategorie, Ablage (Anfang der Nummer), Bezug (Object + Parameter der Sicht),
 # Partner und Zeitraum; exclude nimmt Treffer wieder heraus; folder übersteuert die Gliederung.
@@ -192,7 +194,9 @@ table "export__dataset" {
 		// seit 0.4.0: in der Ablage (Objektspeicher) – ID, Ziel, Zeitpunkt, letzter Index
 		"store_id", "store_target", "store_at", "store_index",
 		// seit 0.14.0: Push – Kennungen des letzten Abbilds, noch zu sendende Meldungen
-		"push_ids", "push_pending") +
+		"push_ids", "push_pending",
+		// seit 0.15.0: Prüfsumme der Zusatzangaben im Index
+		"info_hash") +
 	dateCols("period_from", "period_to", "next_due", "delete_after") + intCols("item_count", "marked_count", "state_count", "store_version") + boolCol("pending", false) + `
   primary_key { columns = [column.company_code, column.dataset_id] }
   index "export__dataset_key" {

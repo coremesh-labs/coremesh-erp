@@ -10,6 +10,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 var (
@@ -110,6 +111,8 @@ func (m *Module) transaction() *crud.Entity {
 		},
 		Access:   &crud.Access{Object: accountObject, Records: true, CompanyCode: "company_code"},
 		Decorate: m.decorateTxn,
+		// seit 0.11.0: Zahlungen zu Dokumenten (Systemaufruf für die Sichten, docpayments.go)
+		Routes: map[string]module.HandlerFunc{"documentPayments": m.documentPaymentsAction},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Zuordnen …", Record: true,
 				Fields: []string{"target_type", "contract_id", "partner_id", "role_code", "invoice_id", "gl_account", "asset_id"}}, Handle: m.assignAction},
