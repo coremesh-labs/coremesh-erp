@@ -36,6 +36,21 @@ func TestTenantApp(t *testing.T) {
 	if len(bs) != 1 || bs[0]["key"] != "LpzBrn1" || bs[0]["name"] != "Brühl 1" {
 		t.Fatalf("Gebäude: %v", bs)
 	}
+	// seit 0.55.0: Sicht auf ein Gebäude beschränkt
+	only := map[string]any{"building_id": "LpzBrn1"}
+	other := map[string]any{"building_id": "AK"}
+	if k := items(e.must("Contract", "tenantKeys", map[string]any{"company_code": "1000", "params": only})); len(k) != 1 {
+		t.Fatalf("nur Brühl 1: %v", k)
+	}
+	if k := items(e.must("Contract", "tenantKeys", map[string]any{"company_code": "1000", "params": other})); len(k) != 0 {
+		t.Fatalf("anderes Gebäude: %v", k)
+	}
+	if b := items(e.must("Contract", "tenantBuildings", map[string]any{"company_code": "1000", "params": other})); len(b) != 0 {
+		t.Fatalf("Gebäude, andere Sicht: %v", b)
+	}
+	if b := items(e.must("Contract", "tenantBuildings", map[string]any{"company_code": "1000", "params": only})); len(b) != 1 {
+		t.Fatalf("Gebäude, Sicht Brühl 1: %v", b)
+	}
 	ten := items(e.must("Contract", "buildingTenants", map[string]any{"id": "1000|LpzBrn1"}))
 	if len(ten) != 1 || ten[0]["partner_id"] != "BP1" || ten[0]["rolle"] != "TENANT" {
 		t.Fatalf("Mieter im Gebäude: %v", ten)
