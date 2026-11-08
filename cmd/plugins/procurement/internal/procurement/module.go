@@ -160,6 +160,17 @@ var (
 	lookupTaxCode = &metamodel.Lookup{Object: "TaxCode", ValueField: "code", LabelFields: []string{"name"}}
 )
 
+// objectLookup (seit 0.24.0): Auswahl des Objekts nach der Objektart im Formular (Mietobjekt,
+// Gebäude, Wirtschaftseinheit) – Lookup-Varianten des Metamodells, wie bei den Vertragsobjekten.
+func objectLookup() *metamodel.Lookup {
+	cc := map[string]string{"company_code": "company_code"}
+	return &metamodel.Lookup{Object: "RentObject", ValueField: "object_id", LabelFields: []string{"designation"}, Filters: cc,
+		By: "object_type", Variants: map[string]metamodel.Lookup{
+			"Building":       {Object: "Building", ValueField: "building_id", LabelFields: []string{"designation"}, Filters: cc},
+			"BusinessEntity": {Object: "BusinessEntity", ValueField: "entity_id", LabelFields: []string{"designation"}, Filters: cc},
+		}}
+}
+
 // catalogLookup: Auswahl aus einem Katalog des Buchungskreises.
 func catalogLookup(object string) *metamodel.Lookup {
 	return &metamodel.Lookup{Object: object, ValueField: "code", LabelFields: []string{"name"},

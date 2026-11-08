@@ -183,7 +183,7 @@ func (m *Module) order() *crud.Entity {
 			{Key: "description", Label: "Leistung / Bauvorhaben", Short: "Leistung", Type: tText, Required: true, Listable: true, Wide: true},
 			{Key: "order_date", Label: "Auftrag vom (Datum des Schreibens)", Short: "Datum", Type: tDate, Listable: true},
 			{Key: "object_type", Label: "Objektart (Standard Mietobjekt – die einzelne Wohnung)", Type: tSel, Options: objectTypeOptions, Trigger: true, Group: "Objekt"},
-			{Key: "object_id", Label: "Objekt (Immobilienverwaltung)", Short: "Objekt", Type: tText, Listable: true, Group: "Objekt"},
+			{Key: "object_id", Label: "Objekt (Immobilienverwaltung)", Short: "Objekt", Type: tText, Listable: true, Lookup: objectLookup(), Group: "Objekt"},
 			{Key: "object_text", Label: "Objektangabe im Schreiben (leer = Anschrift und Bezeichnung des Objekts)", Type: tText, Wide: true, Group: "Objekt"},
 			{Key: "cost_category", Label: "Kostenart", Type: tText, Group: "Objekt", Lookup: catalogLookup("CostCategory")},
 			{Key: "file_account", Label: "Ablage im DMS (Auswahl laut Dokumentart; leer = Ablagefindung)", Short: "Ablage", Type: tSel, Group: "Objekt"},
