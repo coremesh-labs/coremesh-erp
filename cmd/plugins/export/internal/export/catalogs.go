@@ -83,6 +83,9 @@ func (m *Module) viewType() *crud.Entity {
 			{Key: "grant_process_roles", Label: "Freigabe für die App: Rollen am Objekt bei der Regel BETEILIGTE (Komma, z. B. TENANT, REQUESTER; leer = alle Beteiligten)",
 				Short: "Rollen am Objekt", Type: tText, Group: "Ablage für die App"},
 			{Key: "app_module", Label: "Modul der App, das die Datasets zeigt (leer = explorer)", Short: "Modul", Type: tText, Group: "Ablage für die App", Lookup: lookupModule},
+			{Key: "push", Label: "Push-Meldungen", Short: "Push", Type: tBool, Group: "Ablage für die App",
+				Help: "Liefert das Fachmodul zu einem Dataset Meldungen (z. B. ein neuer Aushang), schickt der Server sie nach dem Veröffentlichen als Benachrichtigung " +
+					"an alle Geräte mit Zugriff, die Benachrichtigungen erlaubt haben. Ausgeschaltet merkt er sich die Meldungen nur, schickt aber nichts."},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},

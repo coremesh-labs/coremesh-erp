@@ -84,6 +84,8 @@ var (
 // msgTypeDefaults: Vorschlag des Katalogs Nachrichtenarten.
 var msgTypeDefaults = []map[string]any{
 	{"code": "VORGANG_ANMERKUNG", "name": "Anmerkung zu einem Vorgang", "handler": "Process.appNote", "ref_kind": "VORGANG"},
+	// seit 0.14.0: Push-Anmeldung des Geräts (Modul mit PUSH_ABO im Manifest, z. B. Aushang)
+	{"code": "PUSH_ABO", "name": "Push-Anmeldung eines Geräts", "handler": "ExportDevice.pushSubscribe", "from_app": true},
 }
 
 func (m *Module) messageType() *crud.Entity {
@@ -97,6 +99,9 @@ func (m *Module) messageType() *crud.Entity {
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "handler", Label: "Verarbeitung (Systemaufruf Object.action, z. B. Process.appNote)", Short: "Verarbeitung", Type: tText, Required: true, Listable: true},
 			{Key: "ref_kind", Label: "Bezug (Art des Objekts, z. B. VORGANG; der Teilnehmer muss es in einem Dataset sehen; leer = ohne Bezug)", Short: "Bezug", Type: tText, Listable: true},
+			{Key: "from_app", Label: "Von der App selbst", Short: "App", Type: tBool, Listable: true,
+				Help: "Die Nachricht kommt von der App, nicht von einem Modul (z. B. PUSH_ABO: Anmeldung für Benachrichtigungen). " +
+					"Dann prüft der Server nur Gerät und Teilnehmer, nicht das Manifest eines Moduls."},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -165,8 +170,9 @@ func (m *Module) setupMessageTypes(ctx context.Context, cc string) (int, error) 
 		if row != nil {
 			continue
 		}
-		if _, err := m.db.Exec(ctx, "INSERT INTO export__message_type (company_code, code, name, handler, ref_kind, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			cc, d["code"], d["name"], d["handler"], d["ref_kind"], (i+1)*10, true); err != nil {
+		fromApp, _ := d["from_app"].(bool)
+		if _, err := m.db.Exec(ctx, "INSERT INTO export__message_type (company_code, code, name, handler, ref_kind, from_app, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			cc, d["code"], d["name"], d["handler"], d["ref_kind"], fromApp, (i+1)*10, true); err != nil {
 			return 0, err
 		}
 		n++
@@ -595,27 +601,15 @@ func (m *Module) handleMessage(ctx context.Context, cc, content, pid string, dev
 		return msgRejected, "Gerät bzw. Teilnehmer gesperrt"
 	}
 	// Nachrichtenart (Katalog) und Modul (Manifest: Rückkanal, Teilnehmer hat es)
-	mt, err := m.one(ctx, "SELECT handler, COALESCE(ref_kind, '') FROM export__message_type WHERE company_code = ? AND code = ? AND is_active = ?", cc, msg.Art, true)
+	mt, err := m.one(ctx, "SELECT handler, COALESCE(ref_kind, ''), COALESCE(from_app, false) FROM export__message_type WHERE company_code = ? AND code = ? AND is_active = ?", cc, msg.Art, true)
 	if err != nil {
 		return msgError, err.Error()
 	}
 	if mt == nil {
 		return msgRejected, fmt.Sprintf("Nachrichtenart %q nicht im Katalog (Einstellungen → Nachrichtenarten der App)", msg.Art)
 	}
-	mod, err := m.one(ctx, `SELECT COALESCE(mo.back_channel, '') FROM export__module mo JOIN export__module_access a ON a.company_code = mo.company_code AND a.module_id = mo.module_id
-		WHERE mo.company_code = ? AND mo.module_id = ? AND a.participant_id = ? AND a.until IS NULL`, cc, msg.Modul, pid)
-	if err != nil {
-		return msgError, err.Error()
-	}
-	if mod == nil {
-		return msgRejected, fmt.Sprintf("Modul %q: der Teilnehmer hat es nicht", msg.Modul)
-	}
-	allowed := false
-	for _, a := range splitList(crud.Str(mod[0])) {
-		allowed = allowed || a == msg.Art
-	}
-	if !allowed {
-		return msgRejected, fmt.Sprintf("Modul %s darf %s nicht senden (Manifest: Rückkanal)", msg.Modul, msg.Art)
+	if err := m.checkMessageModule(ctx, cc, pid, msg, crud.AsBool(mt[2])); err != nil {
+		return msgRejected, err.Error()
 	}
 	// Bezug: der Teilnehmer sieht das Objekt in einem Dataset
 	if kind := crud.Str(mt[1]); kind != "" {
@@ -638,7 +632,7 @@ func (m *Module) handleMessage(ctx context.Context, cc, content, pid string, dev
 		data = map[string]any{}
 	}
 	resp, err := m.services.Call(ctx, obj, act, map[string]any{"company_code": cc, "object_id": msg.Bezug.ID, "data": data,
-		"author": name, "partner_id": partner, "ref": msg.ID, "erstellt": msg.Erstellt})
+		"author": name, "partner_id": partner, "ref": msg.ID, "erstellt": msg.Erstellt, "participant_id": pid, "device_no": devNo})
 	if err != nil {
 		if errors.Is(err, sdk.ErrInvalidArgument) {
 			return msgRejected, err.Error()
@@ -650,6 +644,28 @@ func (m *Module) handleMessage(ctx context.Context, cc, content, pid string, dev
 		out = crud.Str(r["message"])
 	}
 	return msgDone, firstNonEmpty(out, "verarbeitet")
+}
+
+// checkMessageModule: Nachricht eines Moduls nur, wenn der Teilnehmer das Modul hat und dessen
+// Manifest die Art im Rückkanal nennt; Nachrichten der App selbst (from_app) ohne Modul.
+func (m *Module) checkMessageModule(ctx context.Context, cc, pid string, msg appMessage, fromApp bool) error {
+	if fromApp {
+		return nil
+	}
+	mod, err := m.one(ctx, `SELECT COALESCE(mo.back_channel, '') FROM export__module mo JOIN export__module_access a ON a.company_code = mo.company_code AND a.module_id = mo.module_id
+		WHERE mo.company_code = ? AND mo.module_id = ? AND a.participant_id = ? AND a.until IS NULL`, cc, msg.Modul, pid)
+	if err != nil {
+		return err
+	}
+	if mod == nil {
+		return fmt.Errorf("Modul %q: der Teilnehmer hat es nicht", msg.Modul)
+	}
+	for _, a := range splitList(crud.Str(mod[0])) {
+		if a == msg.Art {
+			return nil
+		}
+	}
+	return fmt.Errorf("Modul %s darf %s nicht senden (Manifest: Rückkanal)", msg.Modul, msg.Art)
 }
 
 // --- Aktionen an der Nachricht -------------------------------------------------------------

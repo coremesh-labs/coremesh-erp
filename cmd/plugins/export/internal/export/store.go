@@ -792,6 +792,9 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		sigs = append(sigs, map[string]any{"key": s.name, "public": s.public, "gueltig_ab": s.since})
 	}
 	server["signatur"] = sigs
+	if p := m.startPush(ctx, t); p != nil {
+		server["push"] = p // seit 0.14.0
+	}
 	starts, noModule := 0, 0
 	for _, p := range parts {
 		// gesperrte Geräte (bzw. alle eines gesperrten Teilnehmers): leere Startdatei, einmal
@@ -890,6 +893,11 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		return "", err
 	}
 	msg := fmt.Sprintf("Ablage %s: %d Startdateien geschrieben", t.code, starts)
+	if n, err := m.sendPushes(ctx, t); err != nil {
+		m.log.Warn("Push nicht gesendet", "target", cc+"|"+code, "error", err)
+	} else if n > 0 {
+		msg += fmt.Sprintf(", %d Push-Meldungen gesendet", n)
+	}
 	if listNew {
 		msg += fmt.Sprintf(", Modulliste neu (%d Module)", len(mods))
 	}

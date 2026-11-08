@@ -12,6 +12,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 // Geräte eines Teilnehmers (seit 0.9.0): Jedes Gerät (Handy, Tablet, Rechner) hat einen
@@ -51,8 +52,12 @@ func (m *Module) device() *crud.Entity {
 			{Key: "start_version", Label: "Fassung der Startdatei", Type: tNum, ReadOnly: true},
 			{Key: "start_at", Label: "Startdatei geschrieben am", Short: "Startdatei", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "locked_at", Label: "Gesperrt am", Type: tText, ReadOnly: true},
+			{Key: "push_at", Label: "Benachrichtigungen erlaubt am", Short: "Push", Type: tText, Listable: true, ReadOnly: true,
+				Help: "Die App hat sich für Push-Benachrichtigungen angemeldet (Nachricht PUSH_ABO). Leer: keine Anmeldung, abgemeldet oder vom Push-Dienst erloschen."},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 		},
+		// seit 0.14.0: Push-Anmeldung aus der App (Nachrichtenart PUSH_ABO, webpush.go)
+		Routes: map[string]module.HandlerFunc{"pushSubscribe": m.pushSubscribeAction},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Schlüssel erneuern …", Icon: "icon-key", Record: true,
 				Confirm: "Neuen Schlüssel für dieses Gerät erzeugen? Es gibt einen neuen QR-Code bzw. Link, den das Gerät öffnen muss; bis dahin sieht es nichts mehr. Die übrigen Geräte bleiben."},

@@ -1,6 +1,7 @@
 package process
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
@@ -85,5 +86,11 @@ func TestExportNotices(t *testing.T) {
 	}
 	if _, ok := l[0].(map[string]any)["dokumente"]; ok {
 		t.Fatalf("ohne Dokumente: %v", l[0])
+	}
+	// Meldungen für Push: je Aushang eine, Kennung = Vorgang
+	ms := out["meldungen"].([]any)
+	m1 := ms[1].(map[string]any)
+	if len(ms) != 2 || m1["id"] != w["id"] || m1["titel"] != "Neuer Aushang: Wasser abgestellt" || !strings.HasPrefix(m1["text"].(string), "Auerbachs Keller") {
+		t.Fatalf("Meldungen: %v", ms)
 	}
 }

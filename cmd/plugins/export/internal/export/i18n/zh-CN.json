@@ -670,5 +670,14 @@
   "export.ExportTarget.groups.rueckkanal": "回传通道",
   "export.ExportRule.fields.docs_call": "来自业务模块的文档",
   "export.ExportRule.fields.docs_call.help": "Object.Action，例如 Process.noticeDocuments：由业务模块给出该引用对应的文档（代替 DMS 中的关联）",
-  "export.ExportRule.fields.docs_call.short": "调用"
+  "export.ExportRule.fields.docs_call.short": "调用",
+  "export.ExportDevice.fields.push_at": "允许通知时间",
+  "export.ExportDevice.fields.push_at.help": "应用已订阅推送通知（消息 PUSH_ABO）。为空：未订阅、已取消或推送服务已失效。",
+  "export.ExportDevice.fields.push_at.short": "推送",
+  "export.ExportMessageType.fields.from_app": "来自应用本身",
+  "export.ExportMessageType.fields.from_app.help": "消息来自应用而非模块（例如 PUSH_ABO：订阅通知）。服务器只检查设备和参与者，不检查模块清单。",
+  "export.ExportMessageType.fields.from_app.short": "应用",
+  "export.ExportViewType.fields.push": "推送通知",
+  "export.ExportViewType.fields.push.help": "如果业务模块为数据集提供通知（例如新公告），服务器在发布后将其发送给所有有权限且允许通知的设备。关闭时只记录，不发送。",
+  "export.ExportViewType.fields.push.short": "推送"
 }
