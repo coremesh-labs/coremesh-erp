@@ -23,9 +23,9 @@ import (
 // DMS, Vorgänge, Verträge) als Attrappe mit Protokoll der Aufrufe.
 type testHost struct {
 	seenProcs []string // Process.seen
-	db      *sql.DB
-	rules   map[string][]sdk.GrantRule
-	missing map[string]bool // Objects ohne Modul (Private Edition)
+	db        *sql.DB
+	rules     map[string][]sdk.GrantRule
+	missing   map[string]bool // Objects ohne Modul (Private Edition)
 	// Protokoll
 	stored, uploaded, refs, entries, created []map[string]any
 	needAccount                              bool              // seit 0.7.0: DMS findet ohne Angabe keine Ablage
