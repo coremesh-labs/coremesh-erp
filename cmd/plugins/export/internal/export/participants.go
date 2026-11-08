@@ -76,6 +76,17 @@ func (m *Module) role() *crud.Entity {
 			{Key: "code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "pin_required", Label: "PIN in der App Pflicht", Short: "PIN", Type: tBool, Listable: true},
+			// seit 0.16.0: Einladung
+			{Key: "invite_channel", Label: "Versandweg", Help: "Link per Mail und Code per Brief; hat der Teilnehmer keine Mailadresse, kommen Link und Code in zwei getrennten Briefen. Leer = Link per Mail, Code per Brief.",
+				Short: "Einladung", Type: tSel, Options: inviteChannels, Group: "Einladung"},
+			{Key: "invite_days", Label: "Gültig (Tage)", Help: "So lange gelten Link und Code; danach wird die Einladungsdatei gelöscht. Leer = 21", Type: tNum, Group: "Einladung"},
+			{Key: "invite_template", Label: "Briefvorlage", Help: "Vorlage mit der Verwendung APP_INVITATION; leer = die erste", Type: tText, Lookup: lookupTemplate, Group: "Einladung"},
+			{Key: "invite_doc_type", Label: "Dokumentart der Aktenfassung", Help: "Die Briefe kommen ohne Code ins DMS (Bezug Geschäftspartner); leer = keine Aktenfassung", Type: tText, Lookup: lookupDocType, Group: "Einladung"},
+			{Key: "invite_file_account", Label: "Ablage der Aktenfassung", Help: "Leer = Ablagefindung des DMS bzw. Ablage der Dokumentart", Type: tText, Lookup: lookupFileAccount, Group: "Einladung"},
+			{Key: "invite_mail_subject", Label: "Betreff der Mail", Help: "Leer = „Ihre Einladung zur App“", Type: tText, Wide: true, Group: "Einladung"},
+			{Key: "invite_mail_body", Label: "Text der Mail", Help: "Markdown. Platzhalter: {link} Einladungslink, {gueltig_bis}, {name}; {{ANREDE}} und die Signatur ergänzt der Postausgang. Der QR-Code des Links steht unter dem Text. Leer = Vorgabe.",
+				Type: metamodel.TypeMarkdown, Wide: true, Group: "Einladung"},
+			{Key: "invite_mail_draft", Label: "Mail nur als Entwurf", Help: "Die Mail bleibt im Postausgang, bis sie dort gesendet wird; sonst geht sie gleich hinaus", Type: tBool, Group: "Einladung"},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -84,7 +95,18 @@ func (m *Module) role() *crud.Entity {
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, roleObject, action, crud.Str(rec["company_code"]))
 		},
-		Validate: func(ctx context.Context, rec, old crud.Record) error { return codeCheck(rec, old) },
+		Validate: func(ctx context.Context, rec, old crud.Record) error {
+			if c := crud.Str(rec["invite_channel"]); c != "" && !validOption(inviteChannels, c) {
+				return crud.Invalid("Versandweg %q gibt es nicht", c)
+			}
+			if d := toInt(rec["invite_days"]); rec["invite_days"] != nil && d < 1 {
+				rec["invite_days"] = nil
+			}
+			for _, k := range []string{"invite_channel", "invite_template", "invite_doc_type", "invite_file_account", "invite_mail_subject", "invite_mail_body"} {
+				rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
+			}
+			return codeCheck(rec, old)
+		},
 	}
 }
 
@@ -167,6 +189,11 @@ func (m *Module) participant() *crud.Entity {
 			{Key: "created_at", Label: "Angelegt am", Type: tText, ReadOnly: true},
 			{Key: "created_by", Label: "Angelegt von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
 			{Key: "log", Label: "Protokoll", Type: tArea, ReadOnly: true},
+			// seit 0.16.0: „Einladen …“
+			{Key: "invite_device", Label: "Gerät", Help: "Bezeichnung des Geräts, für das die Einladung gilt; leer = Handy. Eine Einladung gilt für ein Gerät.",
+				Type: tText, ActionOnly: true},
+			{Key: "invite_process", Label: "Vorgang", Help: "Optional: Mail und Aktenfassung kommen an den Vorgang (Verlauf), z. B. „App-Einführung“",
+				Type: tText, ActionOnly: true, Lookup: lookupProcess},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "rollen", Title: "Rollen", Relation: &metamodel.Relation{Object: partRoleObject, ForeignKey: "participant_id",
@@ -179,6 +206,8 @@ func (m *Module) participant() *crud.Entity {
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Gerät hinzufügen …", Icon: "icon-key", Record: true,
 				Confirm: "Einrichtungslink für ein weiteres Gerät erzeugen? Die bisherigen Geräte bleiben eingerichtet (unter „Geräte“ je Gerät Schlüssel erneuern oder sperren)."}, Handle: m.participantSetupAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "invite", Label: "Einladen …", Icon: "icon-mail", Record: true, Bulk: true,
+				Fields: []string{"invite_device", "invite_process"}}, Handle: m.participantInviteAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "lock", Label: "Sperren", Icon: "icon-lock", Record: true,
 				Confirm: "Teilnehmer sperren? Die App löscht auf allen seinen Geräten beim nächsten Öffnen alle Daten."}, Handle: m.participantLockAction},
 		},

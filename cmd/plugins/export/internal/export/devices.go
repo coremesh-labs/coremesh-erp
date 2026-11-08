@@ -179,50 +179,73 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.migrateDevices(ctx, cc); err != nil {
+	ds, err := m.setupDeviceLink(ctx, cc, id, no, devName)
+	if err != nil {
 		return sdk.Response{}, err
+	}
+	link := ds.link.URL(ds.tgt.pwaURL)
+	return sdk.Response{Payload: map[string]any{
+		"message": fmt.Sprintf("%s – %s: %s. Den QR-Code mit dem Gerät scannen bzw. den Link dort öffnen – er enthält den privaten Schlüssel und wird nur jetzt angezeigt.", ds.name, ds.devName, ds.what),
+		"qr":      []map[string]any{{"text": link, "caption": "Einrichtung für " + ds.name + " – " + ds.devName, "level": "L"}},
+		"copy":    []map[string]any{{"label": "Einrichtungslink", "value": link}},
+	}}, nil
+}
+
+// deviceSetup: Ergebnis von setupDeviceLink – Einrichtungsdaten mit dem privaten Schlüssel.
+type deviceSetup struct {
+	link                cm1.SetupLink
+	tgt                 *storeTgt
+	name, devName, what string
+	devNo               int
+}
+
+// setupDeviceLink: Gerät anlegen bzw. neu einrichten (Schlüssel, Startdatei, Veröffentlichung);
+// liefert die Einrichtungsdaten. Aufrufer hält m.mu.
+func (m *Module) setupDeviceLink(ctx context.Context, cc, id string, no int, devName string) (*deviceSetup, error) {
+	if err := m.migrateDevices(ctx, cc); err != nil {
+		return nil, err
 	}
 	p, err := m.one(ctx, `SELECT name, COALESCE(target, ''), status, COALESCE(uid, ''), COALESCE(key_no, 0)
 		FROM export__participant WHERE company_code = ? AND participant_id = ?`, cc, id)
 	if err != nil {
-		return sdk.Response{}, err
+		return nil, err
 	}
 	if p == nil {
-		return sdk.Response{}, fmt.Errorf("%w: Teilnehmer %s", sdk.ErrNotFound, cc+"|"+id)
+		return nil, fmt.Errorf("%w: Teilnehmer %s", sdk.ErrNotFound, cc+"|"+id)
 	}
 	name, tgtCode, uid, keyNo := crud.Str(p[0]), crud.Str(p[1]), crud.Str(p[3]), toInt(p[4])
 	tgt, err := m.storeTarget(ctx, cc, tgtCode)
 	if err != nil {
-		return sdk.Response{}, err
+		return nil, err
 	}
 	if tgt.publicURL == "" || tgt.pwaURL == "" {
-		return sdk.Response{}, crud.Invalid("Ablage %s: Adresse der Ablage und Adresse der App fehlen (Ziel bearbeiten)", tgt.code)
+		return nil, crud.Invalid("Ablage %s: Adresse der Ablage und Adresse der App fehlen (Ziel bearbeiten)", tgt.code)
 	}
 	sk, err := m.serverKeys(ctx)
 	if err != nil {
-		return sdk.Response{}, err
+		return nil, err
 	}
 	oldStart, what := "", "eingerichtet"
 	if no > 0 {
 		what = "neuer Schlüssel"
 		d, err := m.one(ctx, "SELECT status, COALESCE(start_id, ''), name FROM export__device WHERE company_code = ? AND participant_id = ? AND device_no = ?", cc, id, no)
 		if err != nil {
-			return sdk.Response{}, err
+			return nil, err
 		}
 		if d == nil {
-			return sdk.Response{}, fmt.Errorf("%w: Gerät %d von %s", sdk.ErrNotFound, no, id)
+			return nil, fmt.Errorf("%w: Gerät %d von %s", sdk.ErrNotFound, no, id)
 		}
 		oldStart, devName = crud.Str(d[1]), crud.Str(d[2])
 		// bisherige Einrichtung: Startdatei leeren (mit dem alten Schlüssel, den das Gerät noch hat)
 		if oldStart != "" && crud.Str(d[0]) == devActive {
 			if err := m.writeEmptyStart(ctx, cc, id, no, tgt, sk); err != nil {
-				return sdk.Response{}, err
+				return nil, err
 			}
 		}
 	} else {
 		r, err := m.one(ctx, "SELECT COALESCE(MAX(device_no), 0) FROM export__device WHERE company_code = ? AND participant_id = ?", cc, id)
 		if err != nil {
-			return sdk.Response{}, err
+			return nil, err
 		}
 		no = toInt(r[0]) + 1
 		if devName == "" {
@@ -235,7 +258,7 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 	keyNo++
 	secret, public, err := cm1.NewAgeKey()
 	if err != nil {
-		return sdk.Response{}, err
+		return nil, err
 	}
 	keyName := fmt.Sprintf("user:%s:%d", uid, keyNo)
 	startID := cm1.NewID()
@@ -271,19 +294,15 @@ func (m *Module) setupDevice(ctx context.Context, cc, id string, no int, devName
 		return err
 	})
 	if err != nil {
-		return sdk.Response{}, err
+		return nil, err
 	}
 	if _, err := m.publish(ctx, cc, tgt.code); err != nil {
-		return sdk.Response{}, err
+		return nil, err
 	}
 	sig := sk.sigs[0]
 	link := cm1.SetupLink{Ablage: tgt.publicURL, Start: startID, Name: name, Key: cm1.LinkKey{Name: keyName, Secret: secret},
-		Sig: cm1.LinkSigner{Key: sig.name, Public: sig.public}}.URL(tgt.pwaURL)
-	return sdk.Response{Payload: map[string]any{
-		"message": fmt.Sprintf("%s – %s: %s. Den QR-Code mit dem Gerät scannen bzw. den Link dort öffnen – er enthält den privaten Schlüssel und wird nur jetzt angezeigt.", name, devName, what),
-		"qr":      []map[string]any{{"text": link, "caption": "Einrichtung für " + name + " – " + devName, "level": "L"}},
-		"copy":    []map[string]any{{"label": "Einrichtungslink", "value": link}},
-	}}, nil
+		Sig: cm1.LinkSigner{Key: sig.name, Public: sig.public}}
+	return &deviceSetup{link: link, tgt: tgt, name: name, devName: devName, what: what, devNo: no}, nil
 }
 
 // deviceLockAction: ExportDevice.lock – Startdatei des Geräts leeren; Datasets und Module

@@ -1351,6 +1351,12 @@ func (m *Module) tick(ctx context.Context) {
 		}
 	}
 	m.storeTick(ctx)
+	// seit 0.16.0: abgelaufene Einladungen (Datei löschen)
+	if n, err := m.expireInvitations(ctx); err != nil {
+		m.log.Warn("Einladungen nicht geprüft", "error", err)
+	} else if n > 0 {
+		m.log.Info(fmt.Sprintf("%d Einladungen abgelaufen", n))
+	}
 }
 
 // --- Oberfläche -------------------------------------------------------------------------------

@@ -86,6 +86,8 @@ var msgTypeDefaults = []map[string]any{
 	{"code": "VORGANG_ANMERKUNG", "name": "Anmerkung zu einem Vorgang", "handler": "Process.appNote", "ref_kind": "VORGANG"},
 	// seit 0.14.0: Push-Anmeldung des Geräts (Modul mit PUSH_ABO im Manifest, z. B. Aushang)
 	{"code": "PUSH_ABO", "name": "Push-Anmeldung eines Geräts", "handler": "ExportDevice.pushSubscribe", "from_app": true},
+	// seit 0.16.0: die App meldet die Einrichtung über eine Einladung
+	{"code": "EINLADUNG", "name": "Einladung eingelöst (App eingerichtet)", "handler": "ExportInvitation.redeem", "from_app": true},
 }
 
 func (m *Module) messageType() *crud.Entity {
