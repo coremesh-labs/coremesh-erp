@@ -217,7 +217,21 @@ table "export__role" {
   schema = schema.main
   column "company_code" { type = text }
   column "code"         { type = text }
-  column "name"         { type = text }` + optional("note") + boolCol("pin_required", false) + catalogTail + `
+  column "name"         { type = text }` + optional("note",
+	// seit 0.16.0: Einladung (Versandweg, Vorlage, Aktenfassung im DMS, Mail)
+	"invite_channel", "invite_template", "invite_doc_type", "invite_file_account", "invite_mail_subject", "invite_mail_body") +
+	intCols("invite_days") + boolCol("invite_mail_draft", false) + boolCol("pin_required", false) + catalogTail + `
+# seit 0.16.0: Einladungen der Teilnehmer (Link per Mail bzw. Brief, Code per Brief)
+table "export__invitation" {
+  schema = schema.main
+  column "company_code"   { type = text }
+  column "invitation_id"  { type = text }
+  column "participant_id" { type = text }
+  column "status"         { type = text }` + optional("channel", "target", "file_path", "valid_until", "mail_out", "letter_job", "letter_doc", "process_id",
+	"redeemed_at", "closed_at", "created_at", "created_by", "note") + intCols("device_no") + `
+  primary_key { columns = [column.company_code, column.invitation_id] }
+}
+
 table "export__content_type" {
   schema = schema.main
   column "company_code" { type = text }

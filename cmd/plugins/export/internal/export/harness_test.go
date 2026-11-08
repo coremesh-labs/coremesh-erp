@@ -46,6 +46,13 @@ type testHost struct {
 	appDown   map[string]bool  // seit 0.11.0: Vorgänge, deren Verarbeitung scheitert (Fehler, kein Abweisen)
 	self      *module.Plugin   // seit 0.14.0: Aufrufe an das eigene Modul
 	payments  map[string][]any // seit 0.15.0: BankTransaction.documentPayments je Bezug
+	// seit 0.16.0: Einladung – Anschrift und Mail der Partner, Vorlage, DMS, Postausgang
+	emails   map[string]string
+	renders  []map[string]any
+	stored   []map[string]any
+	mails    []map[string]any
+	noMail   bool
+	noRender bool
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -283,6 +290,45 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 			return sdk.Response{}, sdk.ErrNotFound
 		}
 		return sdk.Response{Payload: map[string]any{"id": p["id"], "name1": name}}, nil
+	case "PartnerAddress.list":
+		if _, ok := h.partners[fmt.Sprint(p["query"].(map[string]any)["bp_id"])]; ok {
+			return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"address_id": "A-" + fmt.Sprint(p["query"].(map[string]any)["bp_id"]), "address_role_code": "MAIN"}}}}, nil
+		}
+		return sdk.Response{Payload: map[string]any{"items": []any{}}}, nil
+	case "PartnerAddressData.get":
+		return sdk.Response{Payload: map[string]any{"street": "Auerbachs Hof", "house_no": "1", "zip_code": "04109", "city": "Leipzig"}}, nil
+	case "PartnerContact.list":
+		var items []any
+		if e := h.emails[fmt.Sprint(p["query"].(map[string]any)["bp_id"])]; e != "" {
+			items = append(items, map[string]any{"comm_type_code": "EMAIL", "value": e})
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "PartnerCommType.get":
+		return sdk.Response{Payload: map[string]any{"category_code": p["id"]}}, nil
+	case "TemplateDefinition.list":
+		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"code": "APP_INVITATION", "language": "de", "name": "Einladung", "target": "PDF"}}}}, nil
+	case "Template.render":
+		if h.noRender {
+			return sdk.Response{}, fmt.Errorf("%w: Vorlage kaputt", sdk.ErrInvalidArgument)
+		}
+		h.renders = append(h.renders, p)
+		return sdk.Response{Payload: map[string]any{"job_number": fmt.Sprintf("1000-2026-%06d", len(h.renders))}}, nil
+	case "Template.get":
+		return sdk.Response{Payload: map[string]any{"status": "DONE", "content_type": "application/pdf", "file_name": "Einladung.pdf",
+			"content": base64.StdEncoding.EncodeToString([]byte("%PDF-1.7 " + fmt.Sprint(p["job_number"])))}}, nil
+	case "DmsDocument.store":
+		h.stored = append(h.stored, p)
+		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("D%d", len(h.stored)), "name": "7.1.2:Einladung"}}, nil
+	case "MailOutgoing.compose":
+		if h.noMail {
+			return sdk.Response{}, fmt.Errorf("%w: MailOutgoing.compose", sdk.ErrUnimplemented)
+		}
+		h.mails = append(h.mails, p)
+		st := "SENT"
+		if send, _ := p["send"].(bool); !send {
+			st = "DRAFT"
+		}
+		return sdk.Response{Payload: map[string]any{"out_id": fmt.Sprintf("PA-2026-%04d", len(h.mails)), "status": st, "message": "Entwurf im Postausgang"}}, nil
 	case "CompanyCode.get":
 		if fmt.Sprint(p["id"]) == "1000" {
 			return sdk.Response{Payload: map[string]any{"code": "1000"}}, nil
@@ -378,7 +424,7 @@ func setup(t *testing.T) *env {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
-	h := &testHost{db: db, rules: map[string][]sdk.GrantRule{}, partners: map[string]string{}, content: map[string][]byte{},
+	h := &testHost{db: db, rules: map[string][]sdk.GrantRule{}, partners: map[string]string{}, emails: map[string]string{}, content: map[string][]byte{},
 		refs: map[string]map[string]bool{}, hidden: map[string]bool{}, processes: map[string]map[string]any{}}
 	mod := New()
 	p := module.NewPlugin(module.Info{Name: Name, Version: "test"}, mod)
