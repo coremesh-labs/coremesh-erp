@@ -3,9 +3,11 @@ package process
 import (
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
 )
 
 // TestAppReport: Meldung aus der App – Text, Bild ins DMS, „entfernen“ als weiterer Eintrag,
@@ -46,6 +48,22 @@ func TestAppReport(t *testing.T) {
 	}
 	if f := e.str("SELECT file_name FROM process__report_entry WHERE source_ref = ?", "m3"); f != "kueche.jpg" {
 		t.Fatalf("entfernt: %q", f)
+	}
+	// lesbarer Verlauf und Vorschau der Einträge
+	rep := e.must(reportObject, "get", map[string]any{"id": "1000|" + guid})
+	story := fmt.Sprint(rep["story"])
+	for _, want := range []string{"Eintrag 1", "> Seit gestern ein Fleck an der Decke.", "Foto „kueche.jpg“", "später entfernt", "Datei entfernt „kueche.jpg“", "> falsches Bild"} {
+		if !strings.Contains(story, want) {
+			t.Fatalf("Verlauf ohne %q:\n%s", want, story)
+		}
+	}
+	c := e.must(reportEntryObject, metamodel.ContentAction, map[string]any{"id": "1000|" + guid + "|2"})
+	if c["content_type"] != "image/jpeg" || c["file_name"] != "kueche.jpg" {
+		t.Fatalf("Vorschau Datei: %v", c)
+	}
+	c = e.must(reportEntryObject, metamodel.ContentAction, map[string]any{"id": "1000|" + guid + "|1"})
+	if b, _ := base64.StdEncoding.DecodeString(fmt.Sprint(c["content"])); c["content_type"] != "text/plain" || !strings.Contains(string(b), "Fleck") {
+		t.Fatalf("Vorschau Text: %v", c)
 	}
 	if n := e.count("SELECT COUNT(*) FROM process__notice WHERE kind = ? AND user_id = ?", noticeAppReport, "mephisto"); n != 1 {
 		t.Fatalf("Hinweis: %d", n)
