@@ -140,10 +140,15 @@ func (m *Module) trackPoll(ctx context.Context, boxes [][2]string) (confirmed, s
 	return confirmed, suspect, errs
 }
 
-// confirmEntry: Empfangsbestätigung im Verlauf des Vorgangs der Mail (falls zugeordnet).
+// confirmEntry: Empfangsbestätigung im Verlauf des Vorgangs der Mail (falls zugeordnet) und
+// im Versandprotokoll (DMS-Notiz, seit 0.7.0).
 func (m *Module) confirmEntry(ctx context.Context, b *box, id, at string) {
 	r, err := m.one(ctx, "SELECT COALESCE(process_id, ''), out_id, COALESCE(subject, ''), COALESCE(recipients, '') FROM mail__outgoing WHERE company_code = ? AND track_id = ?", b.CC, id)
-	if err != nil || r == nil || crud.Str(r[0]) == "" || !m.available(ctx, "Process") {
+	if err != nil || r == nil {
+		return
+	}
+	m.syncProtocol(ctx, b.CC, crud.Str(r[1]))
+	if crud.Str(r[0]) == "" || !m.available(ctx, "Process") {
 		return
 	}
 	t, _ := time.Parse(time.RFC3339, at)
@@ -175,8 +180,16 @@ func (m *Module) trackPollAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	}
 	c, s, errs := m.trackPoll(ctx, boxes)
 	msg := fmt.Sprintf("%d Empfang bestätigt", c)
+	// seit 0.7.0: Lesebestätigungen per Mail aus dem Eingang zuordnen
+	mdn, err := m.scanMDN(ctx)
+	if err != nil {
+		errs = append(errs, err.Error())
+	}
 	if s > 0 {
 		msg += fmt.Sprintf(", %d automatisch? (vermutlich Linkprüfer)", s)
+	}
+	if mdn > 0 {
+		msg += fmt.Sprintf(", %d Lesebestätigung(en) per Mail zugeordnet", mdn)
 	}
 	if len(errs) > 0 {
 		msg += " – " + strings.Join(errs, "; ")
@@ -196,4 +209,23 @@ func receiptStatus(rec crud.Record) string {
 		return "offen"
 	}
 	return ""
+}
+
+// trackPublic: Adresse des Workers der Ablage (für den Bestätigungslink beim Nachbauen).
+func (m *Module) trackPublic(ctx context.Context, b *box) (string, error) {
+	resp, err := m.services.Call(ctx, "ExportTarget", "get", map[string]any{"id": b.CC + "|" + b.TrackTarget})
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Public string `json:"public_url"`
+	}
+	_ = sdk.Decode(resp.Payload, &out)
+	if out.Public == "" {
+		return "", crud.Invalid("Ablage %s: „Adresse der Ablage“ fehlt (Worker-Adresse)", b.TrackTarget)
+	}
+	if !strings.HasSuffix(out.Public, "/") {
+		out.Public += "/"
+	}
+	return out.Public, nil
 }

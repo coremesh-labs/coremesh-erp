@@ -496,5 +496,21 @@
   "mail.MailMessage.fields.plan_contract.help": "Selected or taken from the case",
   "mail.MailMessage.fields.plan_process": "Case (planned)",
   "mail.MailOutgoing.actions.discard": "Discard",
-  "mail.MailOutgoing.actions.discard.confirm": "Discard draft? It will be deleted."
+  "mail.MailOutgoing.actions.discard.confirm": "Discard draft? It will be deleted.",
+  "mail.MailMailbox.fields.out_file_account": "File account for sent mails",
+  "mail.MailMailbox.fields.out_file_account.help": "If the DMS finds no file account for a sent mail (e.g. mail without process and contract), it goes here. Empty = the mail then stays in the outbox without filing; “File in DMS …” catches up.",
+  "mail.MailMailbox.fields.out_file_account.short": "Account sent",
+  "mail.MailOutgoing.actions.fileDoc": "File in DMS …",
+  "mail.MailOutgoing.fields.file_account_pick": "File account",
+  "mail.MailOutgoing.fields.file_account_pick.help": "Empty = DMS account determination or the file account for sent mails at the mailbox",
+  "mail.MailOutgoing.fields.mdn_at": "Read on",
+  "mail.MailOutgoing.fields.mdn_at.help": "Read receipt sent by the recipient’s mail program (requested in the mail)",
+  "mail.MailOutgoing.fields.mdn_at.short": "Read",
+  "mail.MailOutgoing.fields.mdn_by": "Confirmed by",
+  "mail.MailOutgoing.fields.mdn_note": "Kind",
+  "mail.MailOutgoing.fields.mdn_note.help": "read; “deleted unread” or “processed” if the program reports that",
+  "mail.MailOutgoing.fields.protokoll": "Dispatch log",
+  "mail.MailOutgoing.fields.protokoll.help": "Dispatch, filing in the DMS, read receipt by mail and confirmation via the link. Also in the note of the DMS document.",
+  "mail.MailOutgoing.groups.lesebestaetigung_per_mail": "Read receipt by mail",
+  "mail.MailOutgoing.groups.protokoll": "Log"
 }

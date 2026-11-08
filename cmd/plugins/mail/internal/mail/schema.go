@@ -75,7 +75,9 @@ table "mail__mailbox" {
 	// seit 0.2.0: OAuth 2.0
 	"oauth_client_id", "oauth_auth_url", "oauth_token_url", "oauth_scope", "oauth_redirect",
 	// seit 0.3.0: Versand
-	"smtp_host", "sender_name", "sender_email", "reply_to", "signature", "out_doc_type") +
+	"smtp_host", "sender_name", "sender_email", "reply_to", "signature", "out_doc_type",
+	// seit 0.7.0: Ablage gesendeter Mails, wenn das DMS keine findet
+	"out_file_account") +
 	optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "smtp_port") +
 	flag("tls", true) + flag("delete_allowed", false) +
 	// seit 0.3.4: Partner über die Domain; allgemeine Maildienste (Vorgabe, am Postfach änderbar)
@@ -209,7 +211,9 @@ table "mail__outgoing" {
 	// seit 0.5.0: Empfangsbestätigung
 	"track_id", "confirmed_at", "confirm_note",
 	// 0.5.0 „geöffnet“, seit 0.5.1 ungenutzt
-	"opened_at") + optNum("open_count") + `
+	"opened_at",
+	// seit 0.7.0: gesendete Mail (gzip, base64) und Lesebestätigung per Mail (MDN)
+	"raw_gz", "mdn_at", "mdn_by", "mdn_note", "mdn_msg") + optNum("open_count") + `
   primary_key { columns = [column.company_code, column.out_id] }
   index "mail__outgoing_track" {
     columns = [column.company_code, column.track_id]

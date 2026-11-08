@@ -91,6 +91,8 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "reply_to", Label: "Antworten an", Help: "Leer = Absender", Type: tText, Group: "Versand"},
 			{Key: "signature", Label: "Signatur", Help: "Markdown; steht unter jeder Mail", Type: metamodel.TypeMarkdown, Group: "Versand", Snippets: snippetObject},
 			{Key: "out_doc_type", Label: "Dokumentart gesendeter Mails", Help: "Im DMS; leer = wie empfangene Mails", Short: "Dokumentart gesendet", Type: tText, Lookup: lookupDocType, Group: "Versand"},
+			{Key: "out_file_account", Label: "Ablage gesendeter Mails", Short: "Ablage gesendet", Type: tText, Lookup: lookupFileAccount, Group: "Versand",
+				Help: "Wenn das DMS für eine gesendete Mail keine Ablage findet (z. B. Mail ohne Vorgang und Vertrag), kommt sie hierhin. Leer = die Mail bleibt dann ohne Ablage im Postausgang; „Im DMS ablegen …“ holt es nach."},
 			// Nachverfolgung (seit 0.5.0)
 			{Key: "track_target", Label: "Ablage für Empfangsbestätigungen", Short: "Bestätigungen",
 				Help: "Ziel des Moduls Sichten (Objektspeicher mit Worker, z. B. CFVUV); leer = keine Empfangsbestätigung\nLink zur Empfangsbestätigung in jeder gesendeten Mail; die Seite zeigt der Worker", Type: tText, Lookup: lookupTrackTarget, Group: "Nachverfolgung"},
@@ -176,6 +178,7 @@ func (m *Module) mailbox() *crud.Entity {
 			for _, k := range []string{"mail_doc_type", "dms_inbox", "entry_kind", "diary_type", "process_type", "out_doc_type", "track_target"} {
 				rec[k] = nilIfEmpty(trimUpper(rec[k]))
 			}
+			rec["out_file_account"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["out_file_account"])))
 			for _, k := range []string{"window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "port", "smtp_port", "track_minutes"} {
 				if rec[k] != nil && crud.Str(rec[k]) != "" && toInt(rec[k]) < 0 {
 					return crud.Invalid("%s: keine negative Zahl", k)
@@ -258,6 +261,7 @@ type box struct {
 	SMTPPort                         int
 	SenderName, SenderEmail, ReplyTo string
 	Signature, OutDocType            string
+	OutFileAccount                   string // seit 0.7.0
 	// Partner über die Domain (seit 0.3.4)
 	PartnerExactOnly bool
 	PublicDomains    map[string]bool
@@ -272,7 +276,7 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
 		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
 		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains,
-		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, '') FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +312,7 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.PartnerExactOnly, b.PublicDomains = toBool(r[31]), publicDomains(crud.Str(r[32]))
 	b.TrackTarget, b.ConfirmText = crud.Str(r[33]), crud.Str(r[34])
 	b.NoMDN, b.TrackMinutes, b.NoConfirmLink = toBool(r[35]), toInt(r[36]), toBool(r[37])
+	b.OutFileAccount = crud.Str(r[38])
 	if withSecret {
 		if !toBool(r[18]) {
 			return nil, crud.Invalid("Postfach %s ist inaktiv", code)
