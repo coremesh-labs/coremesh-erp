@@ -255,6 +255,21 @@ table "mail__handling" {
   primary_key { columns = [column.company_code, column.code] }
 }
 
+# seit 0.8.0: Ablage gesendeter Mails nach der Rolle des Empfängers.
+table "mail__file_rule" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "code"         { type = text }
+  column "name"         { type = text }
+  column "role_code"    { type = text }
+  column "file_account" { type = text }` + optional("mailbox", "changed_at", "changed_by") + flag("with_process", false) + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.company_code, column.code] }
+}
+
 # seit 0.3.0: Textbausteine des Mail-Editors (Vorlage mit Platzhaltern).
 table "mail__snippet" {
   schema = schema.main

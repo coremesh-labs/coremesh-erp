@@ -78,7 +78,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "mdn_note", Label: "Art", Help: "gelesen; „ungelesen gelöscht“ bzw. „verarbeitet“, wenn das Programm das meldet", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
 			{Key: "protokoll", Label: "Versandprotokoll", Help: "Versand, Ablage im DMS, Lesebestätigung per Mail und Bestätigung über den Link. Steht auch in der Notiz des Dokuments im DMS.",
 				Type: tArea, ReadOnly: true, Virtual: true, Wide: true, Group: "Protokoll"},
-			{Key: "file_account_pick", Label: "Ablage", Help: "Leer = Ablagefindung des DMS bzw. Ablage gesendeter Mails am Postfach", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
+			{Key: "file_account_pick", Label: "Ablage", Help: "Leer = nach der Rolle des Empfängers (Regeln „Ablage gesendeter Mails“), sonst Ablagefindung des DMS bzw. Ablage gesendeter Mails am Postfach", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
 			{Key: "sent_by", Label: "Gesendet von", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "document_name", Label: "Im DMS", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "error", Label: "Fehler", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
@@ -334,6 +334,13 @@ func (m *Module) fileSent(ctx context.Context, o *outRow, b *box, raw []byte, se
 	store := func(account string) (string, string, error) {
 		return m.storeDocWith(ctx, o.CC, raw, emlName(o.Subject, sent), "message/rfc822", docType, sent, firstNonEmpty(o.Subject, "E-Mail"), o.Partner, "", refs,
 			storeOpt{FileAccount: account})
+	}
+	if fileAccount == "" { // seit 0.8.0: Ablage nach der Rolle des Empfängers
+		acc, _, err := m.recipientAccount(ctx, o)
+		if err != nil {
+			return "", "", err
+		}
+		fileAccount = acc
 	}
 	id, name, err := store(fileAccount)
 	if err != nil && fileAccount == "" && b.OutFileAccount != "" && !errors.Is(err, sdk.ErrUnimplemented) {
