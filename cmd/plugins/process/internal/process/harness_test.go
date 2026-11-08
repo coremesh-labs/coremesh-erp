@@ -116,6 +116,13 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "DmsDocument.store":
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("DOC-%d", len(h.stored)), "name": "VG_" + fmt.Sprint(len(h.stored))}}, nil
+	case "DmsDocument.content":
+		for i, st := range h.stored {
+			if fmt.Sprint(p["id"]) == fmt.Sprintf("DOC-%d", i+1) {
+				return sdk.Response{Payload: map[string]any{"content": st["content"], "content_type": st["content_type"], "file_name": st["file_name"]}}, nil
+			}
+		}
+		return sdk.Response{}, sdk.ErrNotFound
 	case "DmsDocType.get":
 		return sdk.Response{Payload: map[string]any{"code": p["id"], "category": "OTHER"}}, nil
 	case "DmsCategoryObject.list":
@@ -239,7 +246,10 @@ func (e *env) call(object, action string, payload any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, _ := resp.Payload.(map[string]any)
+	m, ok := resp.Payload.(map[string]any)
+	if !ok && resp.Payload != nil { // Struktur (z. B. metamodel.Content) wie über die Leitung
+		_ = sdk.Decode(resp.Payload, &m)
+	}
 	return m, nil
 }
 

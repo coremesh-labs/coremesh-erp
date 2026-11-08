@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -67,6 +68,8 @@ func (m *Module) report() *crud.Entity {
 				Help: "Vergibt die App beim Anlegen (GUID). Alles, was der Teilnehmer später zu diesem Anliegen schickt, trägt dieselbe Kennung."},
 			{Key: "received_at", Label: "Eingegangen", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "subject", Label: "Betreff", Type: tText, Listable: true, Wide: true},
+			{Key: "story", Label: "Verlauf", Type: metamodel.TypeMarkdown, ReadOnly: true, Virtual: true, Wide: true,
+				Help: "Alles, was der Teilnehmer geschickt hat, in der Reihenfolge auf dem Gerät. Bilder und PDFs öffnet „Vorschau“ im Abschnitt Einträge."},
 			{Key: "status", Label: "Status", Type: metamodel.TypeSelect, Options: reportStates, Listable: true, ReadOnly: true},
 			{Key: "author", Label: "Von", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "partner_id", Label: "Partner", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupPartner},
@@ -84,7 +87,7 @@ func (m *Module) report() *crud.Entity {
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "eintraege", Title: "Einträge", Relation: &metamodel.Relation{Object: reportEntryObject, ForeignKey: "report_id",
-				Match: match("report_id", "report_id"), Columns: []string{"entry_no", "event_at", "kind", "text", "file_name", "document_id", "process_entry_no"}}},
+				Match: match("report_id", "report_id"), Columns: []string{"entry_no", "event_local", "kind", "text", "file_name", "size_text", "process_entry_no"}}},
 			{Key: "dokumente", Title: "Dokumente", Documents: true},
 		},
 		Actions: []crud.Action{
@@ -115,20 +118,65 @@ func (m *Module) reportEntry() *crud.Entity {
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Lookup: lookupCC},
 			{Key: "report_id", Label: "Meldung", Type: tText},
 			{Key: "entry_no", Label: "Nr.", Type: tNum, Listable: true},
-			{Key: "event_at", Label: "Zeitpunkt (Gerät)", Short: "Zeitpunkt", Type: tText, Listable: true},
+			{Key: "event_at", Label: "Zeitpunkt (Gerät, UTC)", Type: tText},
+			{Key: "event_local", Label: "Zeitpunkt (Gerät)", Short: "Zeitpunkt", Type: tText, Listable: true, Virtual: true},
 			{Key: "received_at", Label: "Eingegangen", Type: tText},
 			{Key: "kind", Label: "Art", Type: metamodel.TypeSelect, Options: reportSteps, Listable: true},
 			{Key: "text", Label: "Text", Type: tArea, Listable: true},
 			{Key: "file_name", Label: "Datei", Type: tText, Listable: true},
 			{Key: "content_type", Label: "Dateiart", Type: tText},
 			{Key: "size", Label: "Größe (Bytes)", Type: tNum},
+			{Key: "size_text", Label: "Größe", Type: tText, Virtual: true},
 			{Key: "document_id", Label: "Dokument", Type: tText, Listable: true, Lookup: &metamodel.Lookup{Object: "DmsDocument", ValueField: "id", LabelFields: []string{"name"}}},
 			{Key: "target_ref", Label: "Betrifft (Nachricht)", Type: tText},
 			{Key: "source_ref", Label: "Nachricht", Type: tText},
 			{Key: "process_entry_no", Label: "Verlaufseintrag", Short: "Verlauf", Type: tNum, Listable: true},
 		},
-		Access: &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
+		Sections: []metamodel.SectionDefinition{
+			{Key: "inhalt", Title: "Inhalt", Viewer: true},
+		},
+		Routes:   map[string]module.HandlerFunc{metamodel.ContentAction: m.reportEntryContentAction},
+		Access:   &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
+		Decorate: decorateReportEntry,
 	}
+}
+
+// decorateReportEntry: Zeitpunkt in Ortszeit, Größe lesbar.
+func decorateReportEntry(_ context.Context, rec crud.Record) error {
+	rec["event_local"] = localTime(crud.Str(rec["event_at"]))
+	if n := toInt(rec["size"]); n > 0 {
+		rec["size_text"] = sizeText(n)
+	}
+	return nil
+}
+
+// reportEntryContentAction (metamodel.ContentAction): Datei des Eintrags aus dem DMS
+// (Bild, PDF), bei einem Text der Text – für „Vorschau“ und den Abschnitt Inhalt.
+func (m *Module) reportEntryContentAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	e := m.set.Entity(reportEntryObject)
+	resp, err := e.Get(ctx, map[string]any{"id": in.ID}) // prüft die Berechtigung wie Anzeigen
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	var rec map[string]any
+	if err := sdk.Decode(resp.Payload, &rec); err != nil {
+		return sdk.Response{}, err
+	}
+	if doc := strings.TrimSpace(crud.Str(rec["document_id"])); doc != "" {
+		return m.services.Call(ctx, "DmsDocument", metamodel.ContentAction, map[string]any{"id": doc})
+	}
+	text := crud.Str(rec["text"])
+	if crud.Str(rec["kind"]) == stepRemove {
+		text = "Datei entfernt: " + crud.Str(rec["file_name"]) + "\n\n" + text
+	}
+	return sdk.Response{Payload: metamodel.Content{Content: base64.StdEncoding.EncodeToString([]byte(text)),
+		ContentType: "text/plain", FileName: "Eintrag " + crud.Str(rec["entry_no"]) + ".txt"}}, nil
 }
 
 func (m *Module) reportSetting() *crud.Entity {
@@ -646,11 +694,80 @@ func (m *Module) reportFormState(ctx context.Context, req metamodel.FormStateReq
 
 // decorateReport: Anzahl der Einträge.
 func (m *Module) decorateReport(ctx context.Context, rec crud.Record) error {
-	r, err := m.one(ctx, "SELECT COUNT(*) FROM process__report_entry WHERE company_code = ? AND report_id = ?", rec["company_code"], rec["report_id"])
-	if err == nil && r != nil {
-		rec["entries"] = toInt(r[0])
+	res, err := m.db.Query(ctx, `SELECT entry_no, kind, event_at, COALESCE(text, ''), COALESCE(file_name, ''), COALESCE(content_type, ''),
+		COALESCE(size, 0), COALESCE(source_ref, ''), COALESCE(target_ref, '') FROM process__report_entry
+		WHERE company_code = ? AND report_id = ? ORDER BY event_at, entry_no`, rec["company_code"], rec["report_id"])
+	if err != nil {
+		return err
 	}
-	return err
+	rec["entries"] = len(res.Rows)
+	rec["story"] = reportStory(res.Rows)
+	return nil
+}
+
+// reportStory: die Einträge als lesbarer Text (Markdown) – Zeit, Art, Text bzw. Datei.
+func reportStory(rows [][]any) string {
+	names := map[string]string{} // Nachricht → Dateiname (für „entfernt“)
+	removed := map[string]bool{}
+	for _, r := range rows {
+		if crud.Str(r[1]) == stepFile {
+			names[crud.Str(r[7])] = crud.Str(r[4])
+		}
+		if crud.Str(r[1]) == stepRemove {
+			removed[crud.Str(r[8])] = true
+		}
+	}
+	var b strings.Builder
+	for _, r := range rows {
+		head := "**" + localTime(crud.Str(r[2])) + "** · Eintrag " + crud.Str(r[0])
+		text := strings.TrimSpace(crud.Str(r[3]))
+		switch crud.Str(r[1]) {
+		case stepFile:
+			what := "Datei"
+			if strings.HasPrefix(crud.Str(r[5]), "image/") {
+				what = "Foto"
+			} else if crud.Str(r[5]) == "application/pdf" {
+				what = "PDF"
+			}
+			line := what + " „" + crud.Str(r[4]) + "“"
+			if n := toInt(r[6]); n > 0 {
+				line += " (" + sizeText(n) + ")"
+			}
+			if removed[crud.Str(r[7])] {
+				line += " – später entfernt"
+			}
+			b.WriteString(head + " – " + line + "\n\n")
+		case stepRemove:
+			name := names[crud.Str(r[8])]
+			b.WriteString(head + " – Datei entfernt" + map[bool]string{true: " „" + name + "“", false: ""}[name != ""] + "\n\n")
+		default:
+			b.WriteString(head + "\n\n")
+		}
+		if text != "" {
+			for _, l := range strings.Split(text, "\n") {
+				b.WriteString("> " + l + "\n")
+			}
+			b.WriteString("\n")
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// localTime: RFC3339 (UTC) als „08.11.2026 12:15“ in Ortszeit.
+func localTime(s string) string {
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(s))
+	if err != nil {
+		return s
+	}
+	return t.In(time.Local).Format("02.01.2006 15:04")
+}
+
+// sizeText: Bytes lesbar.
+func sizeText(n int) string {
+	if n >= 1<<20 {
+		return strings.Replace(fmt.Sprintf("%.1f MB", float64(n)/(1<<20)), ".", ",", 1)
+	}
+	return fmt.Sprintf("%d KB", (n+1023)/1024)
 }
 
 func firstLine(s string, max int) string {

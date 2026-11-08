@@ -356,8 +356,7 @@
   "process.ProcessReportEntry.fields.content_type": "Dateiart",
   "process.ProcessReportEntry.fields.document_id": "Dokument",
   "process.ProcessReportEntry.fields.entry_no": "Nr.",
-  "process.ProcessReportEntry.fields.event_at": "Zeitpunkt (Gerät)",
-  "process.ProcessReportEntry.fields.event_at.short": "Zeitpunkt",
+  "process.ProcessReportEntry.fields.event_at": "Zeitpunkt (Gerät, UTC)",
   "process.ProcessReportEntry.fields.file_name": "Datei",
   "process.ProcessReportEntry.fields.kind": "Art",
   "process.ProcessReportEntry.fields.process_entry_no": "Verlaufseintrag",
@@ -385,5 +384,11 @@
   "process.ProcessReportSetting.fields.reporter_role": "Rolle des Meldenden am Vorgang",
   "process.ProcessReportSetting.fields.reporter_role.help": "Beim Zuordnen kommt der Partner des Meldenden mit dieser Rolle an den Vorgang – so sieht er ihn im Modul „Vorgänge“ der App (Bezugsregel BETEILIGTE). Leer = nicht eintragen.",
   "process.ProcessReportSetting.fields.reporter_role.short": "Rolle",
-  "process.ProcessReportSetting.title": "Meldungen aus der App"
+  "process.ProcessReportSetting.title": "Meldungen aus der App",
+  "process.ProcessReportEntry.fields.event_local": "Zeitpunkt (Gerät)",
+  "process.ProcessReportEntry.fields.event_local.short": "Zeitpunkt",
+  "process.ProcessReportEntry.fields.size_text": "Größe",
+  "process.ProcessReportEntry.sections.inhalt": "Inhalt",
+  "process.ProcessReport.fields.story": "Verlauf",
+  "process.ProcessReport.fields.story.help": "Alles, was der Teilnehmer geschickt hat, in der Reihenfolge auf dem Gerät. Bilder und PDFs öffnet „Vorschau“ im Abschnitt Einträge."
 }

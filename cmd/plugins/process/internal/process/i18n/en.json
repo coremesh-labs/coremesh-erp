@@ -356,8 +356,7 @@
   "process.ProcessReportEntry.fields.content_type": "File type",
   "process.ProcessReportEntry.fields.document_id": "Document",
   "process.ProcessReportEntry.fields.entry_no": "No.",
-  "process.ProcessReportEntry.fields.event_at": "Time (device)",
-  "process.ProcessReportEntry.fields.event_at.short": "Time",
+  "process.ProcessReportEntry.fields.event_at": "Time (device, UTC)",
   "process.ProcessReportEntry.fields.file_name": "File",
   "process.ProcessReportEntry.fields.kind": "Kind",
   "process.ProcessReportEntry.fields.process_entry_no": "History entry",
@@ -385,5 +384,11 @@
   "process.ProcessReportSetting.fields.reporter_role": "Role of the reporter in the case",
   "process.ProcessReportSetting.fields.reporter_role.help": "On assignment, the reporter’s partner is added to the case with this role – so they see it in the app module “Cases” (reference rule BETEILIGTE). Empty = not added.",
   "process.ProcessReportSetting.fields.reporter_role.short": "Role",
-  "process.ProcessReportSetting.title": "Reports from the app"
+  "process.ProcessReportSetting.title": "Reports from the app",
+  "process.ProcessReportEntry.fields.event_local": "Time (device)",
+  "process.ProcessReportEntry.fields.event_local.short": "Time",
+  "process.ProcessReportEntry.fields.size_text": "Size",
+  "process.ProcessReportEntry.sections.inhalt": "Content",
+  "process.ProcessReport.fields.story": "History",
+  "process.ProcessReport.fields.story.help": "Everything the participant sent, in the order on the device. Images and PDFs open with “Preview” in the Entries section."
 }
