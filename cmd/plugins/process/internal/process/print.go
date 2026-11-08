@@ -26,6 +26,17 @@ const (
 // refFields: Bezüge des Vorgangs im Druck (Beschriftung aus den Feldern).
 var refFields = []string{"partner_id", "contract_id", "object_id", "entity_id", "building_id", "asset_id"}
 
+// processFormState: Masken der Aktionen am Vorgang.
+func (m *Module) processFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {
+	if req.Mode == "action" && req.Action == actSubProcess {
+		return m.subFormState(ctx, req)
+	}
+	if req.Mode == "action" && req.Action == actMail {
+		return m.mailFormState(ctx, req)
+	}
+	return m.sheetFormState(ctx, req)
+}
+
 // sheetFormState: Auswahl der Vorlage, Vorschlag die erste.
 func (m *Module) sheetFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {
 	st := metamodel.FormState{Fields: map[string]metamodel.FieldState{}}

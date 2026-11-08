@@ -34,6 +34,7 @@ type testHost struct {
 	addRefs    []map[string]any            // DmsDocument.addRef
 	catObjects []map[string]any            // DmsCategoryObject.create
 	records    map[string]map[string]any   // Object|Schlüssel → Datensatz (get mit Feldern)
+	composed   []map[string]any            // MailOutgoing.compose
 	dmsByRef   map[string][]map[string]any // DmsDocument.list: Bezug → Dokumente
 }
 
@@ -107,6 +108,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			return sdk.Response{}, sdk.ErrNotFound
 		}
 		return sdk.Response{Payload: map[string]any{"id": p["id"]}}, nil
+	case "MailOutgoing.compose":
+		h.composed = append(h.composed, p)
+		return sdk.Response{Payload: map[string]any{"id": "1000|OUT-1", "out_id": "OUT-1", "status": "DRAFT"}}, nil
 	case "BusinessPartner.get":
 		name, ok := h.partners[fmt.Sprint(p["id"])]
 		if !ok {
