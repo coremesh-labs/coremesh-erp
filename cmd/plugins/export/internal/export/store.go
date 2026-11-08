@@ -916,9 +916,13 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 	if err != nil {
 		return "", err
 	}
-	appNew, err := m.deployApp(ctx, t)
+	appNew, err := m.deployApp(ctx, t, sk)
 	if err != nil {
 		return "", err
+	}
+	// seit 0.18.0: Geräteliste und Regeln für den Worker
+	if _, err := m.publishWorkerConfig(ctx, t, w); err != nil {
+		return "", fmt.Errorf("Geräteliste für den Worker: %w", err)
 	}
 	msg := fmt.Sprintf("Ablage %s: %d Startdateien geschrieben", t.code, starts)
 	if n, err := m.sendPushes(ctx, t); err != nil {
@@ -1079,6 +1083,16 @@ func (m *Module) storeTick(ctx context.Context) {
 			continue
 		}
 		m.logInbox(ctx, cc, code)
+		// seit 0.18.0: Sicherheitsmeldungen des Workers
+		if t, err := m.storeTarget(ctx, cc, code); err == nil {
+			if w, err := t.writer(); err == nil {
+				if n, err := m.fetchAlarms(ctx, cc, code, w); err != nil {
+					m.log.Warn("Sicherheitsmeldungen nicht abgeholt", "target", cc+"|"+code, "error", err)
+				} else if n > 0 {
+					m.log.Warn(fmt.Sprintf("Ablage %s: %d Sicherheitsmeldungen des Workers", code, n), "target", cc+"|"+code)
+				}
+			}
+		}
 		for _, x := range open.Rows {
 			if _, err := m.exportAction(ctx, sdk.Request{Payload: map[string]any{"id": cc + "|" + crud.Str(x[0]), "data": map[string]any{"export_target": code}}}); err != nil {
 				m.log.Warn("Ablage: Stand nicht geliefert", "run", cc+"|"+crud.Str(x[0]), "error", err)

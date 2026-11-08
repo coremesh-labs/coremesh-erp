@@ -248,6 +248,12 @@ func (m *Module) target() *crud.Entity {
 			{Key: "msg_retries", Label: "Bei Fehler bis zu … Versuche, danach angehalten (leer = 5)", Short: "Versuche", Type: tNum, Group: "Rückkanal"},
 			{Key: "msg_retry_minutes", Label: "Erster neuer Versuch nach … Minuten, danach jeweils doppelt so lang, höchstens ein Tag (leer = 15)", Short: "Wiederholen nach", Type: tNum, Group: "Rückkanal"},
 			{Key: "msg_keep_days", Label: "Verarbeitete Nachrichten im Eingang löschen nach … Tagen (leer = 30)", Short: "Eingang aufbewahren", Type: tNum, Group: "Rückkanal"},
+			// seit 0.18.0: Sicherheit (Worker vor der Ablage, signierte App)
+			{Key: "sec_signature", Label: "Signierte Abrufe", Short: "Signatur", Type: tSel, Options: secSignatureOptions, Group: "Sicherheit",
+				Help: "Die App signiert jeden Abruf mit dem Schlüssel ihres Geräts; der Worker prüft das gegen die Geräteliste, die der Server in die Ablage legt (w/geraete.json). Falsche Signaturen, unbekannte oder gesperrte Geräte und alte Zeitstempel lehnt er ab und meldet sie (Sicherheitsmeldungen). Leer = prüfen."},
+			{Key: "sec_window", Label: "Zeitfenster der Signatur (Sekunden)", Help: "So weit darf die Uhr des Geräts abweichen bzw. eine Anfrage alt sein. Leer = 300", Type: tNum, Group: "Sicherheit"},
+			{Key: "sec_tls", Label: "TLS-Merkmale beobachten", Short: "TLS", Type: tBool, Group: "Sicherheit",
+				Help: "Der Worker merkt sich je Gerät die Verschlüsselungsverfahren, die der Browser anbietet. Kommt bei gleicher Browserkennung plötzlich eine andere Liste, kann ein Abfang-Proxy dazwischen sitzen (Warnung). Ändert sich auch die Browserkennung, ist es meist ein Update (Hinweis)."},
 			{Key: "modules_version", Label: "Fassung der Modulliste", Type: tNum, ReadOnly: true, Group: "Ablage für die App"},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},

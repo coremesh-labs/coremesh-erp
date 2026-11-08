@@ -15,6 +15,17 @@
 //        CONFIRM_MIN_SECONDS nach dem Seitenaufruf; verdächtige Aufrufe (automatisierter Browser,
 //        Browserkennung, Netz eines Rechenzentrums bzw. Mailfilters) werden nur als „automatisch?“
 //        vermerkt und schließen die Kennung nicht.
+//
+// Sicherheit (seit export 0.18.0):
+//   Signierte Abrufe: die App schickt bei i/, o/, m/ den Kopf X-CM1-Signatur: "<Gerät> <Zeit ms>
+//   <Signatur>" (Ed25519 über "cm1-get\n<Gerät>\n<Pfad>\n<Zeit>"). Der Worker prüft gegen
+//   w/geraete.json (legt der Server ab: aktive Geräte, Regeln des Ziels). Falsche Signatur,
+//   unbekanntes oder gesperrtes Gerät, Zeit außerhalb des Fensters → 403 und Meldung unter s/.
+//   Regel "REQUIRED": o/ und m/ nur noch signiert. i/ und app/ gehen immer ohne (Einrichtung).
+//   TLS-Merkmale: je Gerät die angebotenen Verschlüsselungsverfahren (w/tls/<Gerät>); neue Liste
+//   bei gleicher Browserkennung → Warnung (Abfang-Proxy?), sonst Hinweis. In den ersten
+//   LEARN_DAYS Tagen nur Hinweise (Chrome mischt zufällige GREASE-Werte ein; der Worker lernt sie).
+//   Meldungen holt der Server ab (s/…), w/ und s/ sind von außen nicht lesbar.
 // Zwischenspeicher-Regeln kommen vom Server (Cache-Control beim Hochladen).
 // Bindung: ABLAGE = der Bucket (wrangler.toml bzw. Einstellungen des Workers).
 
@@ -28,6 +39,10 @@ const CONFIRM_MAX_HOURS = 24; // so lange gilt eine aufgerufene Seite
 const SUSPECT_AGENTS = "HeadlessChrome|PhantomJS|Puppeteer|Playwright|bot|crawl|spider|preview|scan|python|curl|wget|Go-http|Java/|okhttp|libwww";
 const SUSPECT_NETS = "Microsoft|Amazon|Google Cloud|Google LLC|DigitalOcean|OVH|Hetzner|Linode|Akamai|Proofpoint|Mimecast|Barracuda|Cisco|Trend Micro|Sophos|Forcepoint|Zscaler|Palo Alto";
 const MAX_SUSPECT = 5; // höchstens so viele verdächtige Bestätigungen je Kennung
+const SIG_HEADER = "X-CM1-Signatur";
+const LEARN_DAYS = 7; // TLS-Merkmale: so lange nur Hinweise
+const MAX_FPS = 32; // gemerkte TLS-Listen je Gerät
+const ALARM_REPEAT_MS = 10 * 60 * 1000; // gleiche Meldung höchstens alle 10 Minuten
 // Vorgaben der Bestätigungsseite; k/<id> kann jeden Text ersetzen (title, text, button, done, again).
 const CONFIRM_TEXT = {
   title: "Bestätigung",
@@ -128,6 +143,149 @@ async function confirm(request, env, id) {
   return confirmPage(info, "done", 200);
 }
 
+// ---------- Sicherheit ----------
+
+let config = { at: 0, cfg: null };
+const pubKeys = new Map(); // Gerät → CryptoKey
+const tlsState = new Map(); // Gerät → {at, state}
+const recentAlarms = new Map(); // Kennung → Zeitpunkt
+
+async function workerConfig(env) {
+  if (Date.now() - config.at < 60000) return config.cfg;
+  let cfg = null;
+  const o = await env.ABLAGE.get("w/geraete.json");
+  if (o !== null) {
+    try {
+      cfg = await o.json();
+    } catch {}
+  }
+  config = { at: Date.now(), cfg };
+  return cfg;
+}
+
+function b64url(s) {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
+async function deviceKey(name, pub) {
+  const k = name + " " + pub;
+  if (!pubKeys.has(k)) {
+    pubKeys.set(k, await crypto.subtle.importKey("raw", b64url(pub), { name: "Ed25519" }, false, ["verify"]));
+  }
+  return pubKeys.get(k);
+}
+
+function requestInfo(request) {
+  const cf = request.cf || {};
+  return {
+    agent: (request.headers.get("User-Agent") || "").slice(0, 300),
+    netz: String(cf.asOrganization || "").slice(0, 120),
+    land: String(cf.country || "").slice(0, 8),
+  };
+}
+
+// alarm: Meldung unter s/ ablegen (gleiche Meldung höchstens alle 10 Minuten je Worker-Instanz).
+async function alarm(env, request, a, dedupe) {
+  const now = Date.now();
+  const last = recentAlarms.get(dedupe);
+  if (last && now - last < ALARM_REPEAT_MS) return;
+  recentAlarms.set(dedupe, now);
+  const body = { ...requestInfo(request), ...a, zeit: new Date(now).toISOString() };
+  const id = crypto.randomUUID().slice(0, 8);
+  await env.ABLAGE.put("s/" + now + "-" + id + ".json", JSON.stringify(body), { httpMetadata: { contentType: "application/json" } });
+}
+
+function deny(text) {
+  return new Response(text, { status: 403, headers: { "Cache-Control": "no-store" } });
+}
+
+// checkSignature: null = in Ordnung, sonst die Antwort (403).
+async function checkSignature(request, env, ctx, key) {
+  const cfg = await workerConfig(env);
+  const rules = (cfg && cfg.regeln) || {};
+  if (!cfg || rules.signatur === "OFF") return null;
+  const header = request.headers.get(SIG_HEADER);
+  const info = requestInfo(request);
+  if (!header) {
+    if (rules.signatur === "REQUIRED" && /^[om]\//.test(key)) {
+      ctx.waitUntil(alarm(env, request, { art: "UNSIGNED", gewicht: "INFO", grund: "Abruf ohne Signatur abgelehnt", pfad: key }, "u|" + info.agent + "|" + info.netz));
+      return deny("Signatur fehlt");
+    }
+    return null;
+  }
+  const [dev, time, sig] = header.split(" ");
+  const pub = dev && cfg.geraete ? cfg.geraete[dev] : undefined;
+  if (!pub) {
+    ctx.waitUntil(alarm(env, request, { art: "UNKNOWN_DEVICE", gewicht: "WARN", grund: "Gerät unbekannt oder gesperrt", key: dev, pfad: key }, "d|" + dev));
+    return deny("Gerät unbekannt");
+  }
+  const window = Number(rules.fenster_s || 300) * 1000;
+  if (!/^\d+$/.test(time || "") || Math.abs(Date.now() - Number(time)) > window) {
+    ctx.waitUntil(alarm(env, request, { art: "TIME", gewicht: "INFO", grund: "Zeitstempel außerhalb des Zeitfensters (Uhr des Geräts falsch oder alte Anfrage wiederholt)", key: dev, pfad: key,
+      mehr: { zeit_geraet: time } }, "t|" + dev));
+    return deny("Zeit");
+  }
+  let ok = false;
+  try {
+    const text = new TextEncoder().encode("cm1-get\n" + dev + "\n" + key + "\n" + time);
+    ok = await crypto.subtle.verify({ name: "Ed25519" }, await deviceKey(dev, pub), b64url(sig || ""), text);
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    ctx.waitUntil(alarm(env, request, { art: "SIGNATURE", gewicht: "WARN", grund: "Signatur des Abrufs falsch (veränderte Anfrage?)", key: dev, pfad: key }, "s|" + dev + "|" + key));
+    return deny("Signatur");
+  }
+  if (rules.tls) ctx.waitUntil(watchTls(env, request, dev, key));
+  return null;
+}
+
+// watchTls: angebotene Verschlüsselungsverfahren je Gerät; neue Liste bei gleicher Browserkennung → Warnung.
+async function watchTls(env, request, dev, key) {
+  const cf = request.cf || {};
+  if (!cf.tlsClientCiphersSha1) return;
+  const fp = (cf.tlsVersion || "") + "|" + cf.tlsClientCiphersSha1;
+  const agent = (request.headers.get("User-Agent") || "").slice(0, 300);
+  const path = "w/tls/" + encodeURIComponent(dev) + ".json";
+  let cached = tlsState.get(dev);
+  if (!cached || Date.now() - cached.at > ALARM_REPEAT_MS) {
+    const o = await env.ABLAGE.get(path);
+    let state = null;
+    if (o !== null) {
+      try {
+        state = await o.json();
+      } catch {}
+    }
+    cached = { at: Date.now(), state };
+    tlsState.set(dev, cached);
+  }
+  const st = cached.state;
+  if (!st) {
+    cached.state = { seit: Date.now(), agent, fps: [fp] };
+    await env.ABLAGE.put(path, JSON.stringify(cached.state));
+    return;
+  }
+  if (st.fps.includes(fp)) {
+    if (st.agent !== agent) {
+      st.agent = agent;
+      await env.ABLAGE.put(path, JSON.stringify(st));
+    }
+    return;
+  }
+  const learning = Date.now() - st.seit < LEARN_DAYS * 86400000;
+  const sameAgent = st.agent === agent;
+  await alarm(env, request, {
+    art: "TLS", gewicht: sameAgent && !learning ? "WARN" : "INFO", key: dev, pfad: key,
+    grund: sameAgent ? "Andere Verschlüsselungsverfahren bei gleicher Browserkennung (Abfang-Proxy?)" + (learning ? " – Lernphase" : "")
+      : "Andere Verschlüsselungsverfahren, Browserkennung ebenfalls geändert (Update?)",
+    mehr: { vorher: st.fps.length + " bekannte Listen", neu: fp, browser_vorher: st.agent },
+  }, "tls|" + dev + "|" + fp);
+  st.fps = [fp, ...st.fps].slice(0, MAX_FPS);
+  st.agent = agent;
+  await env.ABLAGE.put(path, JSON.stringify(st));
+}
+
 // postMessage: Form prüfen (cm1-Kopf: Art message, Pfad = Adresse, signiert), ablegen.
 async function postMessage(request, env, key) {
   const len = Number(request.headers.get("Content-Length") || "0");
@@ -163,7 +321,7 @@ async function postMessage(request, env, key) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/c/") && (request.method === "GET" || request.method === "POST")) {
       return confirm(request, env, url.pathname.slice(3));
@@ -187,6 +345,10 @@ export default {
     }
     if (!ALLOWED.test(key) || key.includes("..")) {
       return new Response("Nicht gefunden", { status: 404 });
+    }
+    if (!key.startsWith("app/")) {
+      const denied = await checkSignature(request, env, ctx, key);
+      if (denied) return denied;
     }
     const obj = await env.ABLAGE.get(key, { onlyIf: request.headers, range: request.headers });
     if (obj === null) {

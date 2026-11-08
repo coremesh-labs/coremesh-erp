@@ -119,7 +119,19 @@ table "export__target" {
 	// seit 0.7.0: Cloudflare R2 (Konto, Bucket, Access Key ID; das Secret in export__secret)
 	"r2_account", "r2_bucket", "r2_key_id") + intCols("keep_days", "warn_mb", "modules_version",
 	// seit 0.11.0: Rückkanal (abholen, wiederholen, aufbewahren)
-	"msg_minutes", "msg_retries", "msg_retry_minutes", "msg_keep_days") + catalogTail + `
+	"msg_minutes", "msg_retries", "msg_retry_minutes", "msg_keep_days",
+	// seit 0.18.0: Sicherheit (Zeitfenster der Signatur in Sekunden)
+	"sec_window") + optional("sec_signature", "worker_hash", "app_sig") + boolCol("sec_tls", true) + catalogTail + `
+# seit 0.18.0: Sicherheitsmeldungen (Worker vor der Ablage, App)
+table "export__alarm" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "alarm_id"     { type = text }
+  column "status"       { type = text }` + optional("target", "source", "kind", "severity", "key_name", "participant_id", "occurred_at", "agent", "net", "country",
+	"path", "details", "checked_at", "checked_by", "note", "created_at") + intCols("device_no") + `
+  primary_key { columns = [column.company_code, column.alarm_id] }
+}
+
 # Gespeicherte Sicht, z. B. „Steuerbüro 2025“.
 table "export__view" {
   schema = schema.main
