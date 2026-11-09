@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -88,6 +89,21 @@ type aiState struct {
 	Cached     bool           `json:"cached,omitempty"`
 	File       bool           `json:"file,omitempty"`    // die KI hat auch die Datei gelesen
 	Pending    map[string]any `json:"pending,omitempty"` // Vorschau: geprüfte Werte, noch nicht angelegt
+	At         string         `json:"at,omitempty"`      // Zeitpunkt der Anfrage (UTC, RFC 3339; seit 0.38.1)
+}
+
+// aiRetryAfter: Ein gespeicherter Fehler der KI (z. B. Überlast) wird beim nächsten
+// Öffnen der Maske erneut versucht, frühestens nach dieser Zeit – nicht bei jeder
+// Feldänderung.
+const aiRetryAfter = 30 * time.Second
+
+// retryDue: Fehler, der neu versucht werden darf (Stände ohne Zeitpunkt sofort).
+func (a *aiState) retryDue(now time.Time) bool {
+	if a == nil || a.Status != "ERROR" || a.Pending != nil {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339, a.At)
+	return err != nil || now.Sub(t) >= aiRetryAfter
 }
 
 // aiAnswer: Antwort der KI im Zwischenspeicher.
@@ -184,6 +200,7 @@ func (m *Module) aiPrefillWith(ctx context.Context, d *docRow, s *stepDef, withF
 	if withFile {
 		st.Message += " – mit Datei"
 	}
+	st.At = now()
 	if err := m.setWfVar(ctx, d.ID, "ai."+s.Step, st); err != nil {
 		m.log.WarnContext(ctx, "KI-Ergebnis nicht gespeichert", "doc", d.ID, "err", err.Error())
 	}
@@ -217,7 +234,7 @@ func (m *Module) formButtons(ctx context.Context, d *docRow, s *stepDef, ai *aiS
 // aiFormState: Maske des Schritts – die Felder des Objekts, vorbelegt.
 func (m *Module) aiFormState(ctx context.Context, d *docRow, s *stepDef, st *metamodel.FormState) {
 	ai := m.aiStateOf(ctx, d, s)
-	if ai == nil {
+	if ai == nil || ai.retryDue(time.Now()) {
 		m.aiPrefill(ctx, d, s)
 		ai = m.aiStateOf(ctx, d, s)
 	}

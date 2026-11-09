@@ -18,7 +18,7 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/pr/procurement-0.24.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/procurement
 	go build -o $(BIN_DIR)/plugins/op/opcost-0.7.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/opcost
 	go build -o $(BIN_DIR)/plugins/ba/bank-0.11.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/bank
-	go build -o $(BIN_DIR)/plugins/dm/dms-0.38.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/dms
+	go build -o $(BIN_DIR)/plugins/dm/dms-0.38.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/dms
 	go build -o $(BIN_DIR)/plugins/te/template-0.18.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/template
 	go build -o $(BIN_DIR)/plugins/pr/process-0.17.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
 	go build -o $(BIN_DIR)/plugins/ex/export-0.19.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
