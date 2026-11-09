@@ -305,7 +305,7 @@ func TestMigrateFormat9(t *testing.T) {
 	if v := e.one(`SELECT COUNT(*) FROM dms__step WHERE workflow = 'ERP' AND source_object = 'Process'`); fmt.Sprint(v) != "1" {
 		t.Fatalf("ERP (schon aus der Vorlage): %v", v)
 	}
-	if v := e.one(`SELECT format FROM dms__workflow WHERE code = 'STANDARD'`); fmt.Sprint(v) != "11" {
+	if v := e.one(`SELECT format FROM dms__workflow WHERE code = 'STANDARD'`); fmt.Sprint(v) != fmt.Sprint(wfFormat) {
 		t.Fatalf("Form: %v", v)
 	}
 	// gelöscht und wiederholt: kommt nicht wieder
@@ -348,7 +348,7 @@ func TestMigrateFormat10(t *testing.T) {
 	if v := e.one(`SELECT GROUP_CONCAT(step || outcome, ',') FROM (SELECT * FROM dms__step_option WHERE workflow = 'ERP' AND next_step = '095' ORDER BY step, outcome)`); v != "080EMPTY,080SKIPPED,084FAILED,090YES" {
 		t.Fatalf("Optionen: %v", v)
 	}
-	if v := e.one(`SELECT format FROM dms__workflow WHERE code = 'ERP'`); fmt.Sprint(v) != "11" {
+	if v := e.one(`SELECT format FROM dms__workflow WHERE code = 'ERP'`); fmt.Sprint(v) != fmt.Sprint(wfFormat) {
 		t.Fatalf("Form: %v", v)
 	}
 }
@@ -375,7 +375,33 @@ func TestMigrateFormat11(t *testing.T) {
 			t.Errorf("%d: %v", i, got)
 		}
 	}
-	if v := e.one(`SELECT COUNT(*) FROM dms__workflow WHERE format <> 11`); fmt.Sprint(v) != "0" {
+	if v := e.one(`SELECT COUNT(*) FROM dms__workflow WHERE format <> ?`, wfFormat); fmt.Sprint(v) != "0" {
+		t.Fatalf("Form: %v", v)
+	}
+}
+
+// TestMigrateFormat12 (0.38.2): „Vertrag bestätigen“ (075) fragt, sobald der Partner
+// feststeht; leere Auswahl weiter zu 080; eigene Bedingungen bleiben unberührt.
+func TestMigrateFormat12(t *testing.T) {
+	e := setup(t)
+	e.company()
+	e.h.db.Exec(`UPDATE dms__step_condition SET left_expr = '{proposal.ref:Contract}', description = 'kein Vertrag erkannt' WHERE workflow = 'ERP' AND step = '075' AND line_no = 10`)
+	e.h.db.Exec(`DELETE FROM dms__step_option WHERE workflow = 'ERP' AND step = '075' AND outcome = 'EMPTY'`)
+	e.h.db.Exec(`UPDATE dms__step SET question = 'Gehört die Rechnung zu diesem Vertrag?' WHERE workflow = 'ERP' AND step = '075'`)
+	e.h.db.Exec(`UPDATE dms__workflow SET format = 11`)
+	if err := e.m.migrateWorkflows(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.one(`SELECT left_expr FROM dms__step_condition WHERE workflow = 'ERP' AND step = '075' AND line_no = 10`); v != "{doc.partner_id}" {
+		t.Fatalf("Bedingung: %v", v)
+	}
+	if v := e.one(`SELECT next_step FROM dms__step_option WHERE workflow = 'ERP' AND step = '075' AND outcome = 'EMPTY'`); v != "080" {
+		t.Fatalf("leere Auswahl: %v", v)
+	}
+	if v := e.one(`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '075'`); v != q075[0] {
+		t.Fatalf("Frage: %v", v)
+	}
+	if v := e.one(`SELECT COUNT(*) FROM dms__workflow WHERE format <> ?`, wfFormat); fmt.Sprint(v) != "0" {
 		t.Fatalf("Form: %v", v)
 	}
 }
