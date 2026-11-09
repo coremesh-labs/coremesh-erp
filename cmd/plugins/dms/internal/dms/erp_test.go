@@ -44,6 +44,14 @@ func TestERPFlow(t *testing.T) {
 		t.Fatalf("Partner zuerst: %v", d["wf_step"])
 	}
 	next(map[string]any{"wf_choice": "P2"})
+	// seit 0.38.2: Verträge des Partners zur Auswahl, auch ohne erkannten Vertrag
+	if d := doc(); d["wf_step"] != "075" {
+		t.Fatalf("Vertrag des Partners: %v", d["wf_step"])
+	}
+	if c := state(map[string]string{}); !strings.Contains(fmt.Sprint(c["fields"]), "WH-2026-0001") {
+		t.Fatalf("Verträge des Partners: %v", c["fields"])
+	}
+	e.must(docObject, "continue", map[string]any{"id": id, "button": oSkipped, "data": map[string]any{}})
 	st := state(map[string]string{})
 	opts := st["fields"].(map[string]any)["wf_choice"].(map[string]any)["options"].([]any)
 	// Knopf „Vorgang anlegen“ (Option CREATE → Maske), daneben der Link im neuen Fenster
@@ -109,6 +117,10 @@ func TestERPFlow(t *testing.T) {
 		t.Fatalf("Bezug zurückgenommen: %v", n)
 	}
 	e.must(docObject, "back", map[string]any{"id": id})
+	if d = doc(); d["wf_step"] != "075" {
+		t.Fatalf("zurück zum Vertrag: %v", d["wf_step"])
+	}
+	e.must(docObject, "back", map[string]any{"id": id})
 	if d = doc(); d["wf_step"] != "060" || d["partner_id"] != nil {
 		t.Fatalf("zurück zum Partner: %v", d)
 	}
@@ -119,6 +131,7 @@ func TestERPFlow(t *testing.T) {
 	}
 	next(map[string]any{"wf_choice": "INVOICE"})
 	next(map[string]any{"wf_choice": "P2"})
+	e.must(docObject, "continue", map[string]any{"id": id, "button": oSkipped, "data": map[string]any{}}) // 075 ohne Vertrag
 	next(map[string]any{"wf_choice": "SupplierInvoice:2000|ER-1"})
 	next(map[string]any{"wf_choice": "CREDIT_NOTE"})
 	next(map[string]any{"wf_choice": "4.2.0"})

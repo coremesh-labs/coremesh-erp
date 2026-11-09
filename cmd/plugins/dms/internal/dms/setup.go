@@ -242,15 +242,16 @@ func erpSteps() []wfStep {
 				wfMap{role: mapHint, field: "banks.iban", value: "{hint.iban}"},
 				wfMap{role: mapHint, field: "banks.account_holder", value: "{hint.payee}"}).
 			o(wfOpt{oCreated, "075", ""}),
-		userStep("075", "Vertrag bestätigen", kSelect, [3]string{"Gehört die Rechnung zu diesem Vertrag?", "Does the invoice belong to this contract?", "发票属于这个合同吗？"},
+		userStep("075", "Vertrag bestätigen", kSelect, [3]string{q075[0], q075[1], q075[2]},
 			"target", "ref", "target_object", "Contract", "source_kind", srcObject, "source_object", "Contract", "value_field", "id",
 			"label_fields", "contract_id, designation").
-			c(wfCond{condApplies, "{proposal.ref:Contract}", opNotEmpty, "", "kein Vertrag erkannt"},
+			// seit 0.38.2: auch ohne erkannten Vertrag – die Verträge des Partners stehen zur Auswahl
+			c(wfCond{condApplies, "{doc.partner_id}", opNotEmpty, "", "kein Geschäftspartner"},
 				wfCond{condApplies, "{ref.Contract}", opEmpty, "", "Vertrag schon zugeordnet"},
 				wfCond{condApplies, "{category.objects}", opHas, "SupplierInvoice", "Kategorie ohne Eingangsrechnungen"}).
 			m(wfMap{role: mapFilter, field: "company_code", value: "{company_code}"},
 				wfMap{role: mapFilter, field: "partner_id", value: "{doc.partner_id}", desc: "nur Verträge des Partners"}).
-			o(wfOpt{oSelected, "080", "Vertrag übernehmen"}, wfOpt{oSkipped, "080", "Ohne Vertrag weiter"}),
+			o(wfOpt{oSelected, "080", "Vertrag übernehmen"}, wfOpt{oSkipped, "080", "Ohne Vertrag weiter"}, wfOpt{oEmpty, "080", ""}),
 		userStep("080", "Rechnungsvorlage des Vertrags", kSelect, [3]string{"Rechnung zum Vertrag {refid.Contract}: aus welcher Vorlage erfassen?",
 			"Invoice for contract {refid.Contract}: which template?", "合同 {refid.Contract} 的发票：使用哪个模板？"},
 			"target", "var", "var_name", "template", "source_kind", srcObject, "source_object", "ContractCondition",

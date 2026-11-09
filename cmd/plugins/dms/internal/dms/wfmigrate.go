@@ -330,14 +330,59 @@ const invoiceNumberFields = "customer_number,project_number,payment_reference"
 // angehängt (eigene Felder bleiben). Ist das KI-Modul nicht erreichbar, bleibt es beim Hinweis.
 func (m *Module) migrateFormat11(ctx context.Context) error {
 	res, err := m.db.Query(ctx, `SELECT 1 FROM dms__workflow WHERE format = 10`)
-	if err != nil || len(res.Rows) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(res.Rows) == 0 {
+		return m.migrateFormat12(ctx)
 	}
 	if aerr := m.addAIInvoiceFields(ctx); aerr != nil {
 		m.log.WarnContext(ctx, "KI-Anfragen: Kunden-, Projekt- und Zahlungsnummer nicht ergänzt", "err", aerr.Error())
 	}
-	_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 10`, wfFormat)
-	return err
+	_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = 11 WHERE format = 10`)
+	if err != nil {
+		return err
+	}
+	return m.migrateFormat12(ctx)
+}
+
+// q075: Frage von „Vertrag bestätigen“ (075) seit 0.38.2 (de, en, zh-CN).
+var q075 = [3]string{"Gehört die Rechnung zu einem Vertrag des Geschäftspartners? (Vorschlag: erkannter Vertrag)",
+	"Does the invoice belong to a contract of the business partner? (proposal: recognised contract)", "发票是否属于该业务伙伴的某个合同？（建议：识别出的合同）"}
+
+// migrateFormat12 (0.38.2): „Vertrag bestätigen“ (075) im Workflow ERP fragt, sobald der
+// Geschäftspartner feststeht – nicht nur bei einem erkannten Vertrag; sonst entfiel bei
+// von Hand gewähltem Partner die Rechnung aus der Vertragsvorlage (080). Nur wo die
+// Bedingung noch die mitgelieferte ist; ohne Verträge (leere Auswahl) weiter zu 080.
+func (m *Module) migrateFormat12(ctx context.Context) error {
+	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		res, err := m.db.Exec(ctx, `UPDATE dms__step_condition SET left_expr = '{doc.partner_id}', description = 'kein Geschäftspartner'
+			WHERE workflow = ? AND step = '075' AND role = ? AND left_expr = '{proposal.ref:Contract}' AND operator = ?
+			AND EXISTS (SELECT 1 FROM dms__workflow w WHERE w.code = ? AND w.format = 11)`, erpWorkflow, condApplies, opNotEmpty, erpWorkflow)
+		if err != nil {
+			return err
+		}
+		if res.RowsAffected > 0 {
+			if _, err := m.db.Exec(ctx, `INSERT INTO dms__step_option (workflow, step, outcome, value, next_step, is_active)
+				SELECT ?, '075', ?, '', '080', ? WHERE NOT EXISTS (SELECT 1 FROM dms__step_option WHERE workflow = ? AND step = '075' AND outcome = ?)`,
+				erpWorkflow, oEmpty, true, erpWorkflow, oEmpty); err != nil {
+				return err
+			}
+			if _, err := m.db.Exec(ctx, `UPDATE dms__step SET question = ? WHERE workflow = ? AND step = '075' AND question = 'Gehört die Rechnung zu diesem Vertrag?'`,
+				q075[0], erpWorkflow); err != nil {
+				return err
+			}
+			for i, loc := range []string{"en", "zh-CN"} {
+				if _, err := m.db.Exec(ctx, `UPDATE dms__step_text SET value = ? WHERE workflow = ? AND step = '075' AND text_key = 'question' AND locale = ?`,
+					q075[i+1], erpWorkflow, loc); err != nil {
+					return err
+				}
+			}
+			m.log.InfoContext(ctx, "Workflow ERP: „Vertrag bestätigen“ (075) bietet die Verträge des Partners an")
+		}
+		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 11`, wfFormat)
+		return err
+	})
 }
 
 func (m *Module) addAIInvoiceFields(ctx context.Context) error {
