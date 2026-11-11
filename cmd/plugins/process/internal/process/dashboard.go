@@ -31,6 +31,12 @@ var dashboardTexts = map[string]string{
 	Name + ".dashboard.waiting":  "wartet",
 	Name + ".dashboard.due":      "fällig",
 	Name + ".dashboard.reaction": "neue Reaktion",
+	// seit 0.19.0: Meldungen aus der App (Anliegen der Teilnehmer)
+	Name + ".dashboard.reports":          "Meldungen aus der App",
+	Name + ".dashboard.report_new":       "neu – noch kein Vorgang",
+	Name + ".dashboard.report_assigned":  "im Vorgang",
+	Name + ".dashboard.report_discarded": "verworfen",
+	Name + ".dashboard.sum_report_new":   "Meldungen aus der App neu",
 }
 
 func dashFigure(key string, n int64, tone string, query map[string]string) metamodel.DashboardFigure {
@@ -145,5 +151,33 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 		out.Tiles = append(out.Tiles, metamodel.DashboardTile{Key: c.code, Title: c.name, Icon: "icon-inbox", Object: processObject,
 			Query: map[string]string{"process_type": c.code, "status_kind": kindOpen + "," + kindWaiting}, Figures: figures(*c, c.code)})
 	}
+	// Meldungen aus der App (seit 0.19.0): was aus den Anliegen der Teilnehmer geworden ist
+	rres, err := m.db.Query(ctx, `SELECT company_code, status, COUNT(*) FROM process__report GROUP BY 1, 2`)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	reports := map[string]int64{}
+	for _, r := range rres.Rows {
+		if allowed[crud.Str(r[0])] {
+			reports[crud.Str(r[1])] += int64(toInt(r[2]))
+		} else if _, seen := allowed[crud.Str(r[0])]; !seen {
+			ok, err := sdk.CheckAccess(ctx, processObject, "read", crud.Str(r[0]))
+			if err != nil {
+				return sdk.Response{}, err
+			}
+			if allowed[crud.Str(r[0])] = ok; ok {
+				reports[crud.Str(r[1])] += int64(toInt(r[2]))
+			}
+		}
+	}
+	rf := func(key, status, tone string) metamodel.DashboardFigure {
+		f := dashFigure(key, reports[status], tone, map[string]string{"status": status})
+		f.Object = reportObject
+		return f
+	}
+	out.Tiles = append(out.Tiles, metamodel.DashboardTile{Key: "_reports", Title: dashboardTexts[Name+".dashboard.reports"], TitleKey: Name + ".dashboard.reports",
+		Icon: "icon-message-circle", Object: reportObject,
+		Figures: []metamodel.DashboardFigure{rf("report_new", reportNew, metamodel.ToneAttention), rf("report_assigned", reportAssigned, ""), rf("report_discarded", reportDiscarded, "")}})
+	out.Summary = append(out.Summary, rf("sum_report_new", reportNew, metamodel.ToneAttention))
 	return sdk.Response{Payload: out}, nil
 }

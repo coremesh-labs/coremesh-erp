@@ -46,10 +46,10 @@ const (
 	msgTypeObject = "ExportMessageType"
 	messageObject = "ExportMessage"
 
-	msgPrefix  = "r/"
-	msgMaxSize = 12 << 20 // 12 MB (seit 0.19.0: Bilder und PDFs aus dem Modul „Melden“; Worker MAX_MESSAGE gleich)
+	msgPrefix   = "r/"
+	msgMaxSize  = 12 << 20 // 12 MB (seit 0.19.0: Bilder und PDFs aus dem Modul „Melden“; Worker MAX_MESSAGE gleich)
 	msgSlimFrom = 64 << 10 // verarbeitete Nachrichten: lange Werte (Dateiinhalte) im Eingang kürzen
-	msgMaxRun  = 200     // je Lauf und Ablage
+	msgMaxRun   = 200      // je Lauf und Ablage
 
 	msgInvalid   = "INVALID"
 	msgQueued    = "QUEUED"
@@ -84,7 +84,7 @@ var (
 
 // msgTypeDefaults: Vorschlag des Katalogs Nachrichtenarten.
 var msgTypeDefaults = []map[string]any{
-	{"code": "VORGANG_ANMERKUNG", "name": "Anmerkung zu einem Vorgang", "handler": "Process.appNote", "ref_kind": "VORGANG"},
+	{"code": "VORGANG_ANMERKUNG", "name": "Anmerkung zu einem Vorgang", "handler": "Process.appNote", "ref_kind": "VORGANG", "follow_up": "Process.appFollowUp"},
 	// seit 0.14.0: Push-Anmeldung des Geräts (Modul mit PUSH_ABO im Manifest, z. B. Aushang)
 	{"code": "PUSH_ABO", "name": "Push-Anmeldung eines Geräts", "handler": "ExportDevice.pushSubscribe", "from_app": true},
 	// seit 0.16.0: die App meldet die Einrichtung über eine Einladung
@@ -92,7 +92,7 @@ var msgTypeDefaults = []map[string]any{
 	// seit 0.18.0: die App meldet App-Dateien ohne gültige Signatur
 	{"code": "ALARM", "name": "Sicherheitsmeldung der App", "handler": "ExportAlarm.fromApp", "from_app": true},
 	// seit 0.19.0: Modul „Melden“ – Anliegen mit Kennung (GUID), Texte, Bilder, PDFs
-	{"code": "MELDUNG", "name": "Meldung aus der App (Anliegen)", "handler": "ProcessReport.appReport"},
+	{"code": "MELDUNG", "name": "Meldung aus der App (Anliegen)", "handler": "ProcessReport.appReport", "follow_up": "ProcessReport.appFollowUp"},
 }
 
 func (m *Module) messageType() *crud.Entity {
@@ -105,6 +105,9 @@ func (m *Module) messageType() *crud.Entity {
 			{Key: "code", Label: "Schlüssel", Help: "Wie im Manifest des Moduls, z. B. VORGANG_ANMERKUNG", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "handler", Label: "Verarbeitung", Help: "Systemaufruf Object.action, z. B. Process.appNote", Short: "Verarbeitung", Type: tText, Required: true, Listable: true},
+			{Key: "follow_up", Label: "Verbleib", Short: "Verbleib", Type: tText, Listable: true,
+				Help: "Systemaufruf Object.action, der sagt, was aus einer verarbeiteten Nachricht geworden ist, z. B. ProcessReport.appFollowUp – " +
+					"der Eingang aus der App zeigt die Antwort in der Spalte Verbleib. Leer = Vorschlag der Art bzw. nur das Ergebnis der Verarbeitung; „-“ = keiner."},
 			{Key: "ref_kind", Label: "Bezug", Help: "Art des Objekts, z. B. VORGANG; der Teilnehmer muss es in einem Dataset sehen; leer = ohne Bezug", Short: "Bezug", Type: tText, Listable: true},
 			{Key: "from_app", Label: "Von der App selbst", Short: "App", Type: tBool, Listable: true,
 				Help: "Die Nachricht kommt von der App, nicht von einem Modul (z. B. PUSH_ABO: Anmeldung für Benachrichtigungen). " +
@@ -133,6 +136,19 @@ func (m *Module) message() *crud.Entity {
 		Object: messageObject, Title: "Eingang aus der App", Icon: "icon-inbox", Table: "export__message", Section: "Sichten", ReadOnly: true,
 		Keys: []string{"company_code", "path"}, Order: "company_code, queue_ts DESC, path DESC",
 		Filters: []string{"company_code", "target", "status", "queue_key", "participant_id", "art"}, Search: []string{"queue_key", "content", "result"},
+		// Status auch als Liste (seit 0.20.0, Dashboard), z. B. REJECTED,INVALID
+		FilterExpr: map[string]func(any) (string, []any){"status": func(v any) (string, []any) {
+			var args []any
+			for _, x := range strings.Split(crud.Str(v), ",") {
+				if x = strings.TrimSpace(x); x != "" {
+					args = append(args, x)
+				}
+			}
+			if len(args) == 0 {
+				return "1 = 1", nil
+			}
+			return "status IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(args)), ", ") + ")", args
+		}},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupCC},
 			{Key: "path", Label: "Datei in der Ablage", Type: tText, ReadOnly: true},
@@ -143,7 +159,11 @@ func (m *Module) message() *crud.Entity {
 			{Key: "participant_id", Label: "Teilnehmer", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupParticipant},
 			{Key: "device_no", Label: "Gerät", Type: tNum, ReadOnly: true},
 			{Key: "art", Label: "Nachrichtenart", Short: "Art", Type: tText, Listable: true, ReadOnly: true, Lookup: catalogLookup(msgTypeObject)},
-			{Key: "result", Label: "Ergebnis", Type: tText, Listable: true, ReadOnly: true, Wide: true},
+			{Key: "outcome", Label: "Verbleib", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Wide: true,
+				Help: "Was aus der Nachricht geworden ist – heutiger Stand: z. B. Meldung neu, im Vorgang (mit dessen Status) oder verworfen. " +
+					"Bei Nachrichten, die nicht verarbeitet wurden, das Ergebnis der Verarbeitung."},
+			{Key: "process_id", Label: "Vorgang", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Lookup: lookupProcess},
+			{Key: "result", Label: "Ergebnis der Verarbeitung", Short: "Ergebnis", Type: tText, ReadOnly: true, Wide: true},
 			{Key: "content", Label: "Inhalt der Nachricht", Type: tArea, ReadOnly: true},
 			{Key: "module_id", Label: "Modul der App", Short: "Modul", Type: tText, ReadOnly: true},
 			{Key: "object_id", Label: "Bezug", Type: tText, ReadOnly: true},
@@ -163,8 +183,42 @@ func (m *Module) message() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "cancel", Label: "Abbrechen …", Icon: "icon-x", Record: true, Fields: []string{"cancel_note"}},
 				Handle: m.messageCancelAction},
 		},
-		Access: &crud.Access{Object: participantObject, Records: true, CompanyCode: "company_code"},
+		Access:   &crud.Access{Object: participantObject, Records: true, CompanyCode: "company_code"},
+		Decorate: m.decorateMessage,
 	}
+}
+
+// decorateMessage füllt „Verbleib“: bei verarbeiteten Nachrichten die Antwort des Fachmoduls
+// (Nachrichtenart, Feld Verbleib), sonst das Ergebnis der Verarbeitung.
+func (m *Module) decorateMessage(ctx context.Context, rec crud.Record) error {
+	rec["outcome"] = rec["result"]
+	if crud.Str(rec["status"]) != msgDone {
+		return nil
+	}
+	cc := crud.Str(rec["company_code"])
+	row, err := m.one(ctx, "SELECT COALESCE(follow_up, '') FROM export__message_type WHERE company_code = ? AND code = ?", cc, rec["art"])
+	if err != nil || row == nil {
+		return err
+	}
+	obj, act, ok := strings.Cut(strings.TrimSpace(crud.Str(row[0])), ".")
+	if !ok || obj == "" || act == "" {
+		return nil // kein Verbleib hinterlegt („-“ bzw. leer)
+	}
+	resp, err := m.services.Call(ctx, obj, act, map[string]any{"company_code": cc, "object_id": rec["object_id"], "ref": rec["message_id"]})
+	if err != nil {
+		return nil // Fachmodul nicht erreichbar oder kein Recht: es bleibt beim Ergebnis
+	}
+	var out struct {
+		Text      string `json:"text"`
+		ProcessID string `json:"process_id"`
+	}
+	if sdk.Decode(resp.Payload, &out) == nil && out.Text != "" {
+		rec["outcome"] = out.Text
+		if out.ProcessID != "" {
+			rec["process_id"] = out.ProcessID
+		}
+	}
+	return nil
 }
 
 func (m *Module) setupMessageTypes(ctx context.Context, cc string) (int, error) {
@@ -175,11 +229,18 @@ func (m *Module) setupMessageTypes(ctx context.Context, cc string) (int, error) 
 			return 0, err
 		}
 		if row != nil {
+			// seit 0.20.0: vorhandenen Arten den Vorschlag für den Verbleib nachtragen
+			if d["follow_up"] != nil {
+				if _, err := m.db.Exec(ctx, "UPDATE export__message_type SET follow_up = ? WHERE company_code = ? AND code = ? AND (follow_up IS NULL OR follow_up = '')",
+					d["follow_up"], cc, d["code"]); err != nil {
+					return 0, err
+				}
+			}
 			continue
 		}
 		fromApp, _ := d["from_app"].(bool)
-		if _, err := m.db.Exec(ctx, "INSERT INTO export__message_type (company_code, code, name, handler, ref_kind, from_app, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			cc, d["code"], d["name"], d["handler"], d["ref_kind"], fromApp, (i+1)*10, true); err != nil {
+		if _, err := m.db.Exec(ctx, "INSERT INTO export__message_type (company_code, code, name, handler, ref_kind, follow_up, from_app, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			cc, d["code"], d["name"], d["handler"], d["ref_kind"], d["follow_up"], fromApp, (i+1)*10, true); err != nil {
 			return 0, err
 		}
 		n++

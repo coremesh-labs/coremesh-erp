@@ -105,6 +105,8 @@ func (m *Module) Descriptor() module.Descriptor {
 
 func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Sichten")
+	r.Object(dashboardObject).Handle("status", m.dashboardAction)
+	r.Dashboard(dashboardObject, "status")
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction).Handle("tick", m.tickAction)
 	r.Command(metamodel.CommandDefinition{Name: "setup-company", Object: setupObject, Action: "setupCompany",
 		Description: "Sichtarten, Regeln und Ziele eines Buchungskreises mit Vorschlagswerten anlegen (fehlende Einträge)",
