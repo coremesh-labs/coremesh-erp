@@ -142,6 +142,8 @@ func (m *Module) Descriptor() module.Descriptor {
 
 func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Dokumente")
+	r.Object(dashboardObject).Handle("status", m.dashboardAction)
+	r.Dashboard(dashboardObject, "status")
 	m.registerHooks(r)
 	m.registerSearchEvents(r)
 	r.Object(setupObject).Customizing().Handle("importPlan", m.importPlanCommand).Handle("setupCompany", m.setupCompanyCommand).Handle("setupAI", m.setupAICommand)
