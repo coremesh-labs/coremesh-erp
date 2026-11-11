@@ -36,18 +36,19 @@ func (m *Module) contract() *crud.Entity {
 	return &crud.Entity{
 		Object: "Contract", Title: "Verträge", Icon: "icon-file", Table: "contract__contract", Section: "Verträge",
 		Keys: []string{"company_code", "contract_id"}, Order: "company_code, contract_id DESC", TitleField: "designation",
-		Filters: []string{"company_code", "contract_type", "status", "partner_id", "direction", "parent_contract_id", "successor_contract_id"},
+		Filters: []string{"company_code", "contract_type", "status", "partner_id", "direction", "parent_contract_id", "successor_contract_id", "term"},
 		Search:  []string{"contract_id", "external_number", "customer_number", "designation"},
 		// Partner (seit 0.37.2): Hauptpartner oder weiterer Vertragspartner (z. B. Mitmieter).
 		FilterExpr: map[string]func(v any) (string, []any){"partner_id": func(v any) (string, []any) {
 			p := strings.TrimSpace(crud.Str(v))
 			return `(partner_id = ? OR EXISTS (SELECT 1 FROM contract__partner cp WHERE cp.company_code = contract__contract.company_code
 				AND cp.contract_id = contract__contract.contract_id AND cp.partner_id = ?))`, []any{p, p}
-		}},
+		}, "term": termFilter}, // Laufzeit (seit 0.56.0, Dashboard)
 		Events: true, CompanyCodeField: "company_code", EventFields: []string{"contract_type", "direction", "status", "partner_id", "valid_from", "valid_to"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "contract_type", Label: "Vertragsart", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("ContractType")},
+			{Key: "term", Label: "Laufzeit", Type: tSel, Virtual: true, FilterOnly: true, Options: termOptions},
 			{Key: "contract_id", Label: "Vertragsnummer", Help: "Intern, aus dem Nummernkreis", Short: "Vertrag", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "external_number", Label: "Externe Vertragsnummer", Help: "Leer = Vertragsart-Partner-Nummer", Short: "Ext. Nr.", Type: tText, Listable: true},
 			{Key: "customer_number", Label: "Unsere Kundennummer beim Partner", Type: tText},

@@ -8,13 +8,13 @@ BIN_DIR := bin
 .PHONY: build test run tectonic pwa-bundle
 
 build: tectonic
-	go build -o $(BIN_DIR)/plugins/le/ledger-0.40.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ledger
+	go build -o $(BIN_DIR)/plugins/le/ledger-0.41.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ledger
 	go build -o $(BIN_DIR)/plugins/re/realestate-0.7.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/realestate
 	go build -o $(BIN_DIR)/plugins/as/asset-0.3.4-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/asset
 	go build -o $(BIN_DIR)/plugins/te/techobj-0.7.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/techobj
 	go build -o $(BIN_DIR)/plugins/he/heatcost-0.2.2-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/heatcost
 	go build -o $(BIN_DIR)/plugins/in/inspection-0.1.2-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/inspection
-	go build -o $(BIN_DIR)/plugins/co/contract-0.55.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
+	go build -o $(BIN_DIR)/plugins/co/contract-0.56.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
 	go build -o $(BIN_DIR)/plugins/pr/procurement-0.25.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/procurement
 	go build -o $(BIN_DIR)/plugins/op/opcost-0.7.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/opcost
 	go build -o $(BIN_DIR)/plugins/ba/bank-0.12.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/bank

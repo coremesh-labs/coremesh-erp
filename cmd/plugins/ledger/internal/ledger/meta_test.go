@@ -61,6 +61,9 @@ func texts(t *testing.T, d metamodel.DescribeResponse) map[string]string {
 	for k, v := range actionTexts {
 		out[k] = v
 	}
+	for k, v := range dashboardTexts {
+		out[k] = v
+	}
 	for _, m := range d.Modules {
 		out[m.TitleKey], out[m.DescriptionKey] = m.Title, m.Description
 		for _, o := range m.Objects {
@@ -123,7 +126,7 @@ func TestMetamodelCommandsTranslations(t *testing.T) {
 	}
 	m := d.Modules[0]
 	slices.Sort(m.Services)
-	if strings.Join(m.Services, ",") != "AccountBalance,CurrencyConversion,JournalReference,LedgerLoader,LedgerPosting,OpenItem,PartnerBalance" {
+	if strings.Join(m.Services, ",") != "AccountBalance,CurrencyConversion,JournalReference,LedgerDashboard,LedgerLoader,LedgerPosting,OpenItem,PartnerBalance" {
 		t.Errorf("Services: %v", m.Services)
 	}
 	var cmds []string
