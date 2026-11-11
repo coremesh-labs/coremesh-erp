@@ -94,6 +94,8 @@ func (m *Module) Descriptor() module.Descriptor {
 func (m *Module) RegisterRoutes(r *module.Router) {
 	m.registerChartChange(r)
 	m.set.Register(r, "Verträge")
+	r.Object(dashboardObject).Handle("status", m.dashboardAction)
+	r.Dashboard(dashboardObject, "status")
 	m.registerBilling(r)
 	registerHooks(r, m)
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction).
