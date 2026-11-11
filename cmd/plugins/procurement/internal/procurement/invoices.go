@@ -37,13 +37,16 @@ func (m *Module) invoice() *crud.Entity {
 		Object: invoiceObject, Title: "Eingangsrechnungen", Icon: "icon-file", Table: "procurement__invoice", Section: "Beschaffung",
 		Events: true, CompanyCodeField: "company_code", // seit 0.12.2: Suchtext im DMS
 		Keys: []string{"company_code", "invoice_id"}, Order: "company_code, invoice_date DESC, invoice_id DESC", TitleField: "supplier_reference",
-		Filters: []string{"company_code", "invoice_type", "supplier_id", "status", "quote_id", "order_id", "object_id"},
-		Search:  []string{"invoice_id", "supplier_reference", "header_text"},
+		Filters: []string{"company_code", "invoice_type", "supplier_id", "status", "quote_id", "order_id", "object_id", "payment"},
+		// Zahlung (seit 0.25.0, Dashboard): zu begleichen bzw. fällig – offener Posten im Hauptbuch.
+		FilterCtx: map[string]func(context.Context, any) (string, []any, error){"payment": m.paymentFilter},
+		Search:    []string{"invoice_id", "supplier_reference", "header_text"},
 		// Status auch als Liste (seit 0.13.1), z. B. OPEN,DRAFT,POSTED für die Auswahl im DMS.
 		FilterExpr: map[string]func(v any) (string, []any){"status": statusFilter},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "invoice_id", Label: "Rechnung (Nummer)", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "payment", Label: "Zahlung", Help: "Gebuchte Rechnungen mit offenem Posten im Hauptbuch", Type: tSel, Virtual: true, FilterOnly: true, Options: paymentOptions},
 			{Key: "invoice_type", Label: "Rechnungsart", Type: tText, Required: true, Immutable: true, Lookup: catalogLookup("InvoiceType")},
 			{Key: "supplier_id", Label: "Lieferant", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupPartner},
 			{Key: "supplier_reference", Label: "Rechnungsnummer des Lieferanten", Short: "Rechnungsnr.", Type: tText, Required: true, Listable: true},

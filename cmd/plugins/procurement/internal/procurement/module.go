@@ -97,6 +97,8 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Beschaffung")
 	m.registerPosting(r)
 	m.registerObligo(r)
+	r.Object(dashboardObject).Handle("status", m.dashboardAction)
+	r.Dashboard(dashboardObject, "status")
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction)
 	r.Command(metamodel.CommandDefinition{Name: "setup-company", Object: setupObject, Action: "setupCompany",
 		Description: "Rechnungsarten und Kostenarten eines Buchungskreises mit Vorschlagswerten anlegen (fehlende Einträge)",
