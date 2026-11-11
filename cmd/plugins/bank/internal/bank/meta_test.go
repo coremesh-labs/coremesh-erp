@@ -57,6 +57,9 @@ func texts(t *testing.T, d metamodel.DescribeResponse) map[string]string {
 			}
 		}
 	}
+	for k, v := range dashboardTexts {
+		out[k] = v
+	}
 	for _, m := range d.Modules {
 		out[m.TitleKey], out[m.DescriptionKey] = m.Title, m.Description
 		for _, o := range m.Objects {

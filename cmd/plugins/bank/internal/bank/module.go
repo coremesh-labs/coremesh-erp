@@ -98,6 +98,8 @@ func (m *Module) Descriptor() module.Descriptor {
 func (m *Module) RegisterRoutes(r *module.Router) {
 	m.registerChartChange(r)
 	m.set.Register(r, "Bank")
+	r.Object(dashboardObject).Handle("status", m.dashboardAction)
+	r.Dashboard(dashboardObject, "status")
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction)
 	r.Object(importSvc).Handle("import", m.importCommand)
 	r.Command(metamodel.CommandDefinition{Name: "setup-company", Object: setupObject, Action: "setupCompany",

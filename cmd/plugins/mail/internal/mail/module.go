@@ -104,6 +104,8 @@ func (m *Module) Descriptor() module.Descriptor {
 
 func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Posteingang")
+	r.Object(dashboardObject).Handle("status", m.dashboardAction)
+	r.Dashboard(dashboardObject, "status")
 	r.Object(setupObject).Customizing().Handle("tick", m.tickAction)
 }
 
