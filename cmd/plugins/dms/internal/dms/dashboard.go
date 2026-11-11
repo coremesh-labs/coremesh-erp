@@ -39,7 +39,15 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	// Jedes aktive Eingangsverzeichnis bekommt eine Kachel, auch wenn es leer ist.
+	inboxes, err := m.db.Query(ctx, `SELECT company_code, code, COALESCE(name, '') FROM dms__inbox WHERE is_active = ?`, true)
+	if err != nil {
+		return sdk.Response{}, err
+	}
 	var rows []dashkit.Row
+	for _, r := range inboxes.Rows {
+		rows = append(rows, dashkit.Row{CC: crud.Str(r[0]), Group: crud.Str(r[1]), GroupName: crud.Str(r[1]) + " " + crud.Str(r[2])})
+	}
 	for _, r := range res.Rows {
 		figures := []string{"inbox"}
 		switch crud.Str(r[3]) {

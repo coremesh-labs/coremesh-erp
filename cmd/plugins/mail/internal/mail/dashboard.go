@@ -42,7 +42,15 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	// Jedes aktive Postfach bekommt eine Kachel, auch wenn nichts offen ist.
+	boxes, err := m.db.Query(ctx, `SELECT company_code, code, COALESCE(name, '') FROM mail__mailbox WHERE is_active = ?`, true)
+	if err != nil {
+		return sdk.Response{}, err
+	}
 	var rows []dashkit.Row
+	for _, r := range boxes.Rows {
+		rows = append(rows, dashkit.Row{CC: crud.Str(r[0]), Group: crud.Str(r[1]), GroupName: crud.Str(r[1]) + " " + crud.Str(r[2])})
+	}
 	for _, r := range res.Rows {
 		var figures []string
 		switch crud.Str(r[3]) {
