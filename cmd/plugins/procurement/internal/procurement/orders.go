@@ -174,10 +174,13 @@ func (m *Module) order() *crud.Entity {
 		Object: orderObject, Title: "Aufträge", Icon: "icon-file", Table: "procurement__order", Section: "Beschaffung",
 		Events: true, CompanyCodeField: "company_code",
 		Keys: []string{"company_code", "order_id"}, Order: "company_code, order_date DESC, order_id DESC", TitleField: "description",
-		Filters: []string{"company_code", "supplier_id", "status", "object_id", "order_type"}, Search: []string{"order_id", "description", "object_text"},
+		Filters: []string{"company_code", "supplier_id", "status", "object_id", "order_type", "open"}, Search: []string{"order_id", "description", "object_text"},
+		// Offen (seit 0.25.0, Dashboard): noch nicht ganz berechnet, Ausführung überfällig, Rechnung zu begleichen.
+		FilterCtx: map[string]func(context.Context, any) (string, []any, error){"open": m.openFilter},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "order_id", Label: "Auftrag (Nummer)", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "open", Label: "Offen", Type: tSel, Virtual: true, FilterOnly: true, Options: openOptions},
 			{Key: "order_type", Label: "Auftragsart", Help: "Leer = die erste", Short: "Art", Type: tText, Listable: true, Lookup: catalogLookup(orderTypeObject)},
 			{Key: "supplier_id", Label: "Lieferant", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupPartner},
 			{Key: "description", Label: "Leistung / Bauvorhaben", Short: "Leistung", Type: tText, Required: true, Listable: true, Wide: true},
