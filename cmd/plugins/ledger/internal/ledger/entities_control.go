@@ -46,9 +46,9 @@ func (m *Module) documentTypeEntity() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "code", Label: "Belegart", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
-			{Key: "allowed_item_types", Label: "Erlaubte Positionsarten (GL, CUSTOMER, SUPPLIER, TAX)", Short: "Positionsarten", Type: tText, Required: true, Listable: true},
+			{Key: "allowed_item_types", Label: "Erlaubte Positionsarten", Help: "GL, CUSTOMER, SUPPLIER, TAX", Short: "Positionsarten", Type: tText, Required: true, Listable: true},
 			{Key: "reference_required", Label: "Referenz Pflicht", Short: "Referenz", Type: tBool, Listable: true},
-			{Key: "is_payment", Label: "Zahlungsbeleg (gleicht offene Posten automatisch aus)", Short: "Zahlung", Type: tBool, Listable: true},
+			{Key: "is_payment", Label: "Zahlungsbeleg", Help: "Gleicht offene Posten automatisch aus", Short: "Zahlung", Type: tBool, Listable: true},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Validate: func(_ context.Context, rec, old crud.Record) error {

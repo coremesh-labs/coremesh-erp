@@ -49,10 +49,10 @@ func (m *Module) command() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
-			{Key: "lines", Label: "Befehlszeilen (je Zeile ein Programm; {in}, {work}, {lang}, {out}; @read {in} liest die Datei)", Type: tArea, Required: true},
-			{Key: "content_types", Label: "Nur für Dateien (Komma-Liste, z. B. application/pdf, image/*; leer = alle)", Type: tText, Listable: true},
+			{Key: "lines", Label: "Befehlszeilen", Help: "Je Zeile ein Programm; {in}, {work}, {lang}, {out}; @read {in} liest die Datei", Type: tArea, Required: true},
+			{Key: "content_types", Label: "Nur für Dateien", Help: "Komma-Liste, z. B. application/pdf, image/*; leer = alle", Type: tText, Listable: true},
 			{Key: "result", Label: "Ergebnis", Type: tSel, Required: true, Listable: true, Options: cmdResultOptions},
-			{Key: "sort_order", Label: "Reihenfolge (Aktion „Text erkennen“: Befehle mit Ergebnis Text der Reihe nach)", Type: tNum, Listable: true},
+			{Key: "sort_order", Label: "Reihenfolge", Help: "Aktion „Text erkennen“: Befehle mit Ergebnis Text der Reihe nach", Type: tNum, Listable: true},
 			{Key: "description", Label: "Beschreibung", Type: tArea},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},

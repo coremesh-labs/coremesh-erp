@@ -43,7 +43,7 @@ func (m *Module) device() *crud.Entity {
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "participant_id", Label: "Teilnehmer", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupParticipant},
 			{Key: "device_no", Label: "Nr.", Type: tNum, Required: true, Listable: true, Immutable: true},
-			{Key: "name", Label: "Bezeichnung (z. B. Handy, Tablet, Büro)", Short: "Gerät", Type: tText, Required: true, Listable: true},
+			{Key: "name", Label: "Bezeichnung", Help: "Z. B. Handy, Tablet, Büro", Short: "Gerät", Type: tText, Required: true, Listable: true},
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: deviceStatus},
 			{Key: "setup_at", Label: "Eingerichtet am", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "setup_by", Label: "Eingerichtet von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},

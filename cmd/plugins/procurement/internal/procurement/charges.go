@@ -41,10 +41,10 @@ func (m *Module) chargeType() *crud.Entity {
 	return m.catalog(chargeTypeObject, "Belastungsarten", "procurement__charge_type", catalogFields(
 		crud.Field{Key: "kind", Label: "Belastet wird", Type: tSel, Required: true, Listable: true, Options: chargeKinds},
 		crud.Field{Key: "object_type", Label: "Objektart (bei Objekt)", Type: tSel, Listable: true, Options: objectTypeOptions},
-		crud.Field{Key: "account_number", Label: "Konto statt Aufwandskonto der Position (leer = Konto der Position)", Short: "Konto", Type: tText, Listable: true, Lookup: lookupAccount},
-		crud.Field{Key: "document_type", Label: "Belegart der Weiterbelastung (bei Person, z. B. DR)", Type: tText,
+		crud.Field{Key: "account_number", Label: "Konto statt Aufwandskonto der Position", Help: "Leer = Konto der Position", Short: "Konto", Type: tText, Listable: true, Lookup: lookupAccount},
+		crud.Field{Key: "document_type", Label: "Belegart der Weiterbelastung", Help: "Bei Person, z. B. DR", Type: tText,
 			Lookup: &metamodel.Lookup{Object: "DocumentType", ValueField: "code", LabelFields: []string{"name"}}},
-		crud.Field{Key: "partner_role", Label: "Rolle der Person (Finanzrolle mit Abstimmkonto, z. B. DEBITOR)", Type: tText,
+		crud.Field{Key: "partner_role", Label: "Rolle der Person", Help: "Finanzrolle mit Abstimmkonto, z. B. DEBITOR", Type: tText,
 			Lookup: &metamodel.Lookup{Object: "PartnerRoleType", ValueField: "code", LabelFields: []string{"description"}}},
 	), func(_ context.Context, rec crud.Record) error {
 		kind := trimUpper(rec["kind"])

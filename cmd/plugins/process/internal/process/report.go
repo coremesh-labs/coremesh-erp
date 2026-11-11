@@ -82,7 +82,7 @@ func (m *Module) report() *crud.Entity {
 			{Key: "note", Label: "Bemerkung", Type: tArea},
 			{Key: "new_type", Label: "Vorgangsart", Type: tText, ActionOnly: true, Lookup: catalogLookup("ProcessType"),
 				Help: "Vorschlag aus den Einstellungen der Meldungen."},
-			{Key: "new_subject", Label: "Betreff des Vorgangs (leer = Betreff der Meldung)", Type: tText, ActionOnly: true},
+			{Key: "new_subject", Label: "Betreff des Vorgangs", Help: "Leer = Betreff der Meldung", Type: tText, ActionOnly: true},
 			{Key: "assign_process", Label: "Vorgang", Type: tText, ActionOnly: true, Lookup: lookupProcess},
 		},
 		Sections: []metamodel.SectionDefinition{
@@ -118,7 +118,7 @@ func (m *Module) reportEntry() *crud.Entity {
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Lookup: lookupCC},
 			{Key: "report_id", Label: "Meldung", Type: tText},
 			{Key: "entry_no", Label: "Nr.", Type: tNum, Listable: true},
-			{Key: "event_at", Label: "Zeitpunkt (Gerät, UTC)", Type: tText},
+			{Key: "event_at", Label: "Zeitpunkt", Help: "Gerät, UTC", Type: tText},
 			{Key: "event_local", Label: "Zeitpunkt (Gerät)", Short: "Zeitpunkt", Type: tText, Listable: true, Virtual: true},
 			{Key: "received_at", Label: "Eingegangen", Type: tText},
 			{Key: "kind", Label: "Art", Type: metamodel.TypeSelect, Options: reportSteps, Listable: true},

@@ -31,14 +31,14 @@ const (
 func outputFields() []crud.Field {
 	g := "Druck und Nebenkosten"
 	return []crud.Field{
-		{Key: "template", Label: "Vorlage der Einzelabrechnung (Code|Sprache, Verwendung HEATCOST_STATEMENT; leer = erste der Verwendung)", Short: "Vorlage", Type: tText, Group: g},
-		{Key: "doc_type", Label: "Dokumentart im DMS (z. B. STATEMENT; leer = nicht ablegen)", Short: "Dokumentart", Type: tText, Group: g},
+		{Key: "template", Label: "Vorlage der Einzelabrechnung", Help: "Code|Sprache, Verwendung HEATCOST_STATEMENT; leer = erste der Verwendung", Short: "Vorlage", Type: tText, Group: g},
+		{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. STATEMENT; leer = nicht ablegen", Short: "Dokumentart", Type: tText, Group: g},
 		{Key: "nk_definition", Label: "Regelwerk der Nebenkostenabrechnung (Übergabe)", Short: "Regelwerk NK", Type: tText, Group: g,
 			Lookup: &metamodel.Lookup{Object: "SettlementDefinition", ValueField: "code", LabelFields: []string{"name"}, Filters: ccFilter}},
-		{Key: "nk_heat_account", Label: "Abrechnungskonto für die Heiz- und Wasserkosten (z. B. HEIZ)", Short: "Konto Heizkosten", Type: tText, Group: g},
-		{Key: "sender_roles", Label: "Absender der Einzelabrechnung: Rollen am Mietobjekt (durch Komma, erste vorhandene; sonst Partner des Buchungskreises)", Short: "Rollen Absender", Type: tText, Group: g},
-		{Key: "tenant_roles", Label: "Empfänger: Rollen der Mieter am Mietobjekt (durch Komma; ohne Mieter = Bezeichnung des Nutzers)", Short: "Rollen Mieter", Type: tText, Group: g},
-		{Key: "nk_co2_account", Label: "Abrechnungskonto für den Vermieteranteil der CO2-Kosten (z. B. CO2)", Short: "Konto CO2", Type: tText, Group: g},
+		{Key: "nk_heat_account", Label: "Abrechnungskonto für die Heiz- und Wasserkosten", Help: "Z. B. HEIZ", Short: "Konto Heizkosten", Type: tText, Group: g},
+		{Key: "sender_roles", Label: "Absender der Einzelabrechnung: Rollen am Mietobjekt", Help: "Durch Komma, erste vorhandene; sonst Partner des Buchungskreises", Short: "Rollen Absender", Type: tText, Group: g},
+		{Key: "tenant_roles", Label: "Empfänger: Rollen der Mieter am Mietobjekt", Help: "Durch Komma; ohne Mieter = Bezeichnung des Nutzers", Short: "Rollen Mieter", Type: tText, Group: g},
+		{Key: "nk_co2_account", Label: "Abrechnungskonto für den Vermieteranteil der CO2-Kosten", Help: "Z. B. CO2", Short: "Konto CO2", Type: tText, Group: g},
 	}
 }
 
@@ -235,9 +235,9 @@ func (m *Module) costChanges(ctx context.Context, cc, id, pred string) ([]map[st
 
 func (m *Module) printFields() []crud.Field {
 	return []crud.Field{
-		{Key: "pr_users", Label: "Nutzer (Nutzernummern durch Komma; leer = alle)", Short: "Nutzer", Type: tText, ActionOnly: true},
+		{Key: "pr_users", Label: "Nutzer", Help: "Nutzernummern durch Komma; leer = alle", Short: "Nutzer", Type: tText, ActionOnly: true},
 		{Key: "pr_steps", Label: "Rechenweg der Liegenschaft als Anlage", Short: "Rechenweg", Type: tBool, ActionOnly: true},
-		{Key: "pr_store", Label: "Je Nutzer im DMS ablegen (Dokumentart der Einheit)", Short: "im DMS ablegen", Type: tBool, ActionOnly: true},
+		{Key: "pr_store", Label: "Je Nutzer im DMS ablegen", Help: "Dokumentart der Einheit", Short: "im DMS ablegen", Type: tBool, ActionOnly: true},
 	}
 }
 

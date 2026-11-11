@@ -44,14 +44,14 @@ var infoStatusOptions = []metamodel.Option{{Value: infoComputed, Label: "gerechn
 func infoFields() []crud.Field {
 	g := "Verbrauchsinformation (§ 6a)"
 	return []crud.Field{
-		{Key: "info_keys", Label: "Schlüssel der Verbrauchsinformation (durch Komma, z. B. VE,WW,KW; leer = Verbrauch Heizung und Warmwasser)", Short: "Schlüssel VI", Type: tText, Group: g},
-		{Key: "info_template", Label: "Vorlage (Code|Sprache, Verwendung HEATCOST_INFO; leer = erste der Verwendung)", Short: "Vorlage VI", Type: tText, Group: g},
-		{Key: "info_doc_type", Label: "Dokumentart im DMS (z. B. CONSUMPTION_INFO; leer = Dokumentart der Einzelabrechnung)", Short: "Dokumentart VI", Type: tText, Group: g},
-		{Key: "info_due_days", Label: "Frist in Tagen nach Monatsende (leer = Ende des Folgemonats)", Short: "Frist VI", Type: tNum, Group: g},
-		{Key: "info_cut_percent", Label: "Kürzungsrecht des Mieters in % bei versäumter Information (§ 12 Abs. 1 Nr. 3; leer = 3)", Short: "Kürzung %", Type: tNum, Group: g},
+		{Key: "info_keys", Label: "Schlüssel der Verbrauchsinformation", Help: "Durch Komma, z. B. VE,WW,KW; leer = Verbrauch Heizung und Warmwasser", Short: "Schlüssel VI", Type: tText, Group: g},
+		{Key: "info_template", Label: "Vorlage", Help: "Code|Sprache, Verwendung HEATCOST_INFO; leer = erste der Verwendung", Short: "Vorlage VI", Type: tText, Group: g},
+		{Key: "info_doc_type", Label: "Dokumentart im DMS", Help: "Z. B. CONSUMPTION_INFO; leer = Dokumentart der Einzelabrechnung", Short: "Dokumentart VI", Type: tText, Group: g},
+		{Key: "info_due_days", Label: "Frist in Tagen nach Monatsende", Help: "Leer = Ende des Folgemonats", Short: "Frist VI", Type: tNum, Group: g},
+		{Key: "info_cut_percent", Label: "Kürzungsrecht des Mieters in % bei versäumter Information", Help: "§ 12 Abs. 1 Nr. 3; leer = 3", Short: "Kürzung %", Type: tNum, Group: g},
 		{Key: "info_month", Label: "Monat (MM.JJJJ)", Type: tText, ActionOnly: true, Required: true},
-		{Key: "info_heat_factor", Label: "kWh je Einheit Heizung (leer = aus der letzten Abrechnung)", Type: tNum, ActionOnly: true},
-		{Key: "info_ww_factor", Label: "kWh je m³ Warmwasser (leer = aus der letzten Abrechnung)", Type: tNum, ActionOnly: true},
+		{Key: "info_heat_factor", Label: "kWh je Einheit Heizung", Help: "Leer = aus der letzten Abrechnung", Type: tNum, ActionOnly: true},
+		{Key: "info_ww_factor", Label: "kWh je m³ Warmwasser", Help: "Leer = aus der letzten Abrechnung", Type: tNum, ActionOnly: true},
 	}
 }
 
@@ -83,8 +83,8 @@ func (m *Module) info() *crud.Entity {
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: infoStatusOptions},
 			{Key: "due_on", Label: "Bereitzustellen bis", Short: "Frist", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "provided_on", Label: "Bereitgestellt am", Short: "bereitgestellt", Type: tDate, Listable: true, ReadOnly: true},
-			{Key: "provided_by", Label: "Bereitgestellt (Weg, von)", Type: tText, ReadOnly: true},
-			{Key: "risk", Label: "Kürzungsrisiko bei Versäumnis (€, je Abrechnungsjahr)", Short: "Risiko €", Type: tNum, Listable: true, ReadOnly: true},
+			{Key: "provided_by", Label: "Bereitgestellt", Help: "Weg, von", Type: tText, ReadOnly: true},
+			{Key: "risk", Label: "Kürzungsrisiko bei Versäumnis", Help: "€, je Abrechnungsjahr", Short: "Risiko €", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "cut_percent", Label: "Kürzung %", Type: tNum, ReadOnly: true},
 			{Key: "base_run", Label: "Umrechnung aus Abrechnung", Type: tText, ReadOnly: true},
 			{Key: "heat_factor", Label: "kWh je Einheit Heizung", Type: tNum, ReadOnly: true},
@@ -93,11 +93,11 @@ func (m *Module) info() *crud.Entity {
 			{Key: "message", Label: "Hinweise", Type: tArea, ReadOnly: true},
 			{Key: "created_at", Label: "Gerechnet am", Type: tText, ReadOnly: true},
 			{Key: "created_by", Label: "Gerechnet von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
-			{Key: "overdue", Label: "Überfällig (nicht bereitgestellt, Frist vorbei)", Type: tBool, FilterOnly: true},
-			{Key: "vi_store", Label: "Im DMS ablegen (je Nutzer ein Dokument)", Type: tBool, ActionOnly: true},
-			{Key: "vi_users", Label: "Nur Nutzer (durch Komma; leer = alle)", Type: tText, ActionOnly: true},
+			{Key: "overdue", Label: "Überfällig", Help: "Nicht bereitgestellt, Frist vorbei", Type: tBool, FilterOnly: true},
+			{Key: "vi_store", Label: "Im DMS ablegen", Help: "Je Nutzer ein Dokument", Type: tBool, ActionOnly: true},
+			{Key: "vi_users", Label: "Nur Nutzer", Help: "Durch Komma; leer = alle", Type: tText, ActionOnly: true},
 			{Key: "vi_provided_on", Label: "Bereitgestellt am", Type: tDate, ActionOnly: true, Required: true},
-			{Key: "vi_provided_by", Label: "Wie (z. B. E-Mail an alle Mieter, Mieterportal)", Type: tText, ActionOnly: true, Required: true},
+			{Key: "vi_provided_by", Label: "Wie", Help: "Z. B. E-Mail an alle Mieter, Mieterportal", Type: tText, ActionOnly: true, Required: true},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "nutzer", Title: "Nutzer", Relation: &metamodel.Relation{Object: "HeatCostInfoUser", ForeignKey: "info_id", Match: infoMatch(),
@@ -158,7 +158,7 @@ func (m *Module) infoLine() *crud.Entity {
 			{Key: "prev_year_kwh", Label: "Vorjahresmonat kWh", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "average", Label: "Durchschnittsnutzer", Type: tNum, ReadOnly: true},
 			{Key: "average_kwh", Label: "Durchschnittsnutzer kWh", Type: tNum, Listable: true, ReadOnly: true},
-			{Key: "complete", Label: "Vollständig (Stände für den ganzen Monat)", Short: "vollständig", Type: tBool, Listable: true, ReadOnly: true},
+			{Key: "complete", Label: "Vollständig", Help: "Stände für den ganzen Monat", Short: "vollständig", Type: tBool, Listable: true, ReadOnly: true},
 			{Key: "note", Label: "Hinweis", Type: tText, ReadOnly: true},
 		},
 		Access: access(),

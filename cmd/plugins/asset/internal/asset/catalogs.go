@@ -36,11 +36,11 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 	switch c.Table {
 	case "asset_type":
 		fields = append(fields,
-			crud.Field{Key: "id_prefix", Label: "Kürzel für Objekt-IDs (z. B. AU)", Short: "Kürzel", Type: tText, Required: true, Listable: true},
-			crud.Field{Key: "part_types", Label: "Erlaubte Bestandteile (Objektarten, z. B. REIFEN; leer = keine)", Short: "Bestandteile", Type: tText, Listable: true})
+			crud.Field{Key: "id_prefix", Label: "Kürzel für Objekt-IDs", Help: "Z. B. AU", Short: "Kürzel", Type: tText, Required: true, Listable: true},
+			crud.Field{Key: "part_types", Label: "Erlaubte Bestandteile", Help: "Objektarten, z. B. REIFEN; leer = keine", Short: "Bestandteile", Type: tText, Listable: true})
 	case "asset_role":
 		fields = append(fields,
-			crud.Field{Key: "is_exclusive", Label: "Exklusiv (eine Person je Stichtag)", Short: "Exklusiv", Type: tBool, Listable: true})
+			crud.Field{Key: "is_exclusive", Label: "Exklusiv", Help: "Eine Person je Stichtag", Short: "Exklusiv", Type: tBool, Listable: true})
 	}
 	fields = append(fields,
 		crud.Field{Key: "sort_order", Label: "Reihenfolge", Type: tNum},

@@ -42,11 +42,11 @@ var reminderStatusOptions = []metamodel.Option{
 func reminderTypeFields() []crud.Field {
 	const g = "Zahlungserinnerung"
 	return []crud.Field{
-		{Key: "remind_text", Label: "Beschreibung der Zahlungserinnerung (leer = keine Erinnerung)", Short: "Erinnerung", Type: tText, Group: g},
-		{Key: "remind_lead_days", Label: "Erste Erinnerung … Tage vor der Fälligkeit (negativ = danach)", Short: "Tage vorher", Type: tNum, Group: g},
-		{Key: "remind_repeat_days", Label: "Danach alle … Tage (leer = einmal)", Short: "Abstand", Type: tNum, Group: g},
-		{Key: "remind_max_count", Label: "Höchstens … Erinnerungen (leer = bis bezahlt)", Short: "Anzahl", Type: tNum, Group: g},
-		{Key: "remind_from", Label: "Erinnern für Rechnungen fällig ab (leer beim Eintragen = heute)", Short: "Erinnern ab", Type: tDate, Group: g},
+		{Key: "remind_text", Label: "Beschreibung der Zahlungserinnerung", Help: "Leer = keine Erinnerung", Short: "Erinnerung", Type: tText, Group: g},
+		{Key: "remind_lead_days", Label: "Erste Erinnerung … Tage vor der Fälligkeit", Help: "Negativ = danach", Short: "Tage vorher", Type: tNum, Group: g},
+		{Key: "remind_repeat_days", Label: "Danach alle … Tage", Help: "Leer = einmal", Short: "Abstand", Type: tNum, Group: g},
+		{Key: "remind_max_count", Label: "Höchstens … Erinnerungen", Help: "Leer = bis bezahlt", Short: "Anzahl", Type: tNum, Group: g},
+		{Key: "remind_from", Label: "Erinnern für Rechnungen fällig ab", Help: "Leer beim Eintragen = heute", Short: "Erinnern ab", Type: tDate, Group: g},
 	}
 }
 
@@ -83,7 +83,7 @@ func (m *Module) reminder() *crud.Entity {
 			{Key: "supplier_id", Label: "Lieferant", Type: tText, Listable: true, Lookup: lookupPartner},
 			{Key: "due_date", Label: "Fällig am", Short: "Fällig", Type: tDate, Listable: true},
 			{Key: "seq", Label: "Erinnerung Nr.", Short: "Nr.", Type: tNum, Listable: true},
-			{Key: "description", Label: "Beschreibung (aus der Rechnungsart)", Short: "Beschreibung", Type: tText, Listable: true},
+			{Key: "description", Label: "Beschreibung", Help: "Aus der Rechnungsart", Short: "Beschreibung", Type: tText, Listable: true},
 			{Key: "detail", Label: "Einzelheiten", Type: tText, Listable: true},
 			{Key: "reason", Label: "Entfallen, weil", Type: tText},
 			{Key: "note", Label: "Bemerkung", Type: tText},

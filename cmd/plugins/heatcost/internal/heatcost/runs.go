@@ -36,17 +36,17 @@ func (m *Module) run() *crud.Entity {
 		{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 		{Key: "run_id", Label: "Abrechnung", Short: "Nr.", Type: tText, Listable: true, ReadOnly: true},
 		{Key: "unit_id", Label: "Abrechnungseinheit", Short: "Einheit", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: unitLookup},
-		{Key: "title", Label: "Bezeichnung (leer = Einheit und Zeitraum)", Short: "Bezeichnung", Type: tText, Listable: true, Wide: true},
+		{Key: "title", Label: "Bezeichnung", Help: "Leer = Einheit und Zeitraum", Short: "Bezeichnung", Type: tText, Listable: true, Wide: true},
 		{Key: "period_from", Label: "Abrechnungszeitraum von", Short: "von", Type: tDate, Required: true, Listable: true},
 		{Key: "period_to", Label: "Abrechnungszeitraum bis", Short: "bis", Type: tDate, Required: true, Listable: true},
 		{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: runStatusOptions},
 		{Key: "predecessor", Label: "Korrektur der Abrechnung", Short: "Korrektur von", Type: tText, Listable: true, ReadOnly: true, Lookup: runLookup},
-		{Key: "ww_energy", Label: "Energie für Warmwasser (z. B. kWh der Wärmezähler Warmwasser)", Short: "Energie WW", Type: tNum, Group: "Warmwasser"},
-		{Key: "total_energy", Label: "Gesamtenergie (z. B. kWh laut Brennstoffrechnung)", Short: "Energie gesamt", Type: tNum, Group: "Warmwasser"},
-		{Key: "ww_volume", Label: "Warmwassermenge in m³ (Formel § 9 Abs. 2)", Short: "WW-Menge", Type: tNum, Group: "Warmwasser"},
+		{Key: "ww_energy", Label: "Energie für Warmwasser", Help: "Z. B. kWh der Wärmezähler Warmwasser", Short: "Energie WW", Type: tNum, Group: "Warmwasser"},
+		{Key: "total_energy", Label: "Gesamtenergie", Help: "Z. B. kWh laut Brennstoffrechnung", Short: "Energie gesamt", Type: tNum, Group: "Warmwasser"},
+		{Key: "ww_volume", Label: "Warmwassermenge in m³", Help: "Formel § 9 Abs. 2", Short: "WW-Menge", Type: tNum, Group: "Warmwasser"},
 		{Key: "ww_share", Label: "Warmwasseranteil in % (gerechnet)", Short: "WW-Anteil %", Type: tNum, ReadOnly: true, Group: "Warmwasser"},
-		{Key: "co2_cost", Label: "CO2-Kosten der Liegenschaft in € (laut Brennstoffrechnung; leer = keine CO2-Aufteilung)", Short: "CO2-Kosten", Type: tNum, Group: "CO2-Kosten"},
-		{Key: "co2_kg", Label: "CO2-Emissionen der Liegenschaft in kg (laut Brennstoffrechnung)", Short: "CO2 kg", Type: tNum, Group: "CO2-Kosten"},
+		{Key: "co2_cost", Label: "CO2-Kosten der Liegenschaft in €", Help: "Laut Brennstoffrechnung; leer = keine CO2-Aufteilung", Short: "CO2-Kosten", Type: tNum, Group: "CO2-Kosten"},
+		{Key: "co2_kg", Label: "CO2-Emissionen der Liegenschaft in kg", Help: "Laut Brennstoffrechnung", Short: "CO2 kg", Type: tNum, Group: "CO2-Kosten"},
 		{Key: "co2_kg_m2", Label: "kg CO2 je m² und Jahr (gerechnet)", Short: "kg/m²", Type: tNum, ReadOnly: true, Group: "CO2-Kosten"},
 		{Key: "co2_stage", Label: "Stufe (gerechnet)", Short: "Stufe", Type: tText, ReadOnly: true, Group: "CO2-Kosten"},
 		{Key: "co2_percent", Label: "Anteil Vermieter in % (gerechnet)", Short: "Vermieter %", Type: tNum, ReadOnly: true, Group: "CO2-Kosten"},
@@ -62,8 +62,8 @@ func (m *Module) run() *crud.Entity {
 		crud.Field{Key: "computed_at", Label: "Gerechnet am", Type: tText, ReadOnly: true, Group: "Ergebnis"},
 		crud.Field{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
 		crud.Field{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
-		crud.Field{Key: "st_user", Label: "Nutzer (Nutzernummer; leer = alle)", Short: "Nutzer", Type: tText, ActionOnly: true},
-		crud.Field{Key: "co_title", Label: "Bezeichnung der Korrektur (leer = „Korrektur …“)", Short: "Bezeichnung", Type: tText, ActionOnly: true})
+		crud.Field{Key: "st_user", Label: "Nutzer", Help: "Nutzernummer; leer = alle", Short: "Nutzer", Type: tText, ActionOnly: true},
+		crud.Field{Key: "co_title", Label: "Bezeichnung der Korrektur", Help: "Leer = „Korrektur …“", Short: "Bezeichnung", Type: tText, ActionOnly: true})
 	fields = append(fields, m.printFields()...)
 	return &crud.Entity{
 		Object: "HeatCostRun", Title: "Abrechnungen", Icon: "icon-file-text", Table: "heatcost__run", Section: "Heizkosten",
@@ -273,15 +273,15 @@ func (m *Module) costLine() *crud.Entity {
 		[]string{"cost_group", "allocation"}, []crud.Field{
 			{Key: "line_no", Label: "Zeile", Type: tNum, ReadOnly: true, Listable: true},
 			{Key: "cost_kind", Label: "Kostenart", Short: "Art", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("HeatCostKind")},
-			{Key: "text", Label: "Ausweistext (leer = Text der Kostenart)", Short: "Text", Type: tText, Listable: true, Wide: true},
+			{Key: "text", Label: "Ausweistext", Help: "Leer = Text der Kostenart", Short: "Text", Type: tText, Listable: true, Wide: true},
 			{Key: "amount", Label: "Betrag in € (Gutschrift negativ)", Short: "Betrag", Type: tNum, Required: true, Listable: true},
-			{Key: "cost_group", Label: "Kostengruppe (leer = laut Kostenart)", Short: "Gruppe", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostGroup")},
-			{Key: "allocation", Label: "Aufteilung (leer = laut Kostenart)", Short: "Aufteilung", Type: tSel, Listable: true, Options: allocationOptions},
-			{Key: "key_code", Label: "Schlüssel (leer = laut Kostenart)", Short: "Schlüssel", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostKey")},
-			{Key: "scope", Label: "Nur Nutzergruppe (leer = ganze Liegenschaft)", Short: "Gruppe/Bereich", Type: tText, Listable: true},
-			{Key: "ww_percent", Label: "Warmwasseranteil in % (leer = laut Kostenart bzw. Abrechnung)", Short: "WW %", Type: tNum, Listable: true},
-			{Key: "user_no", Label: "Nutzer (bei direkter Zuordnung)", Short: "Nutzer", Type: tText, Listable: true},
-			{Key: "invoice_ref", Label: "Beleg (z. B. Rechnung vom 31.12.2025, 377.702 kWh)", Short: "Beleg", Type: tText},
+			{Key: "cost_group", Label: "Kostengruppe", Help: "Leer = laut Kostenart", Short: "Gruppe", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostGroup")},
+			{Key: "allocation", Label: "Aufteilung", Help: "Leer = laut Kostenart", Short: "Aufteilung", Type: tSel, Listable: true, Options: allocationOptions},
+			{Key: "key_code", Label: "Schlüssel", Help: "Leer = laut Kostenart", Short: "Schlüssel", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostKey")},
+			{Key: "scope", Label: "Nur Nutzergruppe", Help: "Leer = ganze Liegenschaft", Short: "Gruppe/Bereich", Type: tText, Listable: true},
+			{Key: "ww_percent", Label: "Warmwasseranteil in %", Help: "Leer = laut Kostenart bzw. Abrechnung", Short: "WW %", Type: tNum, Listable: true},
+			{Key: "user_no", Label: "Nutzer", Help: "Bei direkter Zuordnung", Short: "Nutzer", Type: tText, Listable: true},
+			{Key: "invoice_ref", Label: "Beleg", Help: "Z. B. Rechnung vom 31.12.2025, 377.702 kWh", Short: "Beleg", Type: tText},
 			{Key: "sort_order", Label: "Reihenfolge", Short: "Reihenf.", Type: tNum},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 		}, m.checkCostLine)
@@ -407,8 +407,8 @@ func (m *Module) basis() *crud.Entity {
 	return m.lineEntity("HeatCostBasis", "Verteilungsgrößen", "basis", []string{"key_code", "scope"}, "company_code, run_id, key_code, scope",
 		[]string{"key_code"}, []crud.Field{
 			{Key: "key_code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("HeatCostKey")},
-			{Key: "scope", Label: "Nutzergruppe (* bzw. leer = ganze Liegenschaft)", Short: "Gruppe", Type: tText, Listable: true, Immutable: true},
-			{Key: "total", Label: "Summe aller Nutzer (laut Messdienst bzw. Liegenschaft; ohne Eintrag = Summe der erfassten Nutzer)", Short: "Summe", Type: tNum, Required: true, Listable: true},
+			{Key: "scope", Label: "Nutzergruppe", Help: "* bzw. leer = ganze Liegenschaft", Short: "Gruppe", Type: tText, Listable: true, Immutable: true},
+			{Key: "total", Label: "Summe aller Nutzer", Help: "Laut Messdienst bzw. Liegenschaft; ohne Eintrag = Summe der erfassten Nutzer", Short: "Summe", Type: tNum, Required: true, Listable: true},
 			{Key: "note", Label: "Bemerkung (Herkunft)", Short: "Bemerkung", Type: tText, Listable: true},
 		}, func(ctx context.Context, unit string, rec, old crud.Record) error {
 			cc := crud.Str(rec["company_code"])
@@ -438,8 +438,8 @@ func (m *Module) value() *crud.Entity {
 			{Key: "user_no", Label: "Nutzer", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "key_code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("HeatCostKey")},
 			{Key: "value", Label: "Wert", Type: tNum, Required: true, Listable: true},
-			{Key: "source", Label: "Herkunft (Eingabe bleibt beim Übernehmen erhalten)", Short: "Herkunft", Type: tSel, Listable: true, ReadOnly: true, Options: valueSourceOptions},
-			{Key: "note", Label: "Bemerkung (z. B. Zähler, Stände)", Short: "Bemerkung", Type: tText, Listable: true},
+			{Key: "source", Label: "Herkunft", Help: "Eingabe bleibt beim Übernehmen erhalten", Short: "Herkunft", Type: tSel, Listable: true, ReadOnly: true, Options: valueSourceOptions},
+			{Key: "note", Label: "Bemerkung", Help: "Z. B. Zähler, Stände", Short: "Bemerkung", Type: tText, Listable: true},
 		}, func(ctx context.Context, unit string, rec, old crud.Record) error {
 			cc := crud.Str(rec["company_code"])
 			if err := m.checkKey(ctx, cc, rec); err != nil {
@@ -510,7 +510,7 @@ func (m *Module) result() *crud.Entity {
 			{Key: "value", Label: "Wert des Nutzers", Short: "Wert", Type: tNum, Listable: true},
 			{Key: "unit", Label: "Einheit", Type: tText, Listable: true},
 			{Key: "factor", Label: "Nutzungsanteil (Nutzerwechsel)", Short: "Nutzungsanteil", Type: tNum, Listable: true},
-			{Key: "factor_text", Label: "Nutzungsanteil (Gradtage bzw. Tage)", Short: "Zeitfaktor", Type: tText, Listable: true},
+			{Key: "factor_text", Label: "Nutzungsanteil", Help: "Gradtage bzw. Tage", Short: "Zeitfaktor", Type: tText, Listable: true},
 			{Key: "share", Label: "Anteil in %", Short: "Anteil %", Type: tNum, Listable: true},
 			{Key: "amount", Label: "Betrag", Type: tNum, Listable: true},
 			{Key: "apportionable", Label: "Auf Mieter umlegbar", Short: "Umlegbar", Type: tBool},

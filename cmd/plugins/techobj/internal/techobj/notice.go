@@ -53,9 +53,9 @@ func (m *Module) checkNoticeType(ctx context.Context, rec crud.Record) error {
 
 // noticeFields: Eingaben der Aktion am Messpunkt.
 var noticeFields = []crud.Field{
-	{Key: "nt_type", Label: "Mitteilungsart (leer = erste)", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechNoticeType")},
-	{Key: "nt_date", Label: "Ablesedatum (leer = letzte Ablesung)", Type: tDate, ActionOnly: true},
-	{Key: "nt_final", Label: "Endgültig: im DMS ablegen und an den Ablesungen vermerken (sonst nur Vorschau)", Type: tBool, ActionOnly: true},
+	{Key: "nt_type", Label: "Mitteilungsart", Help: "Leer = erste", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechNoticeType")},
+	{Key: "nt_date", Label: "Ablesedatum", Help: "Leer = letzte Ablesung", Type: tDate, ActionOnly: true},
+	{Key: "nt_final", Label: "Endgültig: im DMS ablegen und an den Ablesungen vermerken", Help: "Sonst nur Vorschau", Type: tBool, ActionOnly: true},
 }
 
 func (m *Module) noticeAction() crud.Action {

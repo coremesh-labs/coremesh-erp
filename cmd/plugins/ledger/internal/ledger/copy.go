@@ -19,10 +19,10 @@ import (
 // danach in der Vorerfassung ändern; gebucht wird erst mit „Buchen“.
 
 var copyFields = []crud.Field{
-	{Key: "copy_posting_date", Label: "Buchungsdatum der Kopie (leer = Stichtag)", Type: tDate, ActionOnly: true},
-	{Key: "copy_document_date", Label: "Belegdatum der Kopie (leer = Buchungsdatum)", Type: tDate, ActionOnly: true},
-	{Key: "copy_header_text", Label: "Belegkopftext der Kopie (leer = wie Vorlage)", Type: tText, ActionOnly: true},
-	{Key: "copy_reference", Label: "Referenz der Kopie (z. B. Belegnummer der Quittung)", Type: tText, ActionOnly: true},
+	{Key: "copy_posting_date", Label: "Buchungsdatum der Kopie", Help: "Leer = Stichtag", Type: tDate, ActionOnly: true},
+	{Key: "copy_document_date", Label: "Belegdatum der Kopie", Help: "Leer = Buchungsdatum", Type: tDate, ActionOnly: true},
+	{Key: "copy_header_text", Label: "Belegkopftext der Kopie", Help: "Leer = wie Vorlage", Type: tText, ActionOnly: true},
+	{Key: "copy_reference", Label: "Referenz der Kopie", Help: "Z. B. Belegnummer der Quittung", Type: tText, ActionOnly: true},
 }
 
 func copyAction(handle func(context.Context, sdk.Request) (sdk.Response, error)) crud.Action {

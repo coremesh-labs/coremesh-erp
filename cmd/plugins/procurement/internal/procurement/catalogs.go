@@ -50,14 +50,14 @@ func (m *Module) invoiceType() *crud.Entity {
 	e := m.catalog("InvoiceType", "Rechnungsarten", "procurement__invoice_type", catalogFields(append([]crud.Field{
 		{Key: "document_type", Label: "Belegart im Hauptbuch", Short: "Belegart", Type: tText, Required: true, Listable: true, Lookup: docType},
 		{Key: "credit_document_type", Label: "Belegart bei Gutschrift (negativer Saldo)", Type: tText, Required: true, Lookup: docType},
-		{Key: "supplier_role", Label: "Rolle des Lieferanten (Partnermodul, Finanzrolle)", Short: "Rolle", Type: tText, Required: true, Listable: true,
+		{Key: "supplier_role", Label: "Rolle des Lieferanten", Help: "Partnermodul, Finanzrolle", Short: "Rolle", Type: tText, Required: true, Listable: true,
 			Lookup: &metamodel.Lookup{Object: "PartnerRoleType", ValueField: "code", LabelFields: []string{"description"}}},
-		{Key: "range_key", Label: "Nummernkreis (Intervallschlüssel; leer = Schlüssel)", Type: tText},
-		{Key: "auto_post", Label: "Automatisch ins Hauptbuch buchen (sonst bleibt die geprüfte Vorerfassung offen)", Short: "Autom. buchen", Type: tBool, Listable: true},
+		{Key: "range_key", Label: "Nummernkreis", Help: "Intervallschlüssel; leer = Schlüssel", Type: tText},
+		{Key: "auto_post", Label: "Automatisch ins Hauptbuch buchen", Help: "Sonst bleibt die geprüfte Vorerfassung offen", Short: "Autom. buchen", Type: tBool, Listable: true},
 		{Key: "service_period_required", Label: "Leistungszeitraum Pflicht bei umlagefähigen Kostenarten (Nebenkostenabrechnung)", Type: tBool},
-		{Key: "auto_balance", Label: "Soll und Haben ausgleichen (Position → Rechnungsbetrag, Rechnungsbetrag → Differenzposition)", Short: "Ausgleich", Type: tBool, Listable: true},
-		{Key: "tax_tolerance", Label: "Rundungsdifferenz der Umsatzsteuer bis (Betrag, z. B. 0,05; gleicht die Steuerzeile aus)", Type: tText},
-		{Key: "transfer_purpose", Label: "Verwendungszweck der Überweisung ({reference} Rechnungsnr., {customer} Kundennr., {project} Projektnr., {payment} Zahlungsnr., {date} Datum, {invoice} eigene Nr.; [Text] entfällt, wenn ein Platzhalter darin leer ist; leer = [{payment} ]Rechnung {reference}[ Kunde {customer}][ Projekt {project}] vom {date})", Short: "Verwendungszweck", Type: tText},
+		{Key: "auto_balance", Label: "Soll und Haben ausgleichen", Help: "Position → Rechnungsbetrag, Rechnungsbetrag → Differenzposition", Short: "Ausgleich", Type: tBool, Listable: true},
+		{Key: "tax_tolerance", Label: "Rundungsdifferenz der Umsatzsteuer bis", Help: "Betrag, z. B. 0,05; gleicht die Steuerzeile aus", Type: tText},
+		{Key: "transfer_purpose", Label: "Verwendungszweck der Überweisung", Help: "{reference} Rechnungsnr., {customer} Kundennr., {project} Projektnr., {payment} Zahlungsnr., {date} Datum, {invoice} eigene Nr.; [Text] entfällt, wenn ein Platzhalter darin leer ist; leer = [{payment} ]Rechnung {reference}[ Kunde {customer}][ Projekt {project}] vom {date}", Short: "Verwendungszweck", Type: tText},
 	}, reminderTypeFields()...)...), func(_ context.Context, rec crud.Record) error {
 		defaults(rec, map[string]any{"auto_post": false, "service_period_required": false, "auto_balance": true, "tax_tolerance": "0.05"})
 		tol := strings.ReplaceAll(strings.TrimSpace(crud.Str(rec["tax_tolerance"])), ",", ".")

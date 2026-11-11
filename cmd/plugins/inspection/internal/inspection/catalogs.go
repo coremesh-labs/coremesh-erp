@@ -48,22 +48,22 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 	switch c.Table {
 	case "protocol_type":
 		fields = append(fields,
-			crud.Field{Key: "id_prefix", Label: "Kürzel der Nummern (z. B. UA → UA-2026-0001)", Short: "Kürzel", Type: tText, Required: true, Listable: true},
-			crud.Field{Key: "contract_types", Label: "Vertragsarten (durch Komma, z. B. MV,GM; leer = ohne Vertrag)", Short: "Verträge", Type: tText, Listable: true},
+			crud.Field{Key: "id_prefix", Label: "Kürzel der Nummern", Help: "Z. B. UA → UA-2026-0001", Short: "Kürzel", Type: tText, Required: true, Listable: true},
+			crud.Field{Key: "contract_types", Label: "Vertragsarten", Help: "Durch Komma, z. B. MV,GM; leer = ohne Vertrag", Short: "Verträge", Type: tText, Listable: true},
 			crud.Field{Key: "with_rooms", Label: "Räume und Bauteile aus dem Raumbuch", Short: "Räume", Type: tBool, Listable: true},
 			crud.Field{Key: "with_meters", Label: "Zählerstände aus den technischen Objekten", Short: "Zähler", Type: tBool, Listable: true},
-			crud.Field{Key: "reading_type", Label: "Ableseart der Zählerstände beim Abschluss (z. B. HANDOVER; leer = nicht buchen)", Short: "Ableseart", Type: tText},
-			crud.Field{Key: "template", Label: "Vorlage (Code|Sprache, Verwendung PROTOCOL_SHEET; leer = erste der Verwendung)", Short: "Vorlage", Type: tText},
-			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS (z. B. REPORT; leer = nicht ablegen)", Short: "Dokumentart", Type: tText},
-			crud.Field{Key: "defect_process_type", Label: "Vorgangsart für Mängel (z. B. SCHADEN; leer = kein Vorgang)", Short: "Mängel als", Type: tText},
+			crud.Field{Key: "reading_type", Label: "Ableseart der Zählerstände beim Abschluss", Help: "Z. B. HANDOVER; leer = nicht buchen", Short: "Ableseart", Type: tText},
+			crud.Field{Key: "template", Label: "Vorlage", Help: "Code|Sprache, Verwendung PROTOCOL_SHEET; leer = erste der Verwendung", Short: "Vorlage", Type: tText},
+			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. REPORT; leer = nicht ablegen", Short: "Dokumentart", Type: tText},
+			crud.Field{Key: "defect_process_type", Label: "Vorgangsart für Mängel", Help: "Z. B. SCHADEN; leer = kein Vorgang", Short: "Mängel als", Type: tText},
 			crud.Field{Key: "intro", Label: "Einleitung im Protokoll", Type: tArea},
 			crud.Field{Key: "closing", Label: "Schluss vor den Unterschriften", Type: tArea})
 	case "condition":
-		fields = append(fields, crud.Field{Key: "is_defect", Label: "Mangel (Mängelliste, Vorgang)", Short: "Mangel", Type: tBool, Listable: true})
+		fields = append(fields, crud.Field{Key: "is_defect", Label: "Mangel", Help: "Mängelliste, Vorgang", Short: "Mangel", Type: tBool, Listable: true})
 	case "checklist_item":
 		fields = append(fields,
 			crud.Field{Key: "kind", Label: "Erfassung", Type: tSel, Listable: true, Options: kindOptions},
-			crud.Field{Key: "protocol_types", Label: "Für Protokollarten (durch Komma; leer = alle)", Short: "Arten", Type: tText, Listable: true},
+			crud.Field{Key: "protocol_types", Label: "Für Protokollarten", Help: "Durch Komma; leer = alle", Short: "Arten", Type: tText, Listable: true},
 			crud.Field{Key: "hint", Label: "Hinweis im Formular", Short: "Hinweis", Type: tText})
 	case "participant_role":
 		fields = append(fields,
