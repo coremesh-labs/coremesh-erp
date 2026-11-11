@@ -200,7 +200,16 @@ func (m *Module) decorateMessage(ctx context.Context, rec crud.Record) error {
 	if err != nil || row == nil {
 		return err
 	}
-	obj, act, ok := strings.Cut(strings.TrimSpace(crud.Str(row[0])), ".")
+	call := strings.TrimSpace(crud.Str(row[0]))
+	if call == "" {
+		// leer = Vorschlag der mitgelieferten Art (gilt so auch für Arten, die es schon vor 0.20.0 gab)
+		for _, d := range msgTypeDefaults {
+			if d["code"] == crud.Str(rec["art"]) {
+				call = crud.Str(d["follow_up"])
+			}
+		}
+	}
+	obj, act, ok := strings.Cut(call, ".")
 	if !ok || obj == "" || act == "" {
 		return nil // kein Verbleib hinterlegt („-“ bzw. leer)
 	}
@@ -229,13 +238,6 @@ func (m *Module) setupMessageTypes(ctx context.Context, cc string) (int, error) 
 			return 0, err
 		}
 		if row != nil {
-			// seit 0.20.0: vorhandenen Arten den Vorschlag für den Verbleib nachtragen
-			if d["follow_up"] != nil {
-				if _, err := m.db.Exec(ctx, "UPDATE export__message_type SET follow_up = ? WHERE company_code = ? AND code = ? AND (follow_up IS NULL OR follow_up = '')",
-					d["follow_up"], cc, d["code"]); err != nil {
-					return 0, err
-				}
-			}
 			continue
 		}
 		fromApp, _ := d["from_app"].(bool)
