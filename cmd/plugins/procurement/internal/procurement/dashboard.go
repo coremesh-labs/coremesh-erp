@@ -264,6 +264,8 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	// Erinnerungen wie beim Öffnen ihrer Liste erst ermitteln – sonst zählen bezahlte mit.
+	m.refreshReminders(ctx)
 	reminders, _, err := count(invoiceObject, `SELECT company_code, COUNT(*) FROM procurement__invoice_reminder WHERE status = ? GROUP BY company_code`, remOpen)
 	if err != nil {
 		return sdk.Response{}, err
