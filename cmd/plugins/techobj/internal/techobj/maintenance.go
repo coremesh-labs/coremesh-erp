@@ -33,11 +33,11 @@ func (m *Module) maintenance() *crud.Entity {
 			{Key: "equipment_id", Label: "Technisches Objekt", Short: "Objekt", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: equipmentLookup},
 			{Key: "maintenance_type", Label: "Wartungs- bzw. Prüfart", Short: "Art", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("TechMaintenanceType")},
 			{Key: "done_on", Label: "Durchgeführt am", Short: "Am", Type: tDate, Required: true, Listable: true, Immutable: true},
-			{Key: "performed_by", Label: "Durchgeführt von (Firma, Prüfer)", Short: "Von", Type: tText, Listable: true},
+			{Key: "performed_by", Label: "Durchgeführt von", Help: "Firma, Prüfer", Short: "Von", Type: tText, Listable: true},
 			{Key: "partner_id", Label: "Geschäftspartner (Firma)", Short: "Partner", Type: tText,
 				Lookup: &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"name1", "name2"}}},
-			{Key: "result", Label: "Ergebnis (z. B. ohne Mängel, Mängel behoben, Nachprüfung)", Short: "Ergebnis", Type: tText, Listable: true},
-			{Key: "next_due", Label: "Nächste Fälligkeit (leer = nach dem Abstand der Art)", Short: "Nächste", Type: tDate, Listable: true},
+			{Key: "result", Label: "Ergebnis", Help: "Z. B. ohne Mängel, Mängel behoben, Nachprüfung", Short: "Ergebnis", Type: tText, Listable: true},
+			{Key: "next_due", Label: "Nächste Fälligkeit", Help: "Leer = nach dem Abstand der Art", Short: "Nächste", Type: tDate, Listable: true},
 			{Key: "process_id", Label: "Vorgang", Type: tText},
 			{Key: "note", Label: "Bemerkung", Type: tArea},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
@@ -178,8 +178,8 @@ func (m *Module) maintenanceText(ctx context.Context, cc, eq string) (string, er
 }
 
 var orderFields = []crud.Field{
-	{Key: "mo_type", Label: "Wartungs- bzw. Prüfart (leer = die nächste fällige)", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechMaintenanceType")},
-	{Key: "mo_note", Label: "Hinweis für den Vorgang (z. B. Termin mit Mieter abstimmen)", Type: tArea, ActionOnly: true},
+	{Key: "mo_type", Label: "Wartungs- bzw. Prüfart", Help: "Leer = die nächste fällige", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechMaintenanceType")},
+	{Key: "mo_note", Label: "Hinweis für den Vorgang", Help: "Z. B. Termin mit Mieter abstimmen", Type: tArea, ActionOnly: true},
 }
 
 func (m *Module) orderMaintenanceAction() crud.Action {
@@ -258,7 +258,7 @@ func (m *Module) orderMaintenance(ctx context.Context, req sdk.Request) (sdk.Res
 
 var overviewFields = []crud.Field{
 	{Key: "ov_company", Label: "Buchungskreis", Type: tText, ActionOnly: true, Lookup: lookupCC},
-	{Key: "ov_days", Label: "Vorschau in Tagen (leer = 90)", Type: tNum, ActionOnly: true},
+	{Key: "ov_days", Label: "Vorschau in Tagen", Help: "Leer = 90", Type: tNum, ActionOnly: true},
 }
 
 func (m *Module) overviewAction() crud.Action {

@@ -78,13 +78,13 @@ var (
 
 func (m *Module) clauseSet() *crud.Entity {
 	e := m.catalog(clauseSetObject, "Klauselsets", "contract__clause_set", catalogFields(
-		crud.Field{Key: "contract_types", Label: "Vertragsarten (Komma-Liste, z. B. MV,GM; leer = alle)", Short: "Vertragsarten", Type: tText, Listable: true},
-		crud.Field{Key: "title", Label: "Titel des Dokuments (z. B. Mietvertrag)", Short: "Titel", Type: tText, Listable: true},
-		crud.Field{Key: "template", Label: "Vorlage für das PDF (Verwendung CONTRACT_DOCUMENT; Vorschlag beim Drucken)", Short: "Vorlage", Type: tText,
+		crud.Field{Key: "contract_types", Label: "Vertragsarten", Help: "Komma-Liste, z. B. MV,GM; leer = alle", Short: "Vertragsarten", Type: tText, Listable: true},
+		crud.Field{Key: "title", Label: "Titel des Dokuments", Help: "Z. B. Mietvertrag", Short: "Titel", Type: tText, Listable: true},
+		crud.Field{Key: "template", Label: "Vorlage für das PDF", Help: "Verwendung CONTRACT_DOCUMENT; Vorschlag beim Drucken", Short: "Vorlage", Type: tText,
 			Lookup: &metamodel.Lookup{Object: "TemplateDefinition", ValueField: "code", LabelFields: []string{"name"}}},
-		crud.Field{Key: "own_label", Label: "Bezeichnung unserer Partei (z. B. Vermieter)", Short: "Unsere Partei", Type: tText},
-		crud.Field{Key: "own_roles", Label: "Unsere Partei: Rollen am Objekt in dieser Reihenfolge (z. B. OWNER,MANAGER; leer = Partner des Buchungskreises)", Type: tText},
-		crud.Field{Key: "partner_label", Label: "Bezeichnung der Vertragspartner (z. B. Mieter)", Short: "Partner", Type: tText},
+		crud.Field{Key: "own_label", Label: "Bezeichnung unserer Partei", Help: "Z. B. Vermieter", Short: "Unsere Partei", Type: tText},
+		crud.Field{Key: "own_roles", Label: "Unsere Partei: Rollen am Objekt in dieser Reihenfolge", Help: "Z. B. OWNER,MANAGER; leer = Partner des Buchungskreises", Type: tText},
+		crud.Field{Key: "partner_label", Label: "Bezeichnung der Vertragspartner", Help: "Z. B. Mieter", Short: "Partner", Type: tText},
 	), func(_ context.Context, rec crud.Record) error {
 		var types []string
 		for _, t := range strings.Split(crud.Str(rec["contract_types"]), ",") {
@@ -121,19 +121,19 @@ func (m *Module) clause() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "set_code", Label: "Klauselset", Short: "Set", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup(clauseSetObject)},
-			{Key: "clause_key", Label: "Schlüssel (für Verweise {ref:…}; A–Z, 0–9, _)", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
-			{Key: "paragraph", Label: "Paragraph (Verschieben = Nummer ändern)", Short: "§", Type: tNum, Required: true, Listable: true},
-			{Key: "subsection", Label: "Absatz (0 = allgemeiner Text des Paragraphen; gleiche Nummer = derselbe Absatz)", Short: "Abs.", Type: tNum, Listable: true},
-			{Key: "sort_order", Label: "Reihenfolge im Absatz (bei gleicher Absatznummer; gleiche Reihenfolge = nach Schlüssel)", Short: "Rf.", Type: tNum, Listable: true},
-			{Key: "title", Label: "Titel (bei Absatz 0 die Überschrift des Paragraphen)", Short: "Titel", Type: tText, Listable: true, Wide: true},
+			{Key: "clause_key", Label: "Schlüssel", Help: "Für Verweise {ref:…}; A–Z, 0–9, _", Short: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
+			{Key: "paragraph", Label: "Paragraph", Help: "Verschieben = Nummer ändern", Short: "§", Type: tNum, Required: true, Listable: true},
+			{Key: "subsection", Label: "Absatz", Help: "0 = allgemeiner Text des Paragraphen; gleiche Nummer = derselbe Absatz", Short: "Abs.", Type: tNum, Listable: true},
+			{Key: "sort_order", Label: "Reihenfolge im Absatz", Help: "Bei gleicher Absatznummer; gleiche Reihenfolge = nach Schlüssel", Short: "Rf.", Type: tNum, Listable: true},
+			{Key: "title", Label: "Titel", Help: "Bei Absatz 0 die Überschrift des Paragraphen", Short: "Titel", Type: tText, Listable: true, Wide: true},
 			{Key: "text", Label: "Text (Markdown: **fett**, *kursiv*, Listen mit - / 1. / a), Tabellenzeilen | a | b |; Platzhalter {quelle:feld})", Short: "Text", Type: tArea, Wide: true, Listable: true},
-			{Key: "cond_source", Label: "Bedingung: Quelle (leer = immer)", Short: "Quelle", Type: tSel, Options: condSourceOptions, Group: "Bedingung", Trigger: true},
+			{Key: "cond_source", Label: "Bedingung: Quelle", Help: "Leer = immer", Short: "Quelle", Type: tSel, Options: condSourceOptions, Group: "Bedingung", Trigger: true},
 			{Key: "cond_name", Label: "Bedingung: Tag, Feld, Konditionsart bzw. Textkategorie", Short: "Name", Type: tText, Group: "Bedingung"},
-			{Key: "cond_values", Label: "Bedingung: Werte (Komma-Liste; leer = vorhanden)", Short: "Werte", Type: tText, Group: "Bedingung"},
+			{Key: "cond_values", Label: "Bedingung: Werte", Help: "Komma-Liste; leer = vorhanden", Short: "Werte", Type: tText, Group: "Bedingung"},
 			{Key: "cond_negate", Label: "Bedingung muss NICHT erfüllt sein", Short: "nicht", Type: tBool, Group: "Bedingung"},
 			{Key: "condition", Label: "Bedingung", Type: tText, Listable: true, Virtual: true},
 			{Key: "rating", Label: "Bewertung", Type: tSel, Listable: true, Options: ratingOptions, Group: "Bewertung"},
-			{Key: "note", Label: "Hinweis / Bearbeitungshinweis (wird nicht gedruckt)", Short: "Hinweis", Type: tArea, Group: "Bewertung"},
+			{Key: "note", Label: "Hinweis / Bearbeitungshinweis", Help: "Wird nicht gedruckt", Short: "Hinweis", Type: tArea, Group: "Bewertung"},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
 			{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},

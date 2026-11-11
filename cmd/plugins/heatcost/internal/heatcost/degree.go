@@ -76,7 +76,7 @@ func (m *Module) degreeDay() *crud.Entity {
 			{Key: "year", Label: "Jahr", Type: tNum, Required: true, Listable: true, Immutable: true},
 			{Key: "month", Label: "Monat (1–12)", Short: "Monat", Type: tNum, Required: true, Listable: true, Immutable: true},
 			{Key: "promille", Label: "Gradtagszahl in Promille des Jahres", Short: "Promille", Type: tNum, Required: true, Listable: true},
-			{Key: "note", Label: "Bemerkung (z. B. Quelle)", Short: "Bemerkung", Type: tText, Listable: true},
+			{Key: "note", Label: "Bemerkung", Help: "Z. B. Quelle", Short: "Bemerkung", Type: tText, Listable: true},
 		},
 		Access:      &crud.Access{Records: true, CompanyCode: "company_code"},
 		CheckRecord: checkWrite("HeatCostDegreeTable"),

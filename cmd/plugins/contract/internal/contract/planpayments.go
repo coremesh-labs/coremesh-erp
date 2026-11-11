@@ -36,7 +36,7 @@ func (m *Module) planPayment() *crud.Entity {
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "contract_id", Label: "Vertrag", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: contractLookup},
 			{Key: "period_from", Label: "Wirtschaftsplan (Wirtschaftsjahr von)", Type: tDate, Required: true, Listable: true, Immutable: true},
-			{Key: "condition_type", Label: "Konditionsgegenstand (z. B. Hausgeld, Rücklage)", Short: "Gegenstand", Type: tText, Required: true, Listable: true,
+			{Key: "condition_type", Label: "Konditionsgegenstand", Help: "Z. B. Hausgeld, Rücklage", Short: "Gegenstand", Type: tText, Required: true, Listable: true,
 				Immutable: true, Lookup: lookupConditionTypeOfContract},
 			{Key: "amount", Label: "Monatlich laut Plan", Short: "monatlich", Type: tText, Required: true, Listable: true},
 			{Key: "note", Label: "Bemerkung", Type: tText, Listable: true},

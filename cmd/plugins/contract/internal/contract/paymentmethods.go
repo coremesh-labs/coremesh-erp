@@ -39,10 +39,10 @@ var paymentMethodLookup = &metamodel.Lookup{Object: paymentMethodObject, ValueFi
 
 func (m *Module) paymentMethod() *crud.Entity {
 	e := m.catalog(paymentMethodObject, "Zahlwege", "contract__payment_method", catalogFields(
-		crud.Field{Key: "uses_mandate", Label: "Lastschrift mit Mandat (Mandatsfelder am Vertrag, Prüfung der Abbuchungen im Bankmodul)",
+		crud.Field{Key: "uses_mandate", Label: "Lastschrift mit Mandat", Help: "Mandatsfelder am Vertrag, Prüfung der Abbuchungen im Bankmodul",
 			Short: "Mandat", Type: tBool, Listable: true},
-		crud.Field{Key: "standing_order", Label: "Dauerauftrag (die Bank führt aus; bei Betragsänderung anpassen)", Short: "Dauerauftrag", Type: tBool, Listable: true},
-		crud.Field{Key: "self_transfer", Label: "Selbst überweisen (je Fälligkeit)", Short: "selbst", Type: tBool, Listable: true},
+		crud.Field{Key: "standing_order", Label: "Dauerauftrag", Help: "Die Bank führt aus; bei Betragsänderung anpassen", Short: "Dauerauftrag", Type: tBool, Listable: true},
+		crud.Field{Key: "self_transfer", Label: "Selbst überweisen", Help: "Je Fälligkeit", Short: "selbst", Type: tBool, Listable: true},
 		crud.Field{Key: "note", Label: "Bemerkung", Type: tArea},
 	), func(_ context.Context, rec crud.Record) error {
 		defaults(rec, map[string]any{"uses_mandate": false, "standing_order": false, "self_transfer": false, "sort_order": 0})

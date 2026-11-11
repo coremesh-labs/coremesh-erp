@@ -166,9 +166,9 @@ func (m *Module) module() *crud.Entity {
 		Filters: []string{"company_code", "origin"}, Search: []string{"module_id", "name"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
-			{Key: "module_id", Label: "Modul (id im Manifest, z. B. explorer)", Short: "Modul", Type: tText, Required: true, Listable: true, Immutable: true},
-			{Key: "name", Label: "Bezeichnung (aus dem Manifest)", Short: "Bezeichnung", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "all_roles", Label: "Für alle Teilnehmer (sonst nur die Rollen unten)", Short: "alle", Type: tBool, Listable: true},
+			{Key: "module_id", Label: "Modul", Help: "Id im Manifest, z. B. explorer", Short: "Modul", Type: tText, Required: true, Listable: true, Immutable: true},
+			{Key: "name", Label: "Bezeichnung", Help: "Aus dem Manifest", Short: "Bezeichnung", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "all_roles", Label: "Für alle Teilnehmer", Help: "Sonst nur die Rollen unten", Short: "alle", Type: tBool, Listable: true},
 			{Key: "note", Label: "Bemerkung", Type: tText},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -183,7 +183,7 @@ func (m *Module) module() *crud.Entity {
 			{Key: "package_sha", Label: "Prüfsumme des Pakets (SHA-256)", Type: tText, ReadOnly: true, Group: "Paket"},
 			{Key: "uploaded_at", Label: "Hochgeladen am", Type: tText, ReadOnly: true, Group: "Paket"},
 			{Key: "uploaded_by", Label: "Hochgeladen von", Type: tText, ReadOnly: true, Group: "Paket", Lookup: crud.LookupUser},
-			{Key: "upload_file", Label: "Modulpaket (zip mit manifest.json)", Type: tFile, Required: true, ActionOnly: true, Binary: true},
+			{Key: "upload_file", Label: "Modulpaket", Help: "Zip mit manifest.json", Type: tFile, Required: true, ActionOnly: true, Binary: true},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "rollen", Title: "Rollen, die das Modul bekommen", Relation: &metamodel.Relation{Object: moduleRoleObject, ForeignKey: "module_id",

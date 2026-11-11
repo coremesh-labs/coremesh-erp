@@ -108,7 +108,7 @@ func (m *Module) fiscalPeriod() *crud.Entity {
 			{Key: "id", Label: "ID", Type: tText, ReadOnly: true},
 			{Key: "company_code_id", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "ledger", Label: "Ledger", Type: tText, Required: true, Listable: true, Immutable: true, Ref: refLedger},
-			{Key: "account_kind", Label: "Kontoart (+ = alle)", Type: tText, Listable: true, Immutable: true,
+			{Key: "account_kind", Label: "Kontoart", Help: "+ = alle", Type: tText, Listable: true, Immutable: true,
 				Lookup: &metamodel.Lookup{Object: "AccountType", ValueField: "code", LabelFields: []string{"name"}}},
 			{Key: "fiscal_year", Label: "Geschäftsjahr", Short: "GJ", Type: tNum, Required: true, Listable: true, Immutable: true},
 			{Key: "posting_period", Label: "Periode", Type: tNum, Required: true, Listable: true, Immutable: true},

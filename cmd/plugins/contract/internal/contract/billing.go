@@ -200,7 +200,7 @@ func (m *Module) posting() *crud.Entity {
 			{Key: "object_id", Label: "Objekt der Kondition", Short: "Objekt", Type: tText},
 			{Key: "position", Label: "Position der Kondition", Type: tNum},
 			{Key: "period_from", Label: "Von", Type: tDate, Listable: true},
-			{Key: "sequence", Label: "Lfd. Nr. (0 = erste Sollstellung)", Type: tNum},
+			{Key: "sequence", Label: "Lfd. Nr.", Help: "0 = erste Sollstellung", Type: tNum},
 			{Key: "kind", Label: "Art", Type: tSel, Listable: true, Options: postingKindOptions},
 			{Key: "billing_period", Label: "Periode ab", Type: tDate},
 			{Key: "period_to", Label: "Bis", Type: tDate, Listable: true},

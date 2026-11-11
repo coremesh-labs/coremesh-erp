@@ -35,8 +35,8 @@ type partnerBalance struct {
 }
 
 var partnerBalanceFields = []crud.Field{
-	{Key: "pb_date_to", Label: "Stichtag (leer = heute bzw. Stichtag des Benutzers)", Type: tDate, ActionOnly: true},
-	{Key: "pb_include_drafts", Label: "Offene Vorerfassungen einbeziehen (z. B. noch nicht gebuchte Sollstellungen)", Type: tBool, ActionOnly: true},
+	{Key: "pb_date_to", Label: "Stichtag", Help: "Leer = heute bzw. Stichtag des Benutzers", Type: tDate, ActionOnly: true},
+	{Key: "pb_include_drafts", Label: "Offene Vorerfassungen einbeziehen", Help: "Z. B. noch nicht gebuchte Sollstellungen", Type: tBool, ActionOnly: true},
 	{Key: "pb_open_only", Label: "Nur nicht ausgeglichene Partner", Type: tBool, ActionOnly: true},
 }
 

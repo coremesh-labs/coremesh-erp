@@ -39,9 +39,9 @@ func (m *Module) taxCorrection() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "correction_id", Label: "Berichtigung", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "year", Label: "Jahr (Buchungsdatum der Rechnungen)", Type: tNum, Required: true, Listable: true},
-			{Key: "posting_date", Label: "Buchungsdatum der Berichtigung (leer = 31.12. des Jahres)", Short: "Buchungsdatum", Type: tDate, Listable: true},
-			{Key: "amount", Label: "Berichtigung der Vorsteuer (+ mehr abziehbar)", Short: "Berichtigung", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "year", Label: "Jahr", Help: "Buchungsdatum der Rechnungen", Type: tNum, Required: true, Listable: true},
+			{Key: "posting_date", Label: "Buchungsdatum der Berichtigung", Help: "Leer = 31.12. des Jahres", Short: "Buchungsdatum", Type: tDate, Listable: true},
+			{Key: "amount", Label: "Berichtigung der Vorsteuer", Help: "+ mehr abziehbar", Short: "Berichtigung", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "currency", Label: "Währung", Type: tText, ReadOnly: true},
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: correctionStatus},
 			{Key: "draft_id", Label: "Vorerfassung", Type: tText, ReadOnly: true,

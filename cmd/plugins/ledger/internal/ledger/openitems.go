@@ -757,7 +757,7 @@ func (m *Module) openItemAutoClear(ctx context.Context, req sdk.Request) (sdk.Re
 
 // Am Buchungskreis: „Offene Posten ausgleichen …“ (Regeln für alle Partner;
 // wahlweise automatische Zuordnungen neu rechnen).
-var redoField = crud.Field{Key: "clr_redo", Label: "Automatische Zuordnungen neu rechnen (von Hand zugeordnete bleiben)", Type: tBool, ActionOnly: true}
+var redoField = crud.Field{Key: "clr_redo", Label: "Automatische Zuordnungen neu rechnen", Help: "Von Hand zugeordnete bleiben", Type: tBool, ActionOnly: true}
 
 func (m *Module) autoClearAction() crud.Action {
 	return crud.Action{ActionConfig: metamodel.ActionConfig{Name: "clearOpenItems", Label: "Offene Posten ausgleichen …", Record: true,
@@ -777,7 +777,7 @@ func (m *Module) autoClearAction() crud.Action {
 }
 
 var clearFields = []crud.Field{
-	{Key: "clr_with", Label: "Ausgleichen mit (offene Gegenposten desselben Partners)", Type: tSel, ActionOnly: true},
+	{Key: "clr_with", Label: "Ausgleichen mit", Help: "Offene Gegenposten desselben Partners", Type: tSel, ActionOnly: true},
 	{Key: "open_amount", Label: "Offen", Type: tText, Virtual: true, ReadOnly: true},
 	{Key: "cleared_with", Label: "Ausgeglichen mit", Type: tText, Virtual: true, ReadOnly: true},
 }

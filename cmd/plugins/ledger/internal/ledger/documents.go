@@ -143,8 +143,8 @@ func (m *Module) documentNumbering() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "company_code_id", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "ledger", Label: "Ledger", Type: tText, Required: true, Listable: true, Immutable: true, Ref: refLedger},
-			{Key: "document_type", Label: "Belegart (* = alle übrigen)", Type: tText, Required: true, Listable: true, Immutable: true},
-			{Key: "range_key", Label: "Intervallschlüssel (Nummernkreis JournalEntry)", Short: "Nummernkreis", Type: tText, Required: true, Listable: true,
+			{Key: "document_type", Label: "Belegart", Help: "* = alle übrigen", Type: tText, Required: true, Listable: true, Immutable: true},
+			{Key: "range_key", Label: "Intervallschlüssel", Help: "Nummernkreis JournalEntry", Short: "Nummernkreis", Type: tText, Required: true, Listable: true,
 				Lookup: &metamodel.Lookup{Object: numrange.Object, ValueField: "range_key", LabelFields: []string{"description"},
 					Filters: map[string]string{"object": "=" + numberObject, "company_code": "company_code_id"}}},
 			{Key: "description", Label: "Beschreibung", Type: tText, Listable: true},

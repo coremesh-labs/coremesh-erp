@@ -67,20 +67,20 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 	switch c.Table {
 	case "cost_kind":
 		fields = append(fields,
-			crud.Field{Key: "cost_group", Label: "Kostengruppe (Abschnitt der Kostenaufstellung)", Short: "Gruppe", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostGroup")},
+			crud.Field{Key: "cost_group", Label: "Kostengruppe", Help: "Abschnitt der Kostenaufstellung", Short: "Gruppe", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostGroup")},
 			crud.Field{Key: "allocation", Label: "Aufteilung", Type: tSel, Required: true, Listable: true, Options: allocationOptions},
 			crud.Field{Key: "key_code", Label: "Schlüssel (bei Aufteilung nach eigenem Schlüssel)", Short: "Schlüssel", Type: tText, Listable: true, Lookup: catalogLookup("HeatCostKey")},
-			crud.Field{Key: "ww_percent", Label: "Warmwasseranteil in % (leer = aus der Abrechnung, z. B. nach Wärmezähler)", Short: "WW %", Type: tNum},
+			crud.Field{Key: "ww_percent", Label: "Warmwasseranteil in %", Help: "Leer = aus der Abrechnung, z. B. nach Wärmezähler", Short: "WW %", Type: tNum},
 			crud.Field{Key: "apportionable", Label: "Auf Mieter umlegbar", Short: "Umlegbar", Type: tBool, Listable: true},
 			crud.Field{Key: "co2", Label: "Enthält den CO2-Preis (Brennstoff, Fernwärme) – Maßstab für die CO2-Kosten der Nutzer", Short: "CO2", Type: tBool, Listable: true},
-			crud.Field{Key: "text", Label: "Ausweistext (leer = Bezeichnung)", Short: "Ausweistext", Type: tText})
+			crud.Field{Key: "text", Label: "Ausweistext", Help: "Leer = Bezeichnung", Short: "Ausweistext", Type: tText})
 	case "key":
 		fields = append(fields,
-			crud.Field{Key: "unit", Label: "Einheit (z. B. m², VE, m³, Stück)", Short: "Einheit", Type: tText, Listable: true},
+			crud.Field{Key: "unit", Label: "Einheit", Help: "Z. B. m², VE, m³, Stück", Short: "Einheit", Type: tText, Listable: true},
 			crud.Field{Key: "source", Label: "Herkunft der Werte der Nutzer", Short: "Herkunft", Type: tSel, Required: true, Listable: true, Options: sourceOptions},
-			crud.Field{Key: "source_code", Label: "Bemessungsart bzw. Sparte (z. B. HZF, HKV, WW, KW; mehrere Sparten mit +, z. B. KW+WW)", Short: "Bemessung/Sparte", Type: tText, Listable: true},
+			crud.Field{Key: "source_code", Label: "Bemessungsart bzw. Sparte", Help: "Z. B. HZF, HKV, WW, KW; mehrere Sparten mit +, z. B. KW+WW", Short: "Bemessung/Sparte", Type: tText, Listable: true},
 			crud.Field{Key: "decimals", Label: "Nachkommastellen", Short: "Stellen", Type: tNum},
-			crud.Field{Key: "time_weighted", Label: "Bei Nutzerwechsel nach Kalendertagen gewichten (z. B. Fläche, Geräte)", Short: "zeitanteilig", Type: tBool, Listable: true})
+			crud.Field{Key: "time_weighted", Label: "Bei Nutzerwechsel nach Kalendertagen gewichten", Help: "Z. B. Fläche, Geräte", Short: "zeitanteilig", Type: tBool, Listable: true})
 	case "profile":
 		for _, f := range outputFields() {
 			if f.Key == "sender_roles" || f.Key == "tenant_roles" {
@@ -95,15 +95,15 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 				}
 			}
 		}
-		fields = append(fields, crud.Field{Key: "note", Label: "Bemerkung (z. B. Grund für die Aufteilung, § 7 und § 8 HeizkostenV)", Short: "Bemerkung", Type: tText})
+		fields = append(fields, crud.Field{Key: "note", Label: "Bemerkung", Help: "Z. B. Grund für die Aufteilung, § 7 und § 8 HeizkostenV", Short: "Bemerkung", Type: tText})
 	case "degree_table":
-		fields = append(fields, crud.Field{Key: "note", Label: "Bemerkung (z. B. Quelle, Wetterstation)", Short: "Bemerkung", Type: tText, Listable: true},
-			crud.Field{Key: "dy_from", Label: "Werte aus Jahr (leer = letztes Jahr davor)", Short: "aus Jahr", Type: tNum, ActionOnly: true},
+		fields = append(fields, crud.Field{Key: "note", Label: "Bemerkung", Help: "Z. B. Quelle, Wetterstation", Short: "Bemerkung", Type: tText, Listable: true},
+			crud.Field{Key: "dy_from", Label: "Werte aus Jahr", Help: "Leer = letztes Jahr davor", Short: "aus Jahr", Type: tNum, ActionOnly: true},
 			crud.Field{Key: "dy_to", Label: "Neues Jahr", Type: tNum, ActionOnly: true})
 	case "co2_scale":
 		fields = append(fields,
-			crud.Field{Key: "kg_decimals", Label: "kg CO2 je m² vor der Einstufung runden auf Nachkommastellen (leer = ungerundet)", Short: "Stellen kg/m²", Type: tNum, Listable: true},
-			crud.Field{Key: "note", Label: "Bemerkung (z. B. Rechtsgrundlage)", Short: "Bemerkung", Type: tText, Listable: true})
+			crud.Field{Key: "kg_decimals", Label: "kg CO2 je m² vor der Einstufung runden auf Nachkommastellen", Help: "Leer = ungerundet", Short: "Stellen kg/m²", Type: tNum, Listable: true},
+			crud.Field{Key: "note", Label: "Bemerkung", Help: "Z. B. Rechtsgrundlage", Short: "Bemerkung", Type: tText, Listable: true})
 	}
 	var sections []metamodel.SectionDefinition
 	var actions []crud.Action

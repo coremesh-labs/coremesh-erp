@@ -52,8 +52,8 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 	switch c.Table {
 	case "usage_type":
 		fields = append(fields,
-			crud.Field{Key: "id_prefix", Label: "Kürzel für Objekt-IDs (z. B. WG)", Short: "Kürzel", Type: tText, Required: true, Listable: true},
-			crud.Field{Key: "kinds", Label: "Gilt für (UNIT, SPACE, POOL, COMPOSITE; leer = alle)", Type: tText, Listable: true})
+			crud.Field{Key: "id_prefix", Label: "Kürzel für Objekt-IDs", Help: "Z. B. WG", Short: "Kürzel", Type: tText, Required: true, Listable: true},
+			crud.Field{Key: "kinds", Label: "Gilt für", Help: "UNIT, SPACE, POOL, COMPOSITE; leer = alle", Type: tText, Listable: true})
 	case "measurement_type":
 		fields = append(fields,
 			crud.Field{Key: "default_unit", Label: "Standard-Maßeinheit", Short: "Std.-Einheit", Type: tText, Listable: true, Lookup: catalogLookup("MeasureUnit")},
@@ -61,13 +61,13 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "negative_check", Label: "Prüfung: Wert nicht negativ", Type: tSel, Options: crud.SeverityOptions})
 	case "code_scheme":
 		fields = append(fields,
-			crud.Field{Key: "partner_id", Label: "Geschäftspartner (z. B. Messdienst)", Short: "Partner", Type: tText, Listable: true,
+			crud.Field{Key: "partner_id", Label: "Geschäftspartner", Help: "Z. B. Messdienst", Short: "Partner", Type: tText, Listable: true,
 				Lookup: &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"name1", "name2"}}},
 			crud.Field{Key: "note", Label: "Bemerkung", Type: tArea})
 	case "room_type":
-		fields = append(fields, crud.Field{Key: "short", Label: "Kürzel (einheitlich, z. B. KU, WZ, AWC)", Short: "Kürzel", Type: tText, Listable: true})
-		fields = append(fields, crud.Field{Key: "din277", Label: "Nutzungsgruppe DIN 277 (z. B. NUF1, VF, TF)", Short: "DIN 277", Type: tText, Listable: true, Lookup: catalogLookup("Din277Group")})
-		fields = append(fields, crud.Field{Key: "components", Label: "Bauteile eines neuen Raums (Schlüssel, durch Komma, z. B. BODEN, WAND, FENSTER)", Short: "Bauteile", Type: tText, Listable: true})
+		fields = append(fields, crud.Field{Key: "short", Label: "Kürzel", Help: "Einheitlich, z. B. KU, WZ, AWC", Short: "Kürzel", Type: tText, Listable: true})
+		fields = append(fields, crud.Field{Key: "din277", Label: "Nutzungsgruppe DIN 277", Help: "Z. B. NUF1, VF, TF", Short: "DIN 277", Type: tText, Listable: true, Lookup: catalogLookup("Din277Group")})
+		fields = append(fields, crud.Field{Key: "components", Label: "Bauteile eines neuen Raums", Help: "Schlüssel, durch Komma, z. B. BODEN, WAND, FENSTER", Short: "Bauteile", Type: tText, Listable: true})
 	case "entity_type":
 		fields = append(fields,
 			crud.Field{Key: "area_check_level", Label: "Prüfung: Flächen der Mieteinheiten ≤ Fläche des Gebäudes", Short: "Prüfung Gebäude", Type: tSel, Listable: true, Options: crud.SeverityOptions},

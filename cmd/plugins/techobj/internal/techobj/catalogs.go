@@ -44,90 +44,90 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 	switch c.Table {
 	case "object_class":
 		fields = append(fields,
-			crud.Field{Key: "id_prefix", Label: "Kürzel für IDs (z. B. ZA → ZA0001)", Short: "Kürzel", Type: tText, Required: true, Listable: true},
-			crud.Field{Key: "is_meter", Label: "Zähler (hat Zählwerke, wird in Messpunkte eingebaut)", Short: "Zähler", Type: tBool, Listable: true})
+			crud.Field{Key: "id_prefix", Label: "Kürzel für IDs", Help: "Z. B. ZA → ZA0001", Short: "Kürzel", Type: tText, Required: true, Listable: true},
+			crud.Field{Key: "is_meter", Label: "Zähler", Help: "Hat Zählwerke, wird in Messpunkte eingebaut", Short: "Zähler", Type: tBool, Listable: true})
 	case "status":
 		fields = append(fields, crud.Field{Key: "is_default", Label: "Vorschlag für neue Datensätze", Short: "Vorschlag", Type: tBool, Listable: true})
 	case "id_prefix":
-		fields = append(fields, crud.Field{Key: "id_prefix", Label: "Kürzel der IDs (z. B. LG → LG0001)", Short: "Kürzel", Type: tText, Required: true, Listable: true})
+		fields = append(fields, crud.Field{Key: "id_prefix", Label: "Kürzel der IDs", Help: "Z. B. LG → LG0001", Short: "Kürzel", Type: tText, Required: true, Listable: true})
 	case "reading_status":
 		fields = append(fields,
 			crud.Field{Key: "is_default", Label: "Vorschlag für neue Ablesungen", Short: "Vorschlag", Type: tBool, Listable: true},
-			crud.Field{Key: "is_rejected", Label: "Verworfen (zählt nicht für Verbrauch und Prüfung)", Short: "Verworfen", Type: tBool, Listable: true})
+			crud.Field{Key: "is_rejected", Label: "Verworfen", Help: "Zählt nicht für Verbrauch und Prüfung", Short: "Verworfen", Type: tBool, Listable: true})
 	case "link_source":
-		fields = append(fields, crud.Field{Key: "source_object", Label: "Object dieses Moduls (MeterPoint, TechLocation, TechObject)", Short: "Object", Type: tText, Required: true, Listable: true})
+		fields = append(fields, crud.Field{Key: "source_object", Label: "Object dieses Moduls", Help: "MeterPoint, TechLocation, TechObject", Short: "Object", Type: tText, Required: true, Listable: true})
 	case "reading_type":
 		fields = append(fields, crud.Field{Key: "replace_role", Label: "Vorschlag beim Zählertausch", Short: "Tausch", Type: tSel, Listable: true, Options: replaceRoleOptions},
-			crud.Field{Key: "skip_notice", Label: "Ohne Ablesemitteilung (Stand vom Versorger, nachgetragen oder geschätzt)", Short: "ohne Mitteilung", Type: tBool, Listable: true})
+			crud.Field{Key: "skip_notice", Label: "Ohne Ablesemitteilung", Help: "Stand vom Versorger, nachgetragen oder geschätzt", Short: "ohne Mitteilung", Type: tBool, Listable: true})
 	case "unit":
-		fields = append(fields, crud.Field{Key: "symbol", Label: "Kurzzeichen hinter Zahlen (z. B. Einh., m³, kWh; leer = Bezeichnung)", Short: "Zeichen", Type: tText, Listable: true},
+		fields = append(fields, crud.Field{Key: "symbol", Label: "Kurzzeichen hinter Zahlen", Help: "Z. B. Einh., m³, kWh; leer = Bezeichnung", Short: "Zeichen", Type: tText, Listable: true},
 			crud.Field{Key: "decimals", Label: "Nachkommastellen", Short: "Stellen", Type: tNum, Listable: true})
 	case "medium":
 		fields = append(fields,
 			crud.Field{Key: "unit", Label: "Einheit des Hauptzählwerks", Short: "Einheit", Type: tText, Listable: true, Lookup: catalogLookup("TechUnit")},
-			crud.Field{Key: "billing_unit", Label: "Abrechnungseinheit (leer = wie erfasst; Gas: kWh, Umrechnung je Messpunkt)", Short: "Abrechnung in", Type: tText, Listable: true, Lookup: catalogLookup("TechUnit")},
-			crud.Field{Key: "calibration_years", Label: "Eichfrist in Jahren (0 = keine)", Short: "Eichfrist", Type: tNum, Listable: true},
-			crud.Field{Key: "register_code", Label: "Zählwerk neuer Zähler ohne Vorlage im Gerätetyp (z. B. 1; leer = keins)", Short: "Zählwerk", Type: tText},
-			crud.Field{Key: "alert_percent", Label: "Auffällig ab % über dem üblichen Tagesverbrauch (Verbrauchsauswertung; 0 = nie)", Short: "Auffällig ab %", Type: tNum, Listable: true},
-			crud.Field{Key: "reading_days", Label: "Ablesung fällig nach Tagen (Übersicht; 0 = nie)", Short: "Ablesung alle", Type: tNum, Listable: true},
-			crud.Field{Key: "is_seasonal", Label: "Jahreszeitabhängig (Heizung: Auffälligkeit je Jahr statt je Ablesezeitraum)", Short: "jahreszeitabh.", Type: tBool, Listable: true},
-			crud.Field{Key: "per_room", Label: "Raumbezogen (beim Aufbau der Anlagen an den Raum, z. B. Heizkostenverteiler)", Short: "je Raum", Type: tBool, Listable: true},
-			crud.Field{Key: "replace_should_years", Label: "Tausch empfohlen nach Jahren (ab Eichjahr, sonst Baujahr bzw. Einbau)", Short: "Tausch empf.", Type: tNum, Listable: true, Group: "Tausch"},
-			crud.Field{Key: "replace_must_years", Label: "Tausch Pflicht nach Jahren (leer = Eichfrist)", Short: "Tausch Pflicht", Type: tNum, Listable: true, Group: "Tausch"},
+			crud.Field{Key: "billing_unit", Label: "Abrechnungseinheit", Help: "Leer = wie erfasst; Gas: kWh, Umrechnung je Messpunkt", Short: "Abrechnung in", Type: tText, Listable: true, Lookup: catalogLookup("TechUnit")},
+			crud.Field{Key: "calibration_years", Label: "Eichfrist in Jahren", Help: "0 = keine", Short: "Eichfrist", Type: tNum, Listable: true},
+			crud.Field{Key: "register_code", Label: "Zählwerk neuer Zähler ohne Vorlage im Gerätetyp", Help: "Z. B. 1; leer = keins", Short: "Zählwerk", Type: tText},
+			crud.Field{Key: "alert_percent", Label: "Auffällig ab % über dem üblichen Tagesverbrauch", Help: "Verbrauchsauswertung; 0 = nie", Short: "Auffällig ab %", Type: tNum, Listable: true},
+			crud.Field{Key: "reading_days", Label: "Ablesung fällig nach Tagen", Help: "Übersicht; 0 = nie", Short: "Ablesung alle", Type: tNum, Listable: true},
+			crud.Field{Key: "is_seasonal", Label: "Jahreszeitabhängig", Help: "Heizung: Auffälligkeit je Jahr statt je Ablesezeitraum", Short: "jahreszeitabh.", Type: tBool, Listable: true},
+			crud.Field{Key: "per_room", Label: "Raumbezogen", Help: "Beim Aufbau der Anlagen an den Raum, z. B. Heizkostenverteiler", Short: "je Raum", Type: tBool, Listable: true},
+			crud.Field{Key: "replace_should_years", Label: "Tausch empfohlen nach Jahren", Help: "Ab Eichjahr, sonst Baujahr bzw. Einbau", Short: "Tausch empf.", Type: tNum, Listable: true, Group: "Tausch"},
+			crud.Field{Key: "replace_must_years", Label: "Tausch Pflicht nach Jahren", Help: "Leer = Eichfrist", Short: "Tausch Pflicht", Type: tNum, Listable: true, Group: "Tausch"},
 			crud.Field{Key: "replace_critical_years", Label: "Untragbar nach Jahren (sofort tauschen)", Short: "untragbar", Type: tNum, Listable: true, Group: "Tausch"})
 	case "ownership":
-		fields = append(fields, crud.Field{Key: "replace_by_us", Label: "Tausch durch uns (Tauschgrenzen der Zählerart gelten)", Short: "Tausch durch uns", Type: tBool, Listable: true})
+		fields = append(fields, crud.Field{Key: "replace_by_us", Label: "Tausch durch uns", Help: "Tauschgrenzen der Zählerart gelten", Short: "Tausch durch uns", Type: tBool, Listable: true})
 	case "plant_type":
 		fields = append(fields, crud.Field{Key: "build_level", Label: "Ebene beim Aufbau aus den Immobilien", Short: "Ebene", Type: tSel, Listable: true, Options: buildLevelOptions})
 	case "link_object":
 		fields = append(fields,
-			crud.Field{Key: "service_object", Label: "Object im anderen Modul (z. B. RentObject, Contract, BusinessPartner)", Short: "Object", Type: tText, Required: true, Listable: true},
+			crud.Field{Key: "service_object", Label: "Object im anderen Modul", Help: "Z. B. RentObject, Contract, BusinessPartner", Short: "Object", Type: tText, Required: true, Listable: true},
 			crud.Field{Key: "company_scoped", Label: "Schlüssel mit Buchungskreis (<BuKr>|<ID>)", Short: "mit BuKr", Type: tBool, Listable: true},
-			crud.Field{Key: "value_field", Label: "Schlüsselfeld in der Liste des Objects (z. B. object_id; leer = keine Auswahl)", Short: "Schlüsselfeld", Type: tText},
-			crud.Field{Key: "label_fields", Label: "Bezeichnungsfelder (durch Komma, z. B. designation oder name1, name2)", Short: "Bezeichnung", Type: tText},
-			crud.Field{Key: "tenant_contract_types", Label: "Vertragsarten des Nutzers (z. B. MV, GM, SP; zeigt den Mieter)", Short: "Nutzerverträge", Type: tText},
-			crud.Field{Key: "partner_field", Label: "Feld mit dem Geschäftspartner (Empfänger der Ablesemitteilung, z. B. partner_id; beim Partner id)", Short: "Partnerfeld", Type: tText},
-			crud.Field{Key: "reference_field", Label: "Feld mit der Kunden-/Vertragsnummer beim Partner (z. B. external_number)", Short: "Nummernfeld", Type: tText})
+			crud.Field{Key: "value_field", Label: "Schlüsselfeld in der Liste des Objects", Help: "Z. B. object_id; leer = keine Auswahl", Short: "Schlüsselfeld", Type: tText},
+			crud.Field{Key: "label_fields", Label: "Bezeichnungsfelder", Help: "Durch Komma, z. B. designation oder name1, name2", Short: "Bezeichnung", Type: tText},
+			crud.Field{Key: "tenant_contract_types", Label: "Vertragsarten des Nutzers", Help: "Z. B. MV, GM, SP; zeigt den Mieter", Short: "Nutzerverträge", Type: tText},
+			crud.Field{Key: "partner_field", Label: "Feld mit dem Geschäftspartner", Help: "Empfänger der Ablesemitteilung, z. B. partner_id; beim Partner id", Short: "Partnerfeld", Type: tText},
+			crud.Field{Key: "reference_field", Label: "Feld mit der Kunden-/Vertragsnummer beim Partner", Help: "Z. B. external_number", Short: "Nummernfeld", Type: tText})
 	case "link_role":
 		fields = append(fields,
-			crud.Field{Key: "object_types", Label: "Erlaubte Objekte (Schlüssel, durch Komma; leer = alle)", Short: "Objekte", Type: tText, Listable: true},
-			crud.Field{Key: "is_exclusive", Label: "Exklusiv (ein Objekt je Stichtag)", Short: "Exklusiv", Type: tBool, Listable: true},
-			crud.Field{Key: "is_user", Label: "Nutzer („misst für“: am Messpunkt, im Rundgang)", Short: "Nutzer", Type: tBool, Listable: true},
+			crud.Field{Key: "object_types", Label: "Erlaubte Objekte", Help: "Schlüssel, durch Komma; leer = alle", Short: "Objekte", Type: tText, Listable: true},
+			crud.Field{Key: "is_exclusive", Label: "Exklusiv", Help: "Ein Objekt je Stichtag", Short: "Exklusiv", Type: tBool, Listable: true},
+			crud.Field{Key: "is_user", Label: "Nutzer", Help: "„misst für“: am Messpunkt, im Rundgang", Short: "Nutzer", Type: tBool, Listable: true},
 			crud.Field{Key: "show_in_where", Label: "In „Wo ist der Zähler?“ zeigen", Short: "Wo-Anzeige", Type: tBool, Listable: true})
 	case "maintenance_type":
 		fields = append(fields,
-			crud.Field{Key: "object_classes", Label: "Für Objektklassen (Schlüssel, durch Komma, z. B. HEIZUNG)", Short: "Klassen", Type: tText, Required: true, Listable: true},
+			crud.Field{Key: "object_classes", Label: "Für Objektklassen", Help: "Schlüssel, durch Komma, z. B. HEIZUNG", Short: "Klassen", Type: tText, Required: true, Listable: true},
 			crud.Field{Key: "interval_months", Label: "Abstand in Monaten", Short: "Monate", Type: tNum, Listable: true},
 			crud.Field{Key: "lead_days", Label: "Vorlauf in Tagen (Übersicht)", Short: "Vorlauf", Type: tNum, Listable: true},
 			crud.Field{Key: "is_legal", Label: "Gesetzlich vorgeschrieben", Short: "Pflicht", Type: tBool, Listable: true},
-			crud.Field{Key: "process_type", Label: "Vorgangsart beim Beauftragen (Modul Vorgänge, z. B. WARTUNG; leer = kein Vorgang)", Short: "Vorgangsart", Type: tText})
+			crud.Field{Key: "process_type", Label: "Vorgangsart beim Beauftragen", Help: "Modul Vorgänge, z. B. WARTUNG; leer = kein Vorgang", Short: "Vorgangsart", Type: tText})
 	case "relation_type":
-		fields = append(fields, crud.Field{Key: "is_contained", Label: "Im übergeordneten enthalten (Verbrauchsauswertung zeigt den Rest)", Short: "enthalten", Type: tBool, Listable: true})
+		fields = append(fields, crud.Field{Key: "is_contained", Label: "Im übergeordneten enthalten", Help: "Verbrauchsauswertung zeigt den Rest", Short: "enthalten", Type: tBool, Listable: true})
 	case "import_profile":
 		fields = append(fields,
 			crud.Field{Key: "layout", Label: "Aufbau der Datei", Short: "Aufbau", Type: tSel, Required: true, Listable: true, Options: layoutOptions},
-			crud.Field{Key: "separator", Label: "Trennzeichen (; , oder TAB)", Short: "Trenner", Type: tText, Required: true},
-			crud.Field{Key: "header_rows", Label: "Kopfzeilen (bei Monatstabelle: Datum in der letzten Kopfzeile)", Short: "Kopfzeilen", Type: tNum},
+			crud.Field{Key: "separator", Label: "Trennzeichen", Help: "; , oder TAB", Short: "Trenner", Type: tText, Required: true},
+			crud.Field{Key: "header_rows", Label: "Kopfzeilen", Help: "Bei Monatstabelle: Datum in der letzten Kopfzeile", Short: "Kopfzeilen", Type: tNum},
 			crud.Field{Key: "col_number", Label: "Spalte Gerätenummer (ab 1)", Short: "Sp. Nummer", Type: tNum, Required: true, Listable: true, Group: "Spalten"},
-			crud.Field{Key: "col_register", Label: "Spalte Zählwerk (leer = Zählwerk unten bzw. einziges des Geräts)", Short: "Sp. Zählwerk", Type: tNum, Group: "Spalten"},
-			crud.Field{Key: "col_date", Label: "Spalte Datum (eine Zeile je Stand)", Short: "Sp. Datum", Type: tNum, Group: "Spalten"},
-			crud.Field{Key: "col_value", Label: "Spalte Stand (Monatstabelle: erste Spalte mit Werten)", Short: "Sp. Stand", Type: tNum, Required: true, Group: "Spalten"},
-			crud.Field{Key: "date_format", Label: "Datumsformat (TT.MM.JJJJ, JJJJ-MM-TT, MM.JJJJ …; ohne Tag = Monatsletzter)", Short: "Datum", Type: tText, Required: true, Group: "Werte"},
-			crud.Field{Key: "decimal_comma", Label: "Dezimalkomma (1.234,5)", Short: "Komma", Type: tBool, Group: "Werte"},
+			crud.Field{Key: "col_register", Label: "Spalte Zählwerk", Help: "Leer = Zählwerk unten bzw. einziges des Geräts", Short: "Sp. Zählwerk", Type: tNum, Group: "Spalten"},
+			crud.Field{Key: "col_date", Label: "Spalte Datum", Help: "Eine Zeile je Stand", Short: "Sp. Datum", Type: tNum, Group: "Spalten"},
+			crud.Field{Key: "col_value", Label: "Spalte Stand", Help: "Monatstabelle: erste Spalte mit Werten", Short: "Sp. Stand", Type: tNum, Required: true, Group: "Spalten"},
+			crud.Field{Key: "date_format", Label: "Datumsformat", Help: "TT.MM.JJJJ, JJJJ-MM-TT, MM.JJJJ …; ohne Tag = Monatsletzter", Short: "Datum", Type: tText, Required: true, Group: "Werte"},
+			crud.Field{Key: "decimal_comma", Label: "Dezimalkomma", Help: "1.234,5", Short: "Komma", Type: tBool, Group: "Werte"},
 			crud.Field{Key: "value_kind", Label: "Wert ist", Type: tSel, Required: true, Options: valueKindOptions, Group: "Werte"},
-			crud.Field{Key: "number_type", Label: "Nummernart der Gerätenummer (leer = alle Nummern)", Short: "Nummernart", Type: tText, Listable: true, Lookup: catalogLookup("TechNumberType"), Group: "Werte"},
-			crud.Field{Key: "register_code", Label: "Zählwerk (ohne Spalte)", Short: "Zählwerk", Type: tText, Group: "Werte"},
+			crud.Field{Key: "number_type", Label: "Nummernart der Gerätenummer", Help: "Leer = alle Nummern", Short: "Nummernart", Type: tText, Listable: true, Lookup: catalogLookup("TechNumberType"), Group: "Werte"},
+			crud.Field{Key: "register_code", Label: "Zählwerk", Help: "Ohne Spalte", Short: "Zählwerk", Type: tText, Group: "Werte"},
 			crud.Field{Key: "reading_type", Label: "Ableseart", Short: "Art", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("TechReadingType"), Group: "Werte"},
-			crud.Field{Key: "reader", Label: "Abgelesen von (z. B. Messdienst Fernablesung)", Short: "Ableser", Type: tText, Group: "Werte"},
+			crud.Field{Key: "reader", Label: "Abgelesen von", Help: "Z. B. Messdienst Fernablesung", Short: "Ableser", Type: tText, Group: "Werte"},
 			crud.Field{Key: "import_file", Label: "Datei (CSV)", Type: tFile, Required: true, ActionOnly: true, Binary: true},
 			crud.Field{Key: "import_check", Label: "Nur prüfen (nichts speichern)", Type: tBool, ActionOnly: true})
 	case "notice_type":
 		fields = append(fields,
-			crud.Field{Key: "link_role", Label: "Empfänger: in dieser Rolle verknüpftes Objekt (z. B. Lieferant)", Short: "Rolle", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("TechLinkRole")},
-			crud.Field{Key: "number_type", Label: "Zählernummer im Brief (Nummernart; leer = alle Nummern)", Short: "Nummernart", Type: tText, Listable: true, Lookup: catalogLookup("TechNumberType")},
-			crud.Field{Key: "template", Label: "Vorlage (Code|Sprache, Verwendung LETTER; leer = erste der Verwendung)", Short: "Vorlage", Type: tText},
-			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS (leer = nicht ablegen)", Short: "Dokumentart", Type: tText, Listable: true},
-			crud.Field{Key: "subject", Label: "Betreff (Platzhalter wie im Text)", Short: "Betreff", Type: tText, Required: true},
+			crud.Field{Key: "link_role", Label: "Empfänger: in dieser Rolle verknüpftes Objekt", Help: "Z. B. Lieferant", Short: "Rolle", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("TechLinkRole")},
+			crud.Field{Key: "number_type", Label: "Zählernummer im Brief", Help: "Nummernart; leer = alle Nummern", Short: "Nummernart", Type: tText, Listable: true, Lookup: catalogLookup("TechNumberType")},
+			crud.Field{Key: "template", Label: "Vorlage", Help: "Code|Sprache, Verwendung LETTER; leer = erste der Verwendung", Short: "Vorlage", Type: tText},
+			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Leer = nicht ablegen", Short: "Dokumentart", Type: tText, Listable: true},
+			crud.Field{Key: "subject", Label: "Betreff", Help: "Platzhalter wie im Text", Short: "Betreff", Type: tText, Required: true},
 			crud.Field{Key: "body", Label: "Text – Platzhalter: {datum} Ablesedatum, {staende} Zähler und Stände (je Zeile), {kundennummer}, {vertrag}, {objekt} Verbrauchsstelle", Short: "Text", Type: tArea, Required: true, Wide: true})
 	}
 	fields = append(fields,

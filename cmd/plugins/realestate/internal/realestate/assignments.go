@@ -98,7 +98,7 @@ func (m *Module) measurement() *crud.Entity {
 			crud.Field{Key: "object_level", Label: "Ebene", Type: tSel, ReadOnly: true, Listable: true, Options: levelOptions},
 			crud.Field{Key: "measurement_type", Label: "Bemessungsart", Short: "Bemessung", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("MeasurementType")},
 			crud.Field{Key: "value", Label: "Wert", Type: tNum, Required: true, Listable: true},
-			crud.Field{Key: "unit", Label: "Maßeinheit (leer = Standard der Bemessungsart)", Short: "Einheit", Type: tText, Listable: true, Lookup: catalogLookup("MeasureUnit")},
+			crud.Field{Key: "unit", Label: "Maßeinheit", Help: "Leer = Standard der Bemessungsart", Short: "Einheit", Type: tText, Listable: true, Lookup: catalogLookup("MeasureUnit")},
 		),
 		Access: &crud.Access{Object: "RentObject", Records: true, CompanyCode: "company_code"},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {

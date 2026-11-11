@@ -37,7 +37,7 @@ var subModeOptions = []metamodel.Option{
 // subAccountFields: Formularfelder der Aktion (nur in der Aktion).
 var subAccountFields = []crud.Field{
 	{Key: "sub_mode", Label: "Nummer", Type: tSel, ActionOnly: true, Options: subModeOptions},
-	{Key: "sub_number", Label: "Neue Kontonummer (leer = Vorschlag)", Type: tText, ActionOnly: true},
+	{Key: "sub_number", Label: "Neue Kontonummer", Help: "Leer = Vorschlag", Type: tText, ActionOnly: true},
 	{Key: "sub_name", Label: "Bezeichnung des neuen Kontos", Type: tText, ActionOnly: true},
 }
 
