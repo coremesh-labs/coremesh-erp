@@ -129,7 +129,7 @@ func (m *Module) process() *crud.Entity {
 		// seit 0.6.0: Objektdaten für den Export (Systemaufrufe, ohne Schaltfläche)
 		// seit 0.7.0: Aushänge für die Mieter-App (notices.go)
 		Routes: map[string]module.HandlerFunc{"exportData": m.exportDataAction, "participants": m.participantsAction, "notices": m.noticesAction,
-			"appNote": m.appNoteAction, "mailEntry": m.mailEntryAction,
+			"appNote": m.appNoteAction, "appFollowUp": m.appFollowUpAction, "mailEntry": m.mailEntryAction,
 			// seit 0.12.0: Aushänge je Haus (Modul „Aushang“, notices_export.go)
 			"exportNotices": m.exportNoticesAction, "noticeDocuments": m.noticeDocumentsAction},
 		Access: access(),

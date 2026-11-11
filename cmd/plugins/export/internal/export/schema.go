@@ -297,7 +297,7 @@ table "export__message_type" {
   schema = schema.main
   column "company_code" { type = text }
   column "code"         { type = text }
-  column "name"         { type = text }` + optional("handler", "ref_kind", "note") +
+  column "name"         { type = text }` + optional("handler", "ref_kind", "note", "follow_up") +
 	// seit 0.14.0: von der App selbst (ohne Modul), z. B. PUSH_ABO
 	boolCol("from_app", false) + catalogTail + `
 table "export__message" {

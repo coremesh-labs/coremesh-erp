@@ -99,7 +99,7 @@ func (m *Module) report() *crud.Entity {
 				Confirm: "Meldung verwerfen? Sie bleibt mit ihren Dokumenten erhalten; später Eingehendes landet wieder hier."}, Handle: m.reportDiscardAction},
 		},
 		NoCreate: true,
-		Routes:   map[string]module.HandlerFunc{"appReport": m.appReportAction},
+		Routes:   map[string]module.HandlerFunc{"appReport": m.appReportAction, "appFollowUp": m.reportFollowUpAction},
 		Access:   &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
