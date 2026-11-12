@@ -11,7 +11,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/contract/internal/contract"
 )
 
-const version = "0.56.0"
+const version = "0.57.0"
 
 func main() {
 	plugin.Main(module.NewPlugin(

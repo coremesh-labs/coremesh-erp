@@ -40,6 +40,12 @@ var dashboardTexts = map[string]string{
 	Name + ".dashboard.sum_reminders":    "Erinnerungen offen",
 	Name + ".dashboard.sum_settlements":  "Abrechnungen offen",
 	Name + ".dashboard.sum_postings":     "Sollstellungen zu buchen",
+	// seit 0.57.0: Zahlungshinweise
+	Name + ".dashboard.payments":         "Zahlungen",
+	Name + ".dashboard.pay_due":          "von uns zu zahlen, nicht ausgeglichen",
+	Name + ".dashboard.receive_late":     "Zahlungseingang überfällig",
+	Name + ".dashboard.sum_pay_due":      "von uns zu zahlen",
+	Name + ".dashboard.sum_receive_late": "Zahlungseingänge überfällig",
 }
 
 var dashboardSpec = dashkit.Spec{Module: Name, Texts: dashboardTexts, Object: "Contract", GroupParam: "contract_type", Icon: "icon-file",
@@ -126,6 +132,11 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	// Zahlungshinweise: ohne Hauptbuch keine Aussage – der Rest bleibt.
+	payable, receivable, hintErr := m.paymentHints(ctx, func(cc string) bool { return acc.Read("Contract", cc) })
+	if hintErr != nil {
+		m.log.WarnContext(ctx, "Dashboard: Zahlungshinweise nicht ermittelt", "err", hintErr.Error())
+	}
 	s := dashboardSpec
 	q := func(status string) map[string]string { return map[string]string{"status": status} }
 	tile := func(key, icon, object string, figures ...metamodel.DashboardFigure) metamodel.DashboardTile {
@@ -138,6 +149,16 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 			s.NewFigure("settlement_open", setOpen, metamodel.ToneAttention, settlementObject, q(settlementOpen)),
 			s.NewFigure("settlement_draft", setDraft, metamodel.ToneInfo, settlementObject, q(settlementDraft))),
 		tile("postings", "icon-list", postingObject, s.NewFigure("posting_draft", postDraft, metamodel.ToneAttention, postingObject, q(postingDraft))))
+	if hintErr == nil {
+		pay := m.hintFigure(ctx, "pay_due", payable, metamodel.ToneAttention, hintPayable)
+		late := m.hintFigure(ctx, "receive_late", receivable, metamodel.ToneDanger, hintReceivable)
+		// Zahlungen stehen vorn: Kachel der Übersicht und Zahlen der Startseite
+		out.Tiles = append([]metamodel.DashboardTile{tile("payments", "icon-cash", postingObject, pay, late)}, out.Tiles...)
+		sumPay, sumLate := pay, late
+		sumPay.Label, sumPay.LabelKey = s.Label("sum_pay_due")
+		sumLate.Label, sumLate.LabelKey = s.Label("sum_receive_late")
+		out.Summary = append([]metamodel.DashboardFigure{sumPay, sumLate}, out.Summary...)
+	}
 	out.Summary = append(out.Summary,
 		s.NewFigure("sum_reminders", reminders, metamodel.ToneAttention, reminderObject, q(remOpen)),
 		s.NewFigure("sum_settlements", setOpen, metamodel.ToneAttention, settlementObject, q(settlementOpen)),

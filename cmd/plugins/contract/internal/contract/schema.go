@@ -596,6 +596,21 @@ table "contract__condition" {
 
 # Erinnerungsregeln (seit 0.44.0): je Vertragsart und Konditionsart – Vorlauf vor dem
 # Ablauf der Garantie (contract__condition.guaranteed_until), Abstand, Anzahl, Beschreibung.
+# Zahlungshinweise (seit 0.57.0): Tage je Buchungskreis für das Dashboard der Verträge
+table "contract__payment_hint" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "payable_days" {
+    type    = bigint
+    default = 5
+  }
+  column "receivable_days" {
+    type    = bigint
+    default = 3
+  }
+  primary_key { columns = [column.company_code] }
+}
+
 table "contract__reminder_rule" {
   schema = schema.main
   column "company_code"   { type = text }

@@ -192,8 +192,12 @@ func (m *Module) posting() *crud.Entity {
 		Object: postingObject, Title: "Sollstellungen", Icon: "icon-list", Table: "contract__posting", Section: "Buchung",
 		Keys:     []string{"company_code", "contract_id", "condition_type", "object_id", "position", "period_from", "sequence"},
 		ReadOnly: true, Order: "company_code, contract_id, due_date, condition_type, sequence",
-		Filters: []string{"company_code", "contract_id", "condition_type", "kind", "status", "run_id", "draft_id"},
+		Filters: []string{"company_code", "contract_id", "condition_type", "kind", "status", "run_id", "draft_id", "payment_hint"},
+		// Zahlungshinweis (seit 0.57.0): die Auswahl des Dashboards – gebucht, nicht ausgeglichen, (bald) fällig
+		FilterCtx: map[string]func(context.Context, any) (string, []any, error){"payment_hint": m.hintFilter},
 		Fields: []crud.Field{
+			{Key: "payment_hint", Label: "Zahlungshinweis", Type: tSel, Virtual: true, FilterOnly: true, Options: hintOptions,
+				Help: "Gebuchte Sollstellungen, deren Beleg im Hauptbuch noch nicht ausgeglichen ist. Die Tage stehen in Einstellungen → Zahlungshinweise."},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, Lookup: lookupCC},
 			{Key: "contract_id", Label: "Vertrag", Type: tText, Listable: true, Lookup: contractLookup},
 			{Key: "condition_type", Label: "Konditionsart", Short: "Kond.-Art", Type: tText, Listable: true, Lookup: catalogLookup("ConditionType")},

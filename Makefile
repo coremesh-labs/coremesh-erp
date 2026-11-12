@@ -14,7 +14,7 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/te/techobj-0.7.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/techobj
 	go build -o $(BIN_DIR)/plugins/he/heatcost-0.2.2-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/heatcost
 	go build -o $(BIN_DIR)/plugins/in/inspection-0.1.2-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/inspection
-	go build -o $(BIN_DIR)/plugins/co/contract-0.56.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
+	go build -o $(BIN_DIR)/plugins/co/contract-0.57.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
 	go build -o $(BIN_DIR)/plugins/pr/procurement-0.25.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/procurement
 	go build -o $(BIN_DIR)/plugins/op/opcost-0.7.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/opcost
 	go build -o $(BIN_DIR)/plugins/ba/bank-0.12.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/bank
