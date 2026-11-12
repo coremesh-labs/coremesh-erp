@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"strings"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -101,7 +102,7 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 			return ""
 		}
 		for cur, sum := range sd.sums {
-			return formatAmount(sum, m.dashDecimals(ctx, cur)) + " " + cur
+			return germanAmount(formatAmount(sum, m.dashDecimals(ctx, cur))) + " " + cur
 		}
 		return ""
 	}
@@ -137,4 +138,24 @@ func (m *Module) dashDecimals(ctx context.Context, code string) int {
 		return 2
 	}
 	return int(toInt(res.Rows[0][0]))
+}
+
+// germanAmount: "1234.56" → "1.234,56" (Anzeige; Tausenderpunkt, Dezimalkomma).
+func germanAmount(s string) string {
+	sign := ""
+	if strings.HasPrefix(s, "-") {
+		sign, s = "-", s[1:]
+	}
+	whole, frac, hasFrac := strings.Cut(s, ".")
+	var b strings.Builder
+	for i, c := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte('.')
+		}
+		b.WriteRune(c)
+	}
+	if hasFrac {
+		b.WriteString("," + frac)
+	}
+	return sign + b.String()
 }
