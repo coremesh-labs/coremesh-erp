@@ -116,7 +116,8 @@ func (m *Module) reportEntry() *crud.Entity {
 		Filters: []string{"company_code", "report_id"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Lookup: lookupCC},
-			{Key: "report_id", Label: "Meldung", Type: tText},
+			{Key: "report_id", Label: "Meldung", Type: tText,
+				Lookup: &metamodel.Lookup{Object: reportObject, ValueField: "report_id", LabelFields: []string{"subject"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "entry_no", Label: "Nr.", Type: tNum, Listable: true},
 			{Key: "event_at", Label: "Zeitpunkt", Help: "Gerät, UTC", Type: tText},
 			{Key: "event_local", Label: "Zeitpunkt (Gerät)", Short: "Zeitpunkt", Type: tText, Listable: true, Virtual: true},

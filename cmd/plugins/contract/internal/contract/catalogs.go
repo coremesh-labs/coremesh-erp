@@ -410,7 +410,7 @@ func (m *Module) dependentType() *crud.Entity {
 			ShowIf: &metamodel.Condition{Field: "method", Values: []string{pricing.MethodPercent}}},
 		crud.Field{Key: "effect", Label: "Wirkung", Type: tSel, Required: true, Listable: true, Options: dependentEffects},
 		crud.Field{Key: "base_types", Label: "Basis: Konditionsgegenstände", Help: "Leer = alle außer Steuer", Short: "Basis", Type: tText, Listable: true},
-		crud.Field{Key: "account_number", Label: "Sachkonto", Help: "Leer = Kontenfindung bzw. Steuerkonto", Type: tText},
+		crud.Field{Key: "account_number", Label: "Sachkonto", Help: "Leer = Kontenfindung bzw. Steuerkonto", Type: tText, Lookup: &metamodel.Lookup{Object: "GLAccountCompany", ValueField: "account_number", LabelFields: []string{"account_name"}, Columns: []string{"account_number", "account_name", "account_type"}, Filters: map[string]string{"company_code_id": "company_code"}}},
 		crud.Field{Key: "rounding_rule", Label: "Rundungsregel", Help: "Leer = Buchungskreis", Type: tText, Lookup: lookupRounding},
 		crud.Field{Key: "invoice_default", Label: "Standard für Rechnungen und Angebote ohne Vertrag (Beschaffung)", Short: "Standard", Type: tBool, Listable: true},
 	), func(ctx context.Context, rec crud.Record) error {

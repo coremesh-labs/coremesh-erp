@@ -123,9 +123,9 @@ func (m *Module) infoUser() *crud.Entity {
 		Filters: []string{"company_code", "info_id", "user_no", "object_id"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Lookup: lookupCC},
-			{Key: "info_id", Label: "Verbrauchsinformation", Short: "Nr.", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "info_id", Label: "Verbrauchsinformation", Short: "Nr.", Type: tText, Listable: true, ReadOnly: true, Lookup: &metamodel.Lookup{Object: "HeatCostInfo", ValueField: "info_id", LabelFields: []string{"month"}, Filters: ccFilter}},
 			{Key: "user_no", Label: "Nutzer", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "object_id", Label: "Mietobjekt", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "object_id", Label: "Mietobjekt", Type: tText, Listable: true, ReadOnly: true, Lookup: rentObjectLookup},
 			{Key: "designation", Label: "Bezeichnung", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "recipient", Label: "Empfänger", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "contracts", Label: "Mietvertrag", Type: tText, ReadOnly: true},
@@ -146,7 +146,7 @@ func (m *Module) infoLine() *crud.Entity {
 		Filters: []string{"company_code", "info_id", "user_no", "key_code"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Lookup: lookupCC},
-			{Key: "info_id", Label: "Verbrauchsinformation", Short: "Nr.", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "info_id", Label: "Verbrauchsinformation", Short: "Nr.", Type: tText, Listable: true, ReadOnly: true, Lookup: &metamodel.Lookup{Object: "HeatCostInfo", ValueField: "info_id", LabelFields: []string{"month"}, Filters: ccFilter}},
 			{Key: "user_no", Label: "Nutzer", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "key_code", Label: "Schlüssel", Type: tText, Listable: true, ReadOnly: true, Lookup: catalogLookup("HeatCostKey")},
 			{Key: "value", Label: "Verbrauch", Type: tNum, Listable: true, ReadOnly: true},

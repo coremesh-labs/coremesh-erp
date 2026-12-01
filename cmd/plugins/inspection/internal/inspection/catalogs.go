@@ -52,9 +52,9 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "contract_types", Label: "Vertragsarten", Help: "Durch Komma, z. B. MV,GM; leer = ohne Vertrag", Short: "Verträge", Type: tText, Listable: true},
 			crud.Field{Key: "with_rooms", Label: "Räume und Bauteile aus dem Raumbuch", Short: "Räume", Type: tBool, Listable: true},
 			crud.Field{Key: "with_meters", Label: "Zählerstände aus den technischen Objekten", Short: "Zähler", Type: tBool, Listable: true},
-			crud.Field{Key: "reading_type", Label: "Ableseart der Zählerstände beim Abschluss", Help: "Z. B. HANDOVER; leer = nicht buchen", Short: "Ableseart", Type: tText},
+			crud.Field{Key: "reading_type", Label: "Ableseart der Zählerstände beim Abschluss", Help: "Z. B. HANDOVER; leer = nicht buchen", Short: "Ableseart", Type: tText, Lookup: &metamodel.Lookup{Object: "TechReadingType", ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}},
 			crud.Field{Key: "template", Label: "Vorlage", Help: "Code|Sprache, Verwendung PROTOCOL_SHEET; leer = erste der Verwendung", Short: "Vorlage", Type: tText},
-			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. REPORT; leer = nicht ablegen", Short: "Dokumentart", Type: tText},
+			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. REPORT; leer = nicht ablegen", Short: "Dokumentart", Type: tText, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
 			crud.Field{Key: "defect_process_type", Label: "Vorgangsart für Mängel", Help: "Z. B. SCHADEN; leer = kein Vorgang", Short: "Mängel als", Type: tText},
 			crud.Field{Key: "intro", Label: "Einleitung im Protokoll", Type: tArea},
 			crud.Field{Key: "closing", Label: "Schluss vor den Unterschriften", Type: tArea})

@@ -97,6 +97,13 @@ table "realestate__room_type_map" {
 var rentObjectLookup = &metamodel.Lookup{Object: "RentObject", ValueField: "object_id", LabelFields: []string{"designation"},
 	Filters: map[string]string{"company_code": "company_code"}}
 
+// anyObjectLookup (seit 0.8.0): Objekt auf jeder Ebene – Auswahl unter den Mietobjekten,
+// nach der Ebene (Filter object_level) unter Wirtschaftseinheiten bzw. Gebäuden.
+var anyObjectLookup = &metamodel.Lookup{Object: "RentObject", ValueField: "object_id", LabelFields: []string{"designation"},
+	Filters: map[string]string{"company_code": "company_code"}, By: "object_level", Variants: map[string]metamodel.Lookup{
+		"ENTITY":   {Object: "BusinessEntity", ValueField: "entity_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}},
+		"BUILDING": {Object: "Building", ValueField: "building_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}}}}
+
 func (m *Module) room() *crud.Entity {
 	return &crud.Entity{
 		Object: "Room", Title: "Raumbuch", Icon: "icon-door", Table: "realestate__room", Section: "Bestand",

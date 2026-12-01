@@ -84,6 +84,16 @@ var (
 
 	lookupDefinition = &metamodel.Lookup{Object: definitionObject, ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}
 	lookupCategory   = &metamodel.Lookup{Object: "CostCategory", ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}
+	lookupContract   = &metamodel.Lookup{Object: "Contract", ValueField: "contract_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}}
+	lookupRentObject = &metamodel.Lookup{Object: "RentObject", ValueField: "object_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}}
+	lookupSettleAcct = &metamodel.Lookup{Object: accountObject, ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code", "definition": "definition"}}
+	// Abrechnungseinheit je Art (unit_type): Gebäude bzw. Wirtschaftseinheit
+	lookupUnit = &metamodel.Lookup{Object: "Building", ValueField: "building_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"},
+		By: "unit_type", Variants: map[string]metamodel.Lookup{
+		"Building":       {Object: "Building", ValueField: "building_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}},
+		"BusinessEntity": {Object: "BusinessEntity", ValueField: "entity_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}}}}
+	lookupLedger  = &metamodel.Lookup{Object: "Ledger", ValueField: "id", LabelFields: []string{"name"}}
+	lookupDocType = &metamodel.Lookup{Object: "DocumentType", ValueField: "code", LabelFields: []string{"name"}}
 	lookupKey        = &metamodel.Lookup{Object: "AllocationKey", ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}
 )
 
@@ -105,17 +115,17 @@ func (m *Module) definition() *crud.Entity {
 			{Key: "code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Help: "Z. B. Nebenkosten, haushaltsnahe Dienstleistungen", Type: tText, Required: true, Listable: true},
 			{Key: "unit_type", Label: "Abrechnungseinheit (Art)", Short: "Art", Type: tSel, Required: true, Listable: true, Options: unitTypeOptions},
-			{Key: "unit_id", Label: "Abrechnungseinheit", Short: "Einheit", Type: tText, Required: true, Listable: true},
+			{Key: "unit_id", Label: "Abrechnungseinheit", Short: "Einheit", Type: tText, Required: true, Listable: true, Lookup: lookupUnit},
 			{Key: "mode", Label: "Art der Abrechnung", Short: "Art", Type: tSel, Listable: true, Options: modeOptions},
 			{Key: "tenant_contract_types", Label: "Vertragsarten der Mieter", Help: "Z. B. MV,GM,SP", Type: tText, Required: true, Group: "Rechnung"},
 			{Key: "advance_types", Label: "Konditionsarten der Vorauszahlungen", Help: "Z. B. NK,HK", Type: tText, Group: "Rechnung"},
 			{Key: "scale", Label: "Rechengenauigkeit", Help: "Faktor auf Cent, z. B. 100000", Type: tNum, Group: "Rechnung"},
 			{Key: "rounding_rule", Label: "Rundung", Type: tSel, Group: "Rechnung", Options: roundingOptions},
-			{Key: "ledger", Label: "Ledger der Quelle Sachkonto", Type: tText, Group: "Rechnung"},
+			{Key: "ledger", Label: "Ledger der Quelle Sachkonto", Type: tText, Group: "Rechnung", Lookup: lookupLedger},
 			{Key: "advance_account", Label: "Konto der Vorauszahlungen", Help: "Z. B. 2800", Type: tText, Group: "Buchung", Lookup: lookupAccount},
 			{Key: "revenue_account", Label: "Erlöskonto abgerechnete Betriebskosten", Help: "Z. B. 6100", Type: tText, Group: "Buchung", Lookup: lookupAccount},
-			{Key: "document_type", Label: "Belegart (Nachzahlung)", Type: tText, Group: "Buchung"},
-			{Key: "credit_document_type", Label: "Belegart (Guthaben)", Type: tText, Group: "Buchung"},
+			{Key: "document_type", Label: "Belegart (Nachzahlung)", Type: tText, Group: "Buchung", Lookup: lookupDocType},
+			{Key: "credit_document_type", Label: "Belegart (Guthaben)", Type: tText, Group: "Buchung", Lookup: lookupDocType},
 			{Key: "auto_post", Label: "Automatisch ins Hauptbuch buchen", Short: "Autom. buchen", Type: tBool, Group: "Buchung"},
 			{Key: "release_with_errors", Label: "Freigabe trotz Fehlern in den Prüfungen erlauben", Type: tBool, Group: "Buchung"},
 			{Key: "sender_roles", Label: "Absender: Rollen am Mietobjekt in dieser Reihenfolge", Help: "Z. B. SEADM,OWNER; sonst Partner des Buchungskreises",
@@ -391,7 +401,7 @@ func (m *Module) run() *crud.Entity {
 			{Key: "letter_template", Label: "Vorlage", Help: "Verwendung OPCOST_SETTLEMENT", Type: tSel, ActionOnly: true},
 			{Key: "letter_date", Label: "Datum des Schreibens", Type: tDate, ActionOnly: true},
 			{Key: "letter_due", Label: "Zahlungsziel (Nachzahlung)", Type: tDate, ActionOnly: true},
-			{Key: "letter_contract", Label: "Nur Vertrag", Help: "Leer = alle Mieter", Type: tText, ActionOnly: true},
+			{Key: "letter_contract", Label: "Nur Vertrag", Help: "Leer = alle Mieter", Type: tText, ActionOnly: true, Lookup: lookupContract},
 			{Key: "cost_template", Label: "Vorlage", Help: "Verwendung OPCOST_COSTS", Type: tSel, ActionOnly: true},
 			{Key: "cost_date", Label: "Datum des Schreibens", Type: tDate, ActionOnly: true},
 		},
@@ -463,18 +473,18 @@ func (m *Module) journal() *crud.Entity {
 		Keys: []string{"company_code", "definition", "period_from", "line_no"}, Order: "company_code, definition, period_from, line_no", ReadOnly: true,
 		Filters: []string{"company_code", "definition", "period_from", "step", "debit_account", "credit_account", "cost_category"},
 		Fields: []crud.Field{
-			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true},
-			{Key: "definition", Label: "Regelwerk", Type: tText, Listable: true},
+			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, Lookup: lookupCC},
+			{Key: "definition", Label: "Regelwerk", Type: tText, Listable: true, Lookup: lookupDefinition},
 			{Key: "period_from", Label: "Lauf (von)", Type: tDate},
 			{Key: "line_no", Label: "Zeile", Type: tNum, Listable: true},
 			{Key: "step", Label: "Schritt", Type: tNum, Listable: true},
 			{Key: "rule_no", Label: "Regel", Type: tNum, Listable: true},
-			{Key: "debit_account", Label: "Soll (Abrechnungskonto)", Type: tText, Listable: true},
-			{Key: "credit_account", Label: "Haben (Abrechnungskonto)", Type: tText, Listable: true},
+			{Key: "debit_account", Label: "Soll (Abrechnungskonto)", Type: tText, Listable: true, Lookup: lookupSettleAcct},
+			{Key: "credit_account", Label: "Haben (Abrechnungskonto)", Type: tText, Listable: true, Lookup: lookupSettleAcct},
 			{Key: "amount", Label: "Betrag", Type: tText, Listable: true},
 			{Key: "formula", Label: "Formel", Type: tText, Listable: true},
 			{Key: "source_ref", Label: "Quelle", Type: tText, Listable: true},
-			{Key: "cost_category", Label: "Kostenart", Type: tText},
+			{Key: "cost_category", Label: "Kostenart", Type: tText, Lookup: lookupCategory},
 		},
 		Access: &crud.Access{Records: true, CompanyCode: "company_code"},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
@@ -492,13 +502,13 @@ func (m *Module) tenant() *crud.Entity {
 		Keys: []string{"company_code", "definition", "period_from", "contract_id"}, Order: "company_code, definition, period_from, contract_id", ReadOnly: true,
 		Filters: []string{"company_code", "definition", "period_from", "contract_id", "partner_id", "status"},
 		Fields: []crud.Field{
-			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true},
-			{Key: "definition", Label: "Regelwerk", Type: tText, Listable: true},
+			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, Lookup: lookupCC},
+			{Key: "definition", Label: "Regelwerk", Type: tText, Listable: true, Lookup: lookupDefinition},
 			{Key: "period_from", Label: "Lauf (von)", Type: tDate},
-			{Key: "contract_id", Label: "Vertrag", Type: tText, Listable: true},
+			{Key: "contract_id", Label: "Vertrag", Type: tText, Listable: true, Lookup: lookupContract},
 			{Key: "partner_id", Label: "Mieter", Type: tText, Listable: true,
 				Lookup: &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"search_term", "name1"}}},
-			{Key: "rent_object_id", Label: "Mietobjekt", Type: tText, Listable: true},
+			{Key: "rent_object_id", Label: "Mietobjekt", Type: tText, Listable: true, Lookup: lookupRentObject},
 			{Key: "usage_from", Label: "Nutzung von", Type: tDate, Listable: true},
 			{Key: "usage_to", Label: "Nutzung bis", Type: tDate, Listable: true},
 			{Key: "costs", Label: "Kosten", Type: tText, Listable: true},

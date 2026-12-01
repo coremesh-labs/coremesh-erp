@@ -32,7 +32,7 @@ func outputFields() []crud.Field {
 	g := "Druck und Nebenkosten"
 	return []crud.Field{
 		{Key: "template", Label: "Vorlage der Einzelabrechnung", Help: "Code|Sprache, Verwendung HEATCOST_STATEMENT; leer = erste der Verwendung", Short: "Vorlage", Type: tText, Group: g},
-		{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. STATEMENT; leer = nicht ablegen", Short: "Dokumentart", Type: tText, Group: g},
+		{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. STATEMENT; leer = nicht ablegen", Short: "Dokumentart", Type: tText, Group: g, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
 		{Key: "nk_definition", Label: "Regelwerk der Nebenkostenabrechnung (Übergabe)", Short: "Regelwerk NK", Type: tText, Group: g,
 			Lookup: &metamodel.Lookup{Object: "SettlementDefinition", ValueField: "code", LabelFields: []string{"name"}, Filters: ccFilter}},
 		{Key: "nk_heat_account", Label: "Abrechnungskonto für die Heiz- und Wasserkosten", Help: "Z. B. HEIZ", Short: "Konto Heizkosten", Type: tText, Group: g},

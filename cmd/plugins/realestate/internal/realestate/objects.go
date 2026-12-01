@@ -273,7 +273,8 @@ func (m *Module) rentObject() *crud.Entity {
 				Lookup: &metamodel.Lookup{Object: "Building", ValueField: "building_id", LabelFields: []string{"designation"},
 					Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "object_id", Label: "Objekt", Help: "ID; leer = nächste freie, z. B. LpzBrn1WG001", Type: tText, Listable: true, Immutable: true},
-			{Key: "entity_id", Label: "Wirtschaftseinheit", Short: "WE", Type: tText, ReadOnly: true},
+			{Key: "entity_id", Label: "Wirtschaftseinheit", Short: "WE", Type: tText, ReadOnly: true,
+				Lookup: &metamodel.Lookup{Object: "BusinessEntity", ValueField: "entity_id", LabelFields: []string{"designation"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "designation", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "usage_type", Label: "Nutzungsart", Short: "Nutzung", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("UsageType")},
 			// Mieteinheit, Fläche

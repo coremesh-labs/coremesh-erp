@@ -154,6 +154,10 @@ var (
 		Filters: map[string]string{"company_code": "company_code"}}
 	lookupAsset = &metamodel.Lookup{Object: "Asset", ValueField: "asset_id", LabelFields: []string{"designation"},
 		Filters: map[string]string{"company_code": "company_code"}} // Kostenträger (Plugin asset, seit 0.6.0)
+	lookupBankAccount = &metamodel.Lookup{Object: accountObject, ValueField: "account_id", LabelFields: []string{"designation"},
+		Filters: map[string]string{"company_code": "company_code"}}
+	lookupImport = &metamodel.Lookup{Object: importObject, ValueField: "import_id", LabelFields: []string{"file_name"},
+		Filters: map[string]string{"company_code": "company_code"}}
 	lookupAccount = &metamodel.Lookup{Object: "GLAccountCompany", ValueField: "account_number", LabelFields: []string{"account_name"},
 		Columns: []string{"account_number", "account_name", "account_type"}, Filters: map[string]string{"company_code_id": "company_code"}}
 	lookupRole   = &metamodel.Lookup{Object: "PartnerRoleType", ValueField: "code", LabelFields: []string{"description"}}

@@ -43,7 +43,7 @@ func (m *Module) asset() *crud.Entity {
 			{Key: "unit", Label: "Einheit", Help: "Z. B. Stück", Short: "Einheit", Type: tText, Group: "Anschaffung"},
 			{Key: "purchase_date", Label: "Angeschafft am", Type: tDate, Group: "Anschaffung"},
 			{Key: "purchase_price", Label: "Kaufpreis", Type: tNum, Group: "Anschaffung"},
-			{Key: "currency", Label: "Währung", Type: tText, Group: "Anschaffung"},
+			{Key: "currency", Label: "Währung", Type: tText, Group: "Anschaffung", Lookup: &metamodel.Lookup{Object: "Currency", ValueField: "code", LabelFields: []string{"name"}}},
 			{Key: "warranty_until", Label: "Garantie bis", Type: tDate, Group: "Anschaffung"},
 			{Key: "note", Label: "Bemerkung", Type: tArea},
 			{Key: "status", Label: "Status", Type: tText, Listable: true, Lookup: catalogLookup("AssetStatus"), Group: "Gültigkeit"},

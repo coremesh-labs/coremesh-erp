@@ -359,7 +359,8 @@ func (m *Module) job() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "job_number", Label: "Auftrag", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupCC},
-			{Key: "template", Label: "Vorlage", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "template", Label: "Vorlage", Type: tText, Listable: true, ReadOnly: true,
+				Lookup: &metamodel.Lookup{Object: "TemplateDefinition", ValueField: "code", LabelFields: []string{"name"}, Columns: []string{"code", "language", "name"}}},
 			{Key: "language", Label: "Sprache", Type: tSel, Listable: true, ReadOnly: true, Options: languages},
 			{Key: "target", Label: "Ausgabe", Type: tSel, Listable: true, ReadOnly: true, Options: targets},
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: jobStatus},
@@ -401,9 +402,9 @@ func (m *Module) jobFile() *crud.Entity {
 		Keys: []string{"job_number", "name"}, Order: "job_number DESC, name", ReadOnly: true, TitleField: "name",
 		Filters: []string{"job_number", "company_code"},
 		Fields: []crud.Field{
-			{Key: "job_number", Label: "Auftrag", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "job_number", Label: "Auftrag", Type: tText, Listable: true, ReadOnly: true, Lookup: &metamodel.Lookup{Object: jobObject, ValueField: "job_number", LabelFields: []string{"template", "status_text"}}},
 			{Key: "name", Label: "Datei", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true},
+			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Lookup: lookupCC},
 			{Key: "content_type", Label: "Inhaltstyp", Short: "Typ", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "size", Label: "Größe (Bytes)", Type: tNum, Listable: true, ReadOnly: true},
 		},

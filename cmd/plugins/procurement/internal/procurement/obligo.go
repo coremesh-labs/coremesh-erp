@@ -47,12 +47,13 @@ var obligoDef = metamodel.ObjectDefinition{
 		{Key: "key_date", Label: "Stichtag", Type: tDate, Required: true, Editable: true, ActionOnly: true},
 		{Key: "group_by", Label: "Gliederung", Type: tSel, Required: true, Editable: true, ActionOnly: true, Options: obligoGroups},
 		{Key: "cost_category", Label: "Kostenart", Help: "Leer = alle", Type: tText, Editable: true, ActionOnly: true, Lookup: catalogLookup("CostCategory")},
-		{Key: "object_id", Label: "Objekt", Help: "Leer = alle", Type: tText, Editable: true, ActionOnly: true},
+		{Key: "object_type", Label: "Objektart", Help: "Bestimmt die Auswahl beim Objekt", Type: tSel, Editable: true, ActionOnly: true, Options: objectTypeOptions},
+		{Key: "object_id", Label: "Objekt", Help: "Leer = alle", Type: tText, Editable: true, ActionOnly: true, Lookup: objectLookup()},
 		{Key: "with_drafts", Label: "Entwürfe einbeziehen", Help: "Noch nicht erteilt", Type: tBool, Editable: true, ActionOnly: true},
 		{Key: "only_open", Label: "Nur Aufträge mit offenem Betrag", Type: tBool, Editable: true, ActionOnly: true},
 	},
 	Actions: []metamodel.ActionConfig{{Name: "run", Kind: metamodel.KindCustom, Label: "Auswerten", FormState: true,
-		Fields: []string{"company_code", "key_date", "group_by", "cost_category", "object_id", "with_drafts", "only_open"}}},
+		Fields: []string{"company_code", "key_date", "group_by", "cost_category", "object_type", "object_id", "with_drafts", "only_open"}}},
 }
 
 func (m *Module) registerObligo(r *module.Router) {

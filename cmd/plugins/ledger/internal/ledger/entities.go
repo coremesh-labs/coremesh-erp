@@ -206,6 +206,13 @@ func dimFields(readOnly bool) []crud.Field {
 				Filters: map[string]string{"company_code": "company_code_id"}}
 		case "charge_id":
 			f.Short = "Belastet"
+		case "invoice_id":
+			// Eingangsrechnung aus dem Einkauf (seit 0.42.0 mit Auswahl).
+			f.Lookup = &metamodel.Lookup{Object: "SupplierInvoice", ValueField: "invoice_id", LabelFields: []string{"supplier_reference"},
+				Filters: map[string]string{"company_code": "company_code_id"}}
+		case "purchase_order_id":
+			f.Lookup = &metamodel.Lookup{Object: "PurchaseOrder", ValueField: "order_id", LabelFields: []string{"description"},
+				Filters: map[string]string{"company_code": "company_code_id"}}
 		}
 		out = append(out, f)
 	}
@@ -618,15 +625,17 @@ func (m *Module) journalEntryItem() *crud.Entity {
 	fields := []crud.Field{
 		{Key: "document_number", Label: "Beleg", Type: tText, ReadOnly: true, Listable: true},
 		{Key: "line_item_number", Label: "Pos.", Type: tNum, ReadOnly: true, Listable: true},
-		{Key: "ledger", Label: "Ledger", Type: tText, ReadOnly: true, Listable: true},
-		{Key: "company_code_id", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Listable: true},
+		{Key: "ledger", Label: "Ledger", Type: tText, ReadOnly: true, Listable: true, Ref: refLedger},
+		{Key: "company_code_id", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Listable: true, Lookup: lookupCC},
 		{Key: "fiscal_year", Label: "Geschäftsjahr", Short: "GJ", Type: tNum, ReadOnly: true},
 		{Key: "posting_period", Label: "Periode", Type: tNum, ReadOnly: true},
 		{Key: "fiscal_year_period", Label: "Jahr/Periode", Type: tNum, ReadOnly: true, Listable: true},
 		{Key: "account_kind", Label: "Kontoart", Type: tText, ReadOnly: true, Ref: refAccountKind},
 		{Key: "posting_date", Label: "Buchungsdatum", Type: tDate, ReadOnly: true, Listable: true},
 		{Key: "chart_of_accounts_id", Label: "Kontenplan", Type: tText, ReadOnly: true},
-		{Key: "account_number", Label: "Konto", Type: tText, ReadOnly: true, Listable: true},
+		{Key: "account_number", Label: "Konto", Type: tText, ReadOnly: true, Listable: true,
+			Lookup: &metamodel.Lookup{Object: "GLAccountCompany", ValueField: "account_number", LabelFields: []string{"account_name"},
+				Columns: []string{"account_number", "account_name", "account_type"}, Filters: map[string]string{"company_code_id": "company_code_id"}}},
 		{Key: "account_name", Label: "Kontobezeichnung", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
 		{Key: "shkzg", Label: "Soll/Haben", Short: "S/H", Type: tSel, ReadOnly: true, Options: sides},
 		{Key: "item_type", Label: "Positionsart", Short: "Art", Type: tSel, ReadOnly: true, Listable: true, Options: itemTypes},
@@ -724,7 +733,7 @@ func (m *Module) journalDraft() *crud.Entity {
 			{Key: "posting_date", Label: "Buchungsdatum", Type: tDate, Required: true, Listable: true, Trigger: true},
 			{Key: "special_period", Label: "Sonderperiode", Type: tSel, Options: specialPeriods},
 			{Key: "document_date", Label: "Belegdatum", Type: tDate},
-			{Key: "currency", Label: "Belegwährung", Short: "Währ.", Type: tText, Required: true, Listable: true},
+			{Key: "currency", Label: "Belegwährung", Short: "Währ.", Type: tText, Required: true, Listable: true, Lookup: &metamodel.Lookup{Object: "Currency", ValueField: "code", LabelFields: []string{"name"}}},
 			{Key: "header_text", Label: "Belegkopftext", Type: tText, Required: true, Listable: true},
 			{Key: "reference", Label: "Referenz", Type: tText},
 			{Key: "total", Label: "Betrag (Summe Soll)", Short: "Betrag", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
