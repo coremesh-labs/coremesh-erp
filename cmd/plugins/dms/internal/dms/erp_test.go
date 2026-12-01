@@ -562,15 +562,22 @@ func TestTemplateInvoice(t *testing.T) {
 	if d = e.must(docObject, "get", map[string]any{"id": id}); d["wf_step"] != "080" {
 		t.Fatalf("Vorlage: %v\n%s", d["wf_step"], d["wf_log"])
 	}
-	if o := fmt.Sprint(state()["fields"].(map[string]any)["wf_choice"]); !strings.Contains(o, "RT") || !strings.Contains(o, "Reparatur") || strings.Contains(o, "HG") {
-		t.Fatalf("Vorlagen: %s", o)
+	// seit 0.40.0: Mehrfachauswahl, vorbelegt mit allen Vorlagen
+	fs := state()["fields"].(map[string]any)
+	if o := fmt.Sprint(fs["wf_choices"]); !strings.Contains(o, "Reparatur") || !strings.Contains(o, "Material") || strings.Contains(o, "HG") ||
+		fmt.Sprint(fs["wf_choices"].(map[string]any)["value"]) != "RT,MA" || fmt.Sprint(fs["wf_choice"].(map[string]any)["visible"]) != "false" {
+		t.Fatalf("Vorlagen: %v", fs)
 	}
-	next(map[string]any{"wf_choice": "RT"})
-	_, err := e.call(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_text": " "}})
+	_, err := e.call(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_choices": "RT,HG"}})
+	expect(t, err, sdk.ErrInvalidArgument, "keine Vorlage")
+	_, err = e.call(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_choices": ""}})
+	expect(t, err, sdk.ErrInvalidArgument, "nichts gewählt")
+	next(map[string]any{"wf_choices": []any{"RT", "MA"}})
+	_, err = e.call(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_text": " "}})
 	expect(t, err, sdk.ErrInvalidArgument, "ohne Rechnungsnummer")
 	next(map[string]any{"wf_text": "R-2026-118"})
 	if len(e.h.fromTemplate) != 1 || e.h.fromTemplate[0]["contract_id"] != "WH-2026-0001" || e.h.fromTemplate[0]["supplier_reference"] != "R-2026-118" ||
-		e.h.fromTemplate[0]["invoice_date"] != "2026-03-12" || e.h.fromTemplate[0]["template"] != "RT" {
+		e.h.fromTemplate[0]["invoice_date"] != "2026-03-12" || e.h.fromTemplate[0]["template"] != "RT,MA" {
 		t.Fatalf("fromTemplate: %v", e.h.fromTemplate)
 	}
 	links := state()["links"].([]any)

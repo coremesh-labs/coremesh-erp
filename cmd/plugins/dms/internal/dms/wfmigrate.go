@@ -380,9 +380,43 @@ func (m *Module) migrateFormat12(ctx context.Context) error {
 			}
 			m.log.InfoContext(ctx, "Workflow ERP: „Vertrag bestätigen“ (075) bietet die Verträge des Partners an")
 		}
-		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 11`, wfFormat)
-		return err
+		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = 12 WHERE format = 11`)
+		if err != nil {
+			return err
+		}
+		return m.migrateFormat13(ctx)
 	})
+}
+
+// q080: Frage von „Rechnungsvorlage des Vertrags“ (080) seit 0.40.0 (de, en, zh-CN).
+var q080 = [3]string{"Rechnung zum Vertrag {refid.Contract}: aus welchen Vorlagen erfassen? (je Vorlage eine Position)",
+	"Invoice for contract {refid.Contract}: which templates? (one line per template)", "合同 {refid.Contract} 的发票：使用哪些模板？（每个模板一行）"}
+
+// migrateFormat13 (0.40.0): „Rechnungsvorlage des Vertrags“ (080) im Workflow ERP mit
+// Mehrfachauswahl – Entgelt und Material in einem Schritt (SupplierInvoice.fromTemplate
+// nimmt mehrere Vorlagen durch Komma). Nur einmal je Workflow (Format), eigene
+// Einstellungen danach bleiben; die Frage nur, wo sie noch die mitgelieferte ist.
+func (m *Module) migrateFormat13(ctx context.Context) error {
+	res, err := m.db.Exec(ctx, `UPDATE dms__step SET multiple = ? WHERE workflow = ? AND step = '080' AND kind = ? AND source_object = 'ContractCondition'
+		AND EXISTS (SELECT 1 FROM dms__workflow w WHERE w.code = ? AND w.format = 12)`, true, erpWorkflow, kSelect, erpWorkflow)
+	if err != nil {
+		return err
+	}
+	if res.RowsAffected > 0 {
+		if _, err := m.db.Exec(ctx, `UPDATE dms__step SET question = ? WHERE workflow = ? AND step = '080' AND question = ?`,
+			q080[0], erpWorkflow, "Rechnung zum Vertrag {refid.Contract}: aus welcher Vorlage erfassen?"); err != nil {
+			return err
+		}
+		for i, loc := range []string{"en", "zh-CN"} {
+			if _, err := m.db.Exec(ctx, `UPDATE dms__step_text SET value = ? WHERE workflow = ? AND step = '080' AND text_key = 'question' AND locale = ?`,
+				q080[i+1], erpWorkflow, loc); err != nil {
+				return err
+			}
+		}
+		m.log.InfoContext(ctx, "Workflow ERP: „Rechnungsvorlage des Vertrags“ (080) mit Mehrfachauswahl")
+	}
+	_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 12`, wfFormat)
+	return err
 }
 
 func (m *Module) addAIInvoiceFields(ctx context.Context) error {

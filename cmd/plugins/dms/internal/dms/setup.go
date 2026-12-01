@@ -252,9 +252,8 @@ func erpSteps() []wfStep {
 			m(wfMap{role: mapFilter, field: "company_code", value: "{company_code}"},
 				wfMap{role: mapFilter, field: "partner_id", value: "{doc.partner_id}", desc: "nur Verträge des Partners"}).
 			o(wfOpt{oSelected, "080", "Vertrag übernehmen"}, wfOpt{oSkipped, "080", "Ohne Vertrag weiter"}, wfOpt{oEmpty, "080", ""}),
-		userStep("080", "Rechnungsvorlage des Vertrags", kSelect, [3]string{"Rechnung zum Vertrag {refid.Contract}: aus welcher Vorlage erfassen?",
-			"Invoice for contract {refid.Contract}: which template?", "合同 {refid.Contract} 的发票：使用哪个模板？"},
-			"target", "var", "var_name", "template", "source_kind", srcObject, "source_object", "ContractCondition",
+		userStep("080", "Rechnungsvorlage des Vertrags", kSelect, q080,
+			"target", "var", "var_name", "template", "multiple", true, "source_kind", srcObject, "source_object", "ContractCondition",
 			"value_field", "{condition_type}|{object_id}|{position}", "label_fields", "note, condition_type, account_number").
 			c(wfCond{condApplies, "{category.objects}", opHas, "SupplierInvoice", "Kategorie ohne Eingangsrechnungen"},
 				wfCond{condApplies, "{ref.Contract}", opNotEmpty, "", "kein Vertrag am Dokument"},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -318,6 +319,7 @@ func (m *Module) documentFormState(ctx context.Context, req metamodel.FormStateR
 			st.Fields[k] = metamodel.FieldState{Visible: &f}
 		}
 	}
+	hide("wf_choices") // nur bei Mehrfachauswahl sichtbar (unten)
 	notice := ""
 	if n := m.wfVars(ctx, d.ID)[noticeVar]; n != nil {
 		notice = "✔ " + fmt.Sprint(n) + " – "
@@ -382,6 +384,22 @@ func (m *Module) documentFormState(ctx context.Context, req metamodel.FormStateR
 		}
 		st.Fields["wf_choice"] = fs
 		hide("wf_text", "wf_date")
+		if s.Multiple && s.SourceKind != srcTree {
+			// seit 0.40.0: Mehrfachauswahl – vorbelegt mit dem bisherigen Wert, sonst mit allen
+			fm := metamodel.FieldState{Options: opts, Required: &yes}
+			if v := multiValue(cs, firstOf(req.Values["wf_choices"], current)); v != "" {
+				fm.Value = &v
+			} else if len(cs) > 0 {
+				all := make([]string, len(cs))
+				for i, c := range cs {
+					all[i] = c.Value
+				}
+				v := strings.Join(all, ",")
+				fm.Value = &v
+			}
+			st.Fields["wf_choices"] = fm
+			hide("wf_choice")
+		}
 		switch {
 		case prop != nil && containsChoice(cs, prop.Value):
 			st.Message += " – " + prop.text()
@@ -488,6 +506,28 @@ func (m *Module) continueAction(ctx context.Context, req sdk.Request) (sdk.Respo
 	switch s.Kind {
 	case kSelect:
 		value = strings.TrimSpace(in.Data.Choice)
+		if s.Multiple && s.SourceKind != srcTree {
+			// seit 0.40.0: mehrere Werte, durch Komma getrennt; Bezeichnungen durch „; “
+			cs, err := m.choices(ctx, d, s, in.Data.Search)
+			if err != nil {
+				return sdk.Response{}, err
+			}
+			var vals, labels []string
+			for _, v := range splitChoices(raw.Data["wf_choices"]) {
+				i := slices.IndexFunc(cs, func(c choice) bool { return c.Value == v })
+				if i < 0 {
+					return sdk.Response{}, crud.Invalid("Wert %q steht nicht zur Auswahl", v)
+				}
+				if !slices.Contains(vals, v) {
+					vals, labels = append(vals, v), append(labels, cs[i].Label)
+				}
+			}
+			if len(vals) == 0 {
+				return sdk.Response{}, crud.Invalid("Bitte mindestens einen Wert wählen")
+			}
+			value, label = strings.Join(vals, ","), strings.Join(labels, "; ")
+			break
+		}
 		if value == "" {
 			return sdk.Response{}, crud.Invalid("Bitte einen Wert wählen")
 		}
@@ -994,4 +1034,37 @@ func (m *Module) overview(ctx context.Context, docID string) []map[string]string
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i]["step"] < out[j]["step"] })
 	return out
+}
+
+// splitChoices: Werte der Mehrfachauswahl – Liste oder Text mit Komma.
+func splitChoices(v any) []string {
+	var parts []string
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			parts = append(parts, fmt.Sprint(e))
+		}
+	case []string:
+		parts = x
+	case string:
+		parts = strings.Split(x, ",")
+	}
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// multiValue: die Werte aus v, die zur Auswahl stehen (durch Komma), sonst leer.
+func multiValue(cs []choice, v string) string {
+	var out []string
+	for _, x := range splitChoices(v) {
+		if containsChoice(cs, x) {
+			out = append(out, x)
+		}
+	}
+	return strings.Join(out, ",")
 }
