@@ -162,7 +162,8 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 			addrs = append(addrs, a)
 		}
 	}
-	if len(missing) > 0 {
+	// seit 0.13.1: bei mehreren Empfängern ohne die Partner ohne Adresse (stehen in missing)
+	if len(missing) > 0 && (len(addrs) == 0 || len(partners) == 1) {
 		return sdk.Response{}, crud.Invalid("Keine Mailadresse bei %s – am Geschäftspartner fehlt die Kommunikation der Kategorie E-Mail", strings.Join(missing, ", "))
 	}
 	if t := strings.TrimSpace(in.Recipients); t != "" {
@@ -217,6 +218,10 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 	}
 	id := cc + "|" + rec.OutID
 	out := map[string]any{"id": id, "out_id": rec.OutID, "status": outDraft, "message": "Entwurf " + rec.OutID + " im Postausgang"}
+	if len(missing) > 0 {
+		out["missing"] = missing
+		out["message"] = fmt.Sprintf("%s – ohne Mailadresse, nicht dabei: %s", out["message"], strings.Join(missing, ", "))
+	}
 	if in.Send {
 		r, err := m.sendAction(ctx, sdk.Request{Payload: map[string]any{"id": id}})
 		if err != nil {

@@ -191,14 +191,18 @@ func (m *Module) mailAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		return sdk.Response{}, fmt.Errorf("Entwurf im Postausgang: %w", err)
 	}
 	var out struct {
-		ID    string `json:"id"`
-		OutID string `json:"out_id"`
+		ID      string   `json:"id"`
+		OutID   string   `json:"out_id"`
+		Missing []string `json:"missing"` // mail 0.13.1: Partner ohne Mailadresse
 	}
 	if err := sdk.Decode(resp.Payload, &out); err != nil || out.ID == "" {
 		return sdk.Response{}, fmt.Errorf("Entwurf im Postausgang ohne Nummer")
 	}
-	return sdk.Response{Payload: map[string]any{"message": "Entwurf " + out.OutID + " im Postausgang – fertig schreiben und senden; " +
-		"gesendet und Antworten darauf kommen zum Vorgang " + id,
+	msg := "Entwurf " + out.OutID + " im Postausgang – fertig schreiben und senden; gesendet und Antworten darauf kommen zum Vorgang " + id
+	if len(out.Missing) > 0 {
+		msg += ". Ohne Mailadresse, nicht dabei: " + strings.Join(out.Missing, ", ")
+	}
+	return sdk.Response{Payload: map[string]any{"message": msg,
 		"navigate": map[string]any{"object": "MailOutgoing", "id": out.ID}}}, nil
 }
 

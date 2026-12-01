@@ -70,9 +70,14 @@ func TestComposeBcc(t *testing.T) {
 	mb["smtp_host"] = "127.0.0.1"
 	delete(mb, "password")
 	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": mb})
-	if _, err := w.call(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": []any{"BP-MARTHE", "BP-OHNE"}, "bcc": true,
+	if _, err := w.call(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": []any{"BP-OHNE"}, "bcc": true,
 		"subject": "x", "body": "y"}); err == nil || !strings.Contains(err.Error(), "Keine Mailadresse") {
 		t.Fatalf("ohne Adresse: %v", err)
+	}
+	// mehrere: Partner ohne Adresse fehlen und werden genannt (0.13.1)
+	if r := w.must(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": []any{"BP-MARTHE", "BP-OHNE"}, "bcc": true,
+		"subject": "x", "body": "y"}); fmt.Sprint(r["missing"]) != "[BP-OHNE]" || !strings.Contains(fmt.Sprint(r["message"]), "nicht dabei") {
+		t.Fatalf("ohne Adresse übersprungen: %v", r)
 	}
 	r := w.must(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": "BP-MARTHE", "recipients": "Wagner <wagner@example.org>", "bcc": true,
 		"subject": "Wasser abgestellt", "body": "Guten Tag,\n\nam Montag wird das Wasser abgestellt."})
