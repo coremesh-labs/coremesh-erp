@@ -69,6 +69,8 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "InspectionParticipant", "InspectionItem", "InspectionCheck", "InspectionMeter")
 	m.set.Register(r, "Protokolle")
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction)
 	r.Command(metamodel.CommandDefinition{Name: "setup-company", Object: setupObject, Action: "setupCompany",

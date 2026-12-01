@@ -194,6 +194,8 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "TemplateJobFile")
 	m.set.Register(r, "Vorlagen")
 	r.Object(serviceObject).Handle("render", m.renderAction).Handle("get", m.getAction)
 	r.Object(setupObject).Customizing().Handle("examples", m.examplesCommand)

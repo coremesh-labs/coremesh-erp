@@ -67,6 +67,9 @@ func (m *Module) Descriptor() module.Descriptor {
 
 // RegisterRoutes: Stammdaten und Belege (crud), Services und Konsolenbefehle.
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "JournalDraftItem", "JournalEntryChange")
+	r.Menu(metamodel.MenuSettings, "ExchangeRate")
 	m.set.Register(r, "Hauptbuch")
 	r.Object(dashboardObject).Handle("status", m.dashboardAction)
 	r.Dashboard(dashboardObject, "status")

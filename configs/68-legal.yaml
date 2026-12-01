@@ -4,6 +4,6 @@
 # mit einem der eingerichteten KI-Dienste über die Beschlüsse einer WEG.
 plugins:
   legal:
-    version: 0.1.0
+    version: 0.2.0
     databases:
       main: { access: write }        # Tabellen legal__* via DBSchema.Init

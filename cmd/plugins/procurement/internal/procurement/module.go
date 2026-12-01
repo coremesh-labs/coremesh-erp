@@ -93,6 +93,8 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "PurchaseQuoteItem", "SupplierInvoiceItem", "InputTaxCorrectionItem", "PurchaseOrderQuote", "PurchaseOrderItem", "PurchaseOrderText", "PurchaseOrderContact")
 	m.registerChartChange(r)
 	m.set.Register(r, "Beschaffung")
 	m.registerPosting(r)
