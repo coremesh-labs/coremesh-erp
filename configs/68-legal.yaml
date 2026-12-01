@@ -1,0 +1,9 @@
+# Recht (Modul legal): Beschlusssammlung der Wohnungseigentümergemeinschaften
+# (§ 24 Abs. 7 WEG) – Versammlungen, Beschlüsse (eingetragen unveränderlich,
+# Berichtigung und Vermerk mit Protokoll), Beschlussvorschläge und Gespräche
+# mit einem der eingerichteten KI-Dienste über die Beschlüsse einer WEG.
+plugins:
+  legal:
+    version: 0.1.0
+    databases:
+      main: { access: write }        # Tabellen legal__* via DBSchema.Init
