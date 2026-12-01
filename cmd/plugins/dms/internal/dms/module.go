@@ -141,6 +141,9 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "DmsDocumentRef", "DmsDocumentText", "DmsDocumentStep", "DmsInboxParam", "DmsRequiredStatus", "DmsFileAccountCompany")
+	r.Menu(metamodel.MenuSettings, "DmsKeyword", "DmsRequiredDoc")
 	m.set.Register(r, "Dokumente")
 	r.Object(dashboardObject).Handle("status", m.dashboardAction)
 	r.Dashboard(dashboardObject, "status")

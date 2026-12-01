@@ -104,6 +104,8 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "ExportDataset", "ExportItem", "ExportGrant", "ExportAccess", "ExportParticipantRole", "ExportDevice", "ExportModuleRole", "ExportModuleAccess", "ExportStoreFile")
 	m.set.Register(r, "Sichten")
 	r.Object(dashboardObject).Handle("status", m.dashboardAction)
 	r.Dashboard(dashboardObject, "status")

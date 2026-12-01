@@ -83,6 +83,8 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "SettlementRule", "SettlementAccount", "SettlementInput", "SettlementResult", "SettlementJournal")
 	m.registerChartChange(r)
 	m.set.Register(r, "Einstellungen")
 	m.registerPosting(r)

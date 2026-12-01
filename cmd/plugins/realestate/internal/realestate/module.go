@@ -94,6 +94,8 @@ func (m *Module) Descriptor() module.Descriptor {
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
+	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
+	r.Menu(metamodel.MenuPosition, "CompositeItem", "Measurement", "RentObjectPartner", "Room", "RoomComponent")
 	m.set.Register(r, "Bestand")
 	registerHooks(r, m)
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction).Handle("partners", m.partnersAction)
