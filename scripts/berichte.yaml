@@ -1,7 +1,8 @@
 # Berichte für „Skripte und Berichte“ (Modul script): Bilanz, Bewegungsbilanz, Kapitalflussrechnung,
 # Liquiditätsvorschau,
 # Mieterliste je Gebäude, Einkünfte aus Vermietung (Anlage V) je Objekt und
-# Mieteinnahmen je Mieter nach Zahlungseingang mit Einnahmen und Kosten je Sachkonto. Einlesen: Skripte → „Importieren …“ (wiederholbar)
+# Mieteinnahmen je Mieter nach Zahlungseingang mit Einnahmen und Kosten je Sachkonto,
+# Nebenkosten-Vorauszahlungen und Kosten je Objekt. Einlesen: Skripte → „Importieren …“ (wiederholbar)
 # oder console script:import --file=berichte.yaml. Ausgabe über die Vorlage
 # BERICHT (Modul template, „Beispiele einrichten“) als PDF, dazu immer CSV.
 format: coremesh.scripts
@@ -1070,6 +1071,214 @@ scripts:
     log_runs: ERRORS
     active: true
 
+  - code: NK_VORAUSZAHLUNG_DATEN
+    name: Nebenkosten-Vorauszahlungen und Kosten je Objekt (Daten)
+    description: |
+      Je Objekt (Wirtschaftseinheit) und Kalenderjahr: Vorauszahlungen der Mieter (Sollstellung, davon
+      bezahlt), Ergebnis von Abrechnungen im Jahr, bezahlte umlagefähige Kosten (Hausgeld-Vorauszahlungen,
+      Abschläge an Versorger, direkt bezahlte Betriebskosten) und die Differenz – bis zum Stichtag und
+      hochgerechnet aufs Jahr (gebucht + geplante Vertragsbelege bis 31.12.). Darunter die Ergebnisse der
+      Nebenkostenabrechnungen der Vorjahre (Vorauszahlungen, Kosten, Deckung). Konten als Parameter
+      (Bereiche wie 3290-3299; ein Konto zählt, wenn seine ersten Stellen im Bereich liegen).
+      Belege mit einer Zeile auf den Abrechnungskonten (Auflösung der Vorauszahlungen bei der
+      Abrechnung) zählen ganz zum Ergebnis der Abrechnung, nicht zu den Vorauszahlungen.
+    source: |
+      include("KOPFDATEN");
+      var cc = params.company_code, heute = keyDate();
+      var jahr = Number(params.jahr || heute.substring(0, 4));
+      var von = jahr + "-01-01", ende = jahr + "-12-31";
+      var stichtag = params.stichtag || (heute < ende ? heute : ende);
+      if (stichtag > ende) stichtag = ende;
+      var laufend = stichtag < ende;
+      function ranges(s) {
+        return (s || "").split(",").map(function (r) { var p = r.trim().split("-"); return {lo: p[0].trim(), hi: (p[1] || p[0]).trim()}; }).filter(function (r) { return r.lo; });
+      }
+      function inRanges(nr, rs) {
+        for (var j = 0; j < rs.length; j++) {
+          var head = nr.substring(0, rs[j].lo.length);
+          if (nr.length >= rs[j].lo.length && head >= rs[j].lo && head <= rs[j].hi) return true;
+        }
+        return false;
+      }
+      var R = {vz: ranges(params.konten_vz_mieter || "3290-3299"), abr: ranges(params.konten_abrechnung || "4865-4869"),
+        hg: ranges(params.konten_hausgeld || "1376"), ab: ranges(params.konten_abschlaege || "1379"),
+        ko: ranges(params.konten_kosten || "6320-6339,6350-6359,645021"), nu: ranges(params.konten_nicht_umlagefaehig || "635007,635090-635099")};
+      function kind(nr) {
+        if (!nr) return "";
+        if (inRanges(nr, R.vz)) return "vz";
+        if (inRanges(nr, R.abr)) return "abr";
+        if (inRanges(nr, R.hg)) return "hg";
+        if (inRanges(nr, R.ab)) return "ab";
+        if (inRanges(nr, R.nu)) return "";
+        if (inRanges(nr, R.ko)) return "ko";
+        return "";
+      }
+      var tol = Number(params.toleranz || 10) / 100, vorjahre = Number(params.vorjahre === undefined || params.vorjahre === "" ? 3 : params.vorjahre);
+      function list(obj, q) { q = q || {}; q.company_code = cc; return AccessObject(obj, "list", {query: q}).items || []; }
+      var entities = {}, buildings = {}, rentObjects = {}, mainObj = {};
+      list("BusinessEntity").forEach(function (e) { entities[e.entity_id] = e; });
+      list("Building").forEach(function (b) { buildings[b.building_id] = b; });
+      list("RentObject").forEach(function (o) { rentObjects[o.object_id] = o; });
+      list("ContractObject", {includeHistory: true}).forEach(function (o) { if (o.is_main || !mainObj[o.contract_id]) mainObj[o.contract_id] = o; });
+      function entityOf(type, id) {
+        if (!id) return "";
+        if (type === "BusinessEntity") return entities[id] ? id : "";
+        if (type === "Building") return buildings[id] ? buildings[id].entity_id || "" : "";
+        if (type === "RentObject") return rentObjects[id] ? rentObjects[id].entity_id || "" : "";
+        return "";
+      }
+      function contractEntity(id) { var mo = id && mainObj[id]; return mo ? entityOf(mo.object_type, mo.object_id) : ""; }
+      function objectOf(l) {
+        return entityOf("BusinessEntity", l.dimension_custom_2) || entityOf("Building", l.dimension_custom_1) ||
+          entityOf("RentObject", l.rent_object_id) || contractEntity(l.rent_contract_id || l.contract_id) || "";
+      }
+      var accNames = {};
+      (AccessObject("AccountBalance", "list", {query: {company_code: cc, fiscal_year: jahr, date_to: ende}}).items || [])
+        .forEach(function (b) { accNames[b.account_number] = b.name; });
+      var cfg = AccessObject("LedgerCompanyConfig", "get", {id: cc});
+      var dec = null, f = 100;
+      function setDec(cur) { if (dec === null && cur) { dec = Number(AccessObject("Currency", "get", {id: cur}).decimals); f = Math.pow(10, dec); } }
+      // Je Objekt: Beträge je Art und Konto, bis Stichtag (b) und Hochrechnung (h)
+      var objs = {};
+      function obj(id) {
+        return objs[id] || (objs[id] = {id: id, acc: {}, ist: 0, contracts: {}, abr: {b: 0, h: 0}});
+      }
+      function addAcc(o, k, nr, b, h) {
+        var a = o.acc[k + "|" + nr] || (o.acc[k + "|" + nr] = {k: k, nr: nr, b: 0, h: 0});
+        a.b += b; a.h += h;
+      }
+      // 1. Einzelposten des Jahres bis zum Stichtag; Belege der Abrechnung erkennen
+      var lines = [], settleDocs = {};
+      ReadObject("JournalEntryItem", "list", {query: {company_code_id: cc, fiscal_year: jahr, ledger: cfg.leading_ledger}}, function (l) {
+        var k = kind(l.account_number);
+        if (!k || l.posting_date > stichtag) return;
+        setDec(l.local_currency);
+        if (k === "abr") settleDocs[l.document_number] = true;
+        lines.push({k: k, nr: l.account_number, doc: l.document_number, amt: Number(l.amount_local_curr), o: objectOf(l), c: l.rent_contract_id || ""});
+      });
+      lines.forEach(function (l) {
+        var o = obj(l.o);
+        if (l.k === "vz" || l.k === "abr") {
+          var v = -l.amt; // Haben = Einnahme
+          if (l.k === "abr" || settleDocs[l.doc]) { o.abr.b += v; o.abr.h += v; return; }
+          addAcc(o, "vz", l.nr, v, v);
+          if (l.c) o.contracts[l.c] = true;
+          return;
+        }
+        addAcc(o, l.k, l.nr, l.amt, l.amt);
+      });
+      // 2. Bezahlte Vorauszahlungen der Mieter (Ausgleich im Jahr bis zum Stichtag)
+      (AccessObject("OpenItem", "list", {query: {company_code: cc, kind: "CUSTOMER"}}).items || []).forEach(function (it) {
+        if (it.payment || kind(it.offset_account || "") !== "vz") return;
+        setDec(it.currency);
+        var sign = it.amount_minor > 0 ? 1 : -1, o = obj(objectOf({rent_object_id: it.rent_object_id, contract_id: it.contract_id}));
+        (it.clearings || []).forEach(function (c) {
+          var d = c.against_posting_date;
+          if (c.method === "REVERSAL" || d < von || d > stichtag) return;
+          o.ist += sign * c.amount_minor;
+        });
+      });
+      // 3. Hochrechnung: geplante Vertragsbelege nach dem Stichtag bis Jahresende
+      var notes = [];
+      if (laufend) {
+        var sim = null;
+        try { sim = AccessObject("ContractBilling", "run", {company_code: cc, to_date: ende, simulate: true}); }
+        catch (e) { notes.push("Hochrechnung ohne Verträge (" + e.message + ")"); }
+        (sim && sim.planned || []).forEach(function (d) {
+          var due = d.due_date.length === 10 && d.due_date.charAt(2) === "." ? d.due_date.substring(6) + "-" + d.due_date.substring(3, 5) + "-" + d.due_date.substring(0, 2) : d.due_date;
+          if (due <= stichtag || due > ende) return;
+          var o = obj(contractEntity(d.contract_id));
+          (d.lines || []).forEach(function (l) {
+            var k = kind(l.account), v = Math.round(Number(l.amount) * f) * (l.side === "S" ? 1 : -1);
+            if (!k || k === "abr") return;
+            if (k === "vz") { addAcc(o, "vz", l.account, 0, -v); o.contracts[d.contract_id] = true; }
+            else addAcc(o, k, l.account, 0, v);
+          });
+        });
+      }
+      // 4. Abgerechnete Jahre: Ergebnisse je Mieter der Nebenkostenabrechnungen
+      var hist = {};
+      if (vorjahre > 0) {
+        var tenants = [];
+        try { tenants = list("SettlementTenant"); } catch (e) { notes.push("Abrechnungen der Vorjahre nicht lesbar (" + e.message + ")"); }
+        tenants.forEach(function (t) {
+          var y = Number((t.period_from || "").substring(0, 4));
+          if (!y || y < jahr - vorjahre || y > jahr) return;
+          var id = entityOf("RentObject", t.rent_object_id) || contractEntity(t.contract_id);
+          var h = (hist[id] = hist[id] || {})[y] || (hist[id][y] = {costs: 0, advances: 0, balance: 0, n: 0, open: 0});
+          // Beträge der Liste in Währungseinheiten (nicht in Cent)
+          h.costs += Math.round(Number(t.costs || 0) * f); h.advances += Math.round(Number(t.advances || 0) * f); h.balance += Math.round(Number(t.balance || 0) * f); h.n++;
+          if (t.status !== "POSTED") h.open++;
+          obj(id);
+        });
+      }
+      function m(v) { return Math.round(v) / f; }
+      function name(nr) { return accNames[nr] || nr; }
+      function pct(a, b) { return b ? formatNumber(a / b * 100, 0) + " %" : ""; }
+      var groupLabel = {vz: "Vorauszahlungen der Mieter", hg: "Hausgeld-Vorauszahlungen (WEG)", ab: "Abschläge an Versorger", ko: "Direkt bezahlte Betriebskosten"};
+      var rows = [], csvCount = 0, sumDiff = {b: 0, h: 0}, objects = 0;
+      var ids = Object.keys(objs).sort(function (a, b) { return a === "" ? 1 : b === "" ? -1 : a < b ? -1 : 1; });
+      ids.forEach(function (id) {
+        var o = objs[id], e = entities[id], title = e ? e.designation : "ohne Objekt";
+        var accs = Object.keys(o.acc).map(function (k) { return o.acc[k]; }).filter(function (a) { return Math.round(a.b) || Math.round(a.h); })
+          .sort(function (a, b) { return a.nr < b.nr ? -1 : 1; });
+        var hy = Object.keys(hist[id] || {}).sort();
+        if (!accs.length && !hy.length && !Math.round(o.abr.h)) return;
+        objects++;
+        function row(posten, konto, b, h, hinweis, style, indent) {
+          rows.push({objekt: title, posten: posten, konto: konto || "", bisher: b === null ? null : m(b), jahr: h === null ? null : m(h), hinweis: hinweis || "", _style: style || "", _indent: indent || 0});
+        }
+        var vz = {b: 0, h: 0}, ko = {b: 0, h: 0};
+        row("Vorauszahlungen der Mieter " + jahr + " (Sollstellung)", "", null, null, "", "HEAD");
+        accs.filter(function (a) { return a.k === "vz"; }).forEach(function (a) { row(name(a.nr), a.nr, a.b, a.h, "", "", 1); vz.b += a.b; vz.h += a.h; });
+        if (o.ist) row("davon bezahlt bis Stichtag (Zufluss)", "", o.ist, null, pct(o.ist, vz.b) + " der Sollstellung", "", 2);
+        var nc = Object.keys(o.contracts).length;
+        row("Summe Vorauszahlungen", "", vz.b, vz.h, nc ? nc + (nc === 1 ? " Vertrag" : " Verträge") : "", "SUM");
+        row("Umlagefähige Kosten " + jahr + " (bezahlt bzw. vorausgezahlt)", "", null, null, "", "HEAD");
+        ["hg", "ab", "ko"].forEach(function (k) {
+          var part = accs.filter(function (a) { return a.k === k; });
+          if (!part.length) return;
+          if (k !== "ko") part.forEach(function (a) { row(groupLabel[k], a.nr, a.b, a.h, k === "hg" ? "enthält auch nicht umlagefähige Anteile (Verwaltung, Instandhaltung)" : "", "", 1); ko.b += a.b; ko.h += a.h; });
+          else {
+            row(groupLabel[k], "", null, null, "", "", 1);
+            part.forEach(function (a) { row(name(a.nr), a.nr, a.b, a.h, "", "", 2); ko.b += a.b; ko.h += a.h; });
+          }
+        });
+        row("Summe Kosten", "", ko.b, ko.h, "", "SUM");
+        var d = {b: vz.b - ko.b, h: vz.h - ko.h}, ratio = ko.h ? vz.h / ko.h : 0, hint = "";
+        if (ko.h && vz.h) {
+          var n = Object.keys(o.contracts).length || 1, perMonth = Math.abs(d.h) / 12 / n;
+          if (ratio > 1 + tol) hint = "Überdeckung " + pct(vz.h, ko.h) + ": Vorauszahlungen um ca. " + formatNumber(m(perMonth), 2) + " je Vertrag und Monat senken";
+          else if (ratio < 1 - tol) hint = "Unterdeckung " + pct(vz.h, ko.h) + ": Nachzahlung erwartet, Vorauszahlungen um ca. " + formatNumber(m(perMonth), 2) + " je Vertrag und Monat erhöhen";
+          else hint = "Deckung " + pct(vz.h, ko.h) + " – passt (± " + formatNumber(tol * 100, 0) + " %)";
+        } else if (vz.h && !ko.h) hint = "keine Kosten gebucht";
+        row("Differenz Vorauszahlungen − Kosten", "", d.b, d.h, hint, "TOTAL");
+        sumDiff.b += d.b; sumDiff.h += d.h;
+        if (Math.round(o.abr.h)) row("Ergebnis von Abrechnungen im Jahr (Nachzahlung + / Erstattung −)", "", o.abr.b, o.abr.h, "nicht in der Differenz", "", 0);
+        if (hy.length) {
+          row("Abgerechnete Jahre (Nebenkostenabrechnung)", "", null, null, "", "HEAD");
+          hy.forEach(function (y) {
+            var h = hist[id][y], st = h.open ? (h.open === h.n ? "Entwurf" : h.open + " von " + h.n + " offen") : "gebucht";
+            row(y + " Vorauszahlungen", "", null, h.advances, h.n + " Mieter · " + st, "", 1);
+            row(y + " Kosten lt. Abrechnung", "", null, h.costs, "Deckung " + pct(h.advances, h.costs), "", 1);
+            row(y + " Ergebnis (Nachzahlung + / Erstattung −)", "", null, h.balance, "", "SUM", 1);
+          });
+        }
+      });
+      var cols = [{field: "objekt", label: "Objekt", width: 2}, {field: "posten", label: "Posten", width: 4.2}, {field: "konto", label: "Konto", width: 0.9},
+        {field: "bisher", label: (laufend ? "bis " + formatDate(stichtag) : "Jahr " + jahr), format: "MONEY"},
+        {field: "jahr", label: (laufend ? "Hochrechnung " + jahr : "Jahr " + jahr), format: "MONEY"}, {field: "hinweis", label: "Hinweis", width: 3.6}];
+      return {title: "Nebenkosten: Vorauszahlungen und Kosten " + jahr, rows: rows, columns: cols,
+        message: objects + " Objekte · Differenz " + (laufend ? "Hochrechnung " : "") + formatNumber(m(sumDiff.h), 2) + (notes.length ? " · " + notes.join(" · ") : ""),
+        subtitle: "Buchungskreis " + cc + " · Kalenderjahr " + jahr + (laufend ? " · Stichtag " + formatDate(stichtag) + " · Hochrechnung: gebucht + geplante Vertragsbelege bis 31.12." : "") +
+          " · Differenz > 0: Überdeckung (Einnahme, zu versteuern), < 0: Unterdeckung",
+        data: {company: companyHeader(cc)}};
+    allowed_calls: |
+      *.list
+      *.get
+      ContractBilling.run
+    log_runs: ERRORS
+    active: true
 reports:
   - code: BILANZ
     name: Bilanz
@@ -1175,3 +1384,24 @@ reports:
       - {name: konten_nk, position: 40, label: "Konten NK-Vorauszahlungen", type: TEXT, default_value: "3290-3299"}
       - {name: konten_abrechnung, position: 50, label: "Konten Abrechnung (Nachzahlung, Guthaben)", type: TEXT, default_value: "4865-4869"}
       - {name: schema, position: 60, label: "Gliederungsschema der Kosten (leer = erstes der Art Ergebnisrechnung)", type: TEXT, lookup_object: BalanceSheetSchema, lookup_value: code, lookup_label: name}
+  - code: NK_VORAUSZAHLUNGEN
+    name: Nebenkosten-Vorauszahlungen und Kosten
+    description: Je Objekt und Kalenderjahr – Vorauszahlungen der Mieter (Sollstellung, davon bezahlt) gegen die bezahlten umlagefähigen Kosten (Hausgeld-Vorauszahlungen, Abschläge an Versorger, Betriebskosten), Differenz bis zum Stichtag und hochgerechnet aufs Jahr mit Hinweis zur Anpassung der Vorauszahlungen; darunter die Abrechnungen der Vorjahre mit Deckung. Für die Planung des Geldflusses und um eine zu versteuernde Überdeckung klein zu halten. Auswertung, es wird nichts gebucht.
+    source_kind: SCRIPT
+    source_script: NK_VORAUSZAHLUNG_DATEN
+    section_by: objekt
+    template: BERICHT
+    company_param: company_code
+    active: true
+    parameters:
+      - {name: company_code, position: 10, label: Buchungskreis, type: TEXT, required: true, lookup_object: CompanyCode, lookup_value: code, lookup_label: description}
+      - {name: jahr, position: 20, label: "Kalenderjahr (leer = laufendes)", type: NUMBER}
+      - {name: stichtag, position: 30, label: "Stichtag (leer = heute bzw. 31.12.)", type: DATE}
+      - {name: vorjahre, position: 40, label: "Abgerechnete Vorjahre zeigen", type: NUMBER, default_value: "3"}
+      - {name: toleranz, position: 50, label: "Toleranz für den Hinweis (%)", type: NUMBER, default_value: "10"}
+      - {name: konten_vz_mieter, position: 60, label: "Konten Vorauszahlungen der Mieter", type: TEXT, default_value: "3290-3299"}
+      - {name: konten_abrechnung, position: 70, label: "Konten Abrechnung Mieter (Nachzahlung, Erstattung)", type: TEXT, default_value: "4865-4869"}
+      - {name: konten_hausgeld, position: 80, label: "Konten Hausgeld-Vorauszahlungen (WEG)", type: TEXT, default_value: "1376"}
+      - {name: konten_abschlaege, position: 90, label: "Konten Abschläge an Versorger", type: TEXT, default_value: "1379"}
+      - {name: konten_kosten, position: 100, label: "Konten umlagefähige Betriebskosten", type: TEXT, default_value: "6320-6339,6350-6359,645021"}
+      - {name: konten_nicht_umlagefaehig, position: 110, label: "Davon nicht umlagefähig", type: TEXT, default_value: "635007,635090-635099"}
