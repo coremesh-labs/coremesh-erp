@@ -38,7 +38,7 @@ func (m *Module) maintenance() *crud.Entity {
 				Lookup: &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"name1", "name2"}}},
 			{Key: "result", Label: "Ergebnis", Help: "Z. B. ohne Mängel, Mängel behoben, Nachprüfung", Short: "Ergebnis", Type: tText, Listable: true},
 			{Key: "next_due", Label: "Nächste Fälligkeit", Help: "Leer = nach dem Abstand der Art", Short: "Nächste", Type: tDate, Listable: true},
-			{Key: "process_id", Label: "Vorgang", Type: tText},
+			{Key: "process_id", Label: "Vorgang", Type: tText, Lookup: &metamodel.Lookup{Object: "Process", ValueField: "process_id", LabelFields: []string{"short_name", "subject"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "note", Label: "Bemerkung", Type: tArea},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
 			{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},

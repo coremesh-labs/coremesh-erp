@@ -94,7 +94,7 @@ func (m *Module) measurement() *crud.Entity {
 		Events: true, CompanyCodeField: "company_code", EventFields: []string{"object_id", "object_level", "measurement_type", "valid_from", "valid_to"},
 		Fields: crud.WithTimeSlice(
 			crud.Field{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
-			crud.Field{Key: "object_id", Label: "Objekt", Type: tText, Required: true, Listable: true, Immutable: true},
+			crud.Field{Key: "object_id", Label: "Objekt", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: anyObjectLookup},
 			crud.Field{Key: "object_level", Label: "Ebene", Type: tSel, ReadOnly: true, Listable: true, Options: levelOptions},
 			crud.Field{Key: "measurement_type", Label: "Bemessungsart", Short: "Bemessung", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("MeasurementType")},
 			crud.Field{Key: "value", Label: "Wert", Type: tNum, Required: true, Listable: true},

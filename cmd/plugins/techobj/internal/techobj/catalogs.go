@@ -100,7 +100,7 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "interval_months", Label: "Abstand in Monaten", Short: "Monate", Type: tNum, Listable: true},
 			crud.Field{Key: "lead_days", Label: "Vorlauf in Tagen (Übersicht)", Short: "Vorlauf", Type: tNum, Listable: true},
 			crud.Field{Key: "is_legal", Label: "Gesetzlich vorgeschrieben", Short: "Pflicht", Type: tBool, Listable: true},
-			crud.Field{Key: "process_type", Label: "Vorgangsart beim Beauftragen", Help: "Modul Vorgänge, z. B. WARTUNG; leer = kein Vorgang", Short: "Vorgangsart", Type: tText})
+			crud.Field{Key: "process_type", Label: "Vorgangsart beim Beauftragen", Help: "Modul Vorgänge, z. B. WARTUNG; leer = kein Vorgang", Short: "Vorgangsart", Type: tText, Lookup: &metamodel.Lookup{Object: "ProcessType", ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}})
 	case "relation_type":
 		fields = append(fields, crud.Field{Key: "is_contained", Label: "Im übergeordneten enthalten", Help: "Verbrauchsauswertung zeigt den Rest", Short: "enthalten", Type: tBool, Listable: true})
 	case "import_profile":
@@ -126,7 +126,7 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "link_role", Label: "Empfänger: in dieser Rolle verknüpftes Objekt", Help: "Z. B. Lieferant", Short: "Rolle", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("TechLinkRole")},
 			crud.Field{Key: "number_type", Label: "Zählernummer im Brief", Help: "Nummernart; leer = alle Nummern", Short: "Nummernart", Type: tText, Listable: true, Lookup: catalogLookup("TechNumberType")},
 			crud.Field{Key: "template", Label: "Vorlage", Help: "Code|Sprache, Verwendung LETTER; leer = erste der Verwendung", Short: "Vorlage", Type: tText},
-			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Leer = nicht ablegen", Short: "Dokumentart", Type: tText, Listable: true},
+			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Leer = nicht ablegen", Short: "Dokumentart", Type: tText, Listable: true, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
 			crud.Field{Key: "subject", Label: "Betreff", Help: "Platzhalter wie im Text", Short: "Betreff", Type: tText, Required: true},
 			crud.Field{Key: "body", Label: "Text – Platzhalter: {datum} Ablesedatum, {staende} Zähler und Stände (je Zeile), {kundennummer}, {vertrag}, {objekt} Verbrauchsstelle", Short: "Text", Type: tArea, Required: true, Wide: true})
 	}

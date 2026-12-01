@@ -73,8 +73,9 @@ func (m *Module) taxCorrectionItem() *crud.Entity {
 		Keys: []string{"company_code", "correction_id", "invoice_id", "line_no"}, Order: "company_code, correction_id, invoice_id, line_no",
 		Filters: []string{"company_code", "correction_id", "invoice_id"},
 		Fields: []crud.Field{
-			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "correction_id", Label: "Berichtigung", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupCC},
+			{Key: "correction_id", Label: "Berichtigung", Type: tText, Listable: true, ReadOnly: true,
+				Lookup: &metamodel.Lookup{Object: correctionObject, ValueField: "correction_id", LabelFields: []string{"year"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "invoice_id", Label: "Rechnung", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupInvoice},
 			{Key: "line_no", Label: "Position", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "amount", Label: "Berichtigung", Type: tText, Listable: true, ReadOnly: true},

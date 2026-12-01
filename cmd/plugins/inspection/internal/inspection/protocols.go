@@ -45,7 +45,7 @@ func (m *Module) protocol() *crud.Entity {
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: statusOptions},
 			{Key: "note", Label: "Bemerkungen und Vereinbarungen", Help: "Im Protokoll vor den Unterschriften", Short: "Bemerkungen", Type: tArea},
 			{Key: "document", Label: "Protokoll im DMS", Short: "DMS", Type: tText, ReadOnly: true, Group: "Abschluss"},
-			{Key: "process_id", Label: "Vorgang zu den Mängeln", Short: "Vorgang", Type: tText, ReadOnly: true, Group: "Abschluss"},
+			{Key: "process_id", Label: "Vorgang zu den Mängeln", Short: "Vorgang", Type: tText, ReadOnly: true, Group: "Abschluss", Lookup: &metamodel.Lookup{Object: "Process", ValueField: "process_id", LabelFields: []string{"short_name", "subject"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "done_at", Label: "Abgeschlossen am", Type: tText, ReadOnly: true, Group: "Abschluss"},
 			{Key: "done_by", Label: "Abgeschlossen von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser, Group: "Abschluss"},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},

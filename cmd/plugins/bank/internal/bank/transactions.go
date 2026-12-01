@@ -40,7 +40,7 @@ func (m *Module) importRun() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, Lookup: lookupCC},
 			{Key: "import_id", Label: "Einlesung", Type: tText, Listable: true},
-			{Key: "account_id", Label: "Bankkonto", Type: tText, Listable: true},
+			{Key: "account_id", Label: "Bankkonto", Type: tText, Listable: true, Lookup: lookupBankAccount},
 			{Key: "format", Label: "Importformat", Short: "Format", Type: tText, Listable: true},
 			{Key: "file_name", Label: "Datei", Type: tText, Listable: true},
 			{Key: "imported_at", Label: "Eingelesen am", Type: tText, Listable: true},
@@ -72,7 +72,7 @@ func (m *Module) transaction() *crud.Entity {
 		Search: []string{"counterparty_name", "purpose", "booking_text"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupCC},
-			{Key: "account_id", Label: "Bankkonto", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "account_id", Label: "Bankkonto", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupBankAccount},
 			{Key: "txn_no", Label: "Nr.", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "booking_date", Label: "Buchungstag", Type: tDate, Listable: true, ReadOnly: true, Group: "Umsatz"},
 			{Key: "value_date", Label: "Wertstellung", Type: tDate, ReadOnly: true, Group: "Umsatz"},
@@ -88,7 +88,7 @@ func (m *Module) transaction() *crud.Entity {
 			{Key: "mandate_ref", Label: "Mandatsreferenz", Type: tText, ReadOnly: true, Group: "Referenzen"},
 			{Key: "creditor_id", Label: "Gläubiger-ID", Type: tText, ReadOnly: true, Group: "Referenzen"},
 			{Key: "customer_ref", Label: "Kundenreferenz", Type: tText, ReadOnly: true, Group: "Referenzen"},
-			{Key: "import_id", Label: "Einlesung", Type: tText, ReadOnly: true, Group: "Referenzen"},
+			{Key: "import_id", Label: "Einlesung", Type: tText, ReadOnly: true, Group: "Referenzen", Lookup: lookupImport},
 			{Key: "open_only", Label: "Nur offene", Help: "Ohne zugeordnete, gebuchte und ignorierte", Type: tBool, Virtual: true, ReadOnly: true},
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: statusOptions, Group: "Zuordnung"},
 			{Key: "target_type", Label: "Zuordnung zu", Short: "Zuordnung", Type: tSel, Listable: true, Options: targetTypeOptions, Group: "Zuordnung"},

@@ -152,7 +152,7 @@ func (m *Module) message() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true, Lookup: lookupCC},
 			{Key: "path", Label: "Datei in der Ablage", Type: tText, ReadOnly: true},
-			{Key: "target", Label: "Ablage", Type: tText, ReadOnly: true},
+			{Key: "target", Label: "Ablage", Type: tText, ReadOnly: true, Lookup: lookupStoreTarget},
 			{Key: "sent_at", Label: "Auf dem Gerät geschrieben am", Short: "Geschrieben", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "status", Label: "Status", Type: tSel, Listable: true, ReadOnly: true, Options: msgStatus},
 			{Key: "queue_key", Label: "Objekt", Help: "Eigene Warteschlange, z. B. VORGANG AF-2026-0001", Short: "Objekt", Type: tText, Listable: true, ReadOnly: true},

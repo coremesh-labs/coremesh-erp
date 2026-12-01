@@ -199,7 +199,7 @@ func (m *Module) objectPartner() *crud.Entity {
 		EventFields: []string{"object_id", "object_level", "role_code", "partner_id", "share", "valid_from", "valid_to"},
 		Fields: crud.WithTimeSlice(
 			crud.Field{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
-			crud.Field{Key: "object_id", Label: "Objekt", Help: "Wirtschaftseinheit, Gebäude oder Mietobjekt", Type: tText, Required: true, Listable: true, Immutable: true},
+			crud.Field{Key: "object_id", Label: "Objekt", Help: "Wirtschaftseinheit, Gebäude oder Mietobjekt", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: anyObjectLookup},
 			crud.Field{Key: "object_level", Label: "Ebene", Type: tSel, ReadOnly: true, Listable: true, Options: levelOptions},
 			crud.Field{Key: "role_code", Label: "Rolle", Type: tText, Required: true, Listable: true, Immutable: true,
 				Lookup: &metamodel.Lookup{Object: partnerRoleObject, ValueField: "role_code", LabelFields: []string{"name"},

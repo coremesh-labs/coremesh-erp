@@ -56,7 +56,7 @@ func (m *Module) fileAccount() *crud.Entity {
 			{Key: "plan", Label: "Ablageplan", Short: "Plan", Type: tText, Required: true, Listable: true, Immutable: true, Ref: refPlan},
 			{Key: "number", Label: "Nummer", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
-			{Key: "parent", Label: "Übergeordnete Ablage", Help: "Leer = aus der Nummer, 3.0.1 → 3.0", Type: tText, Listable: true},
+			{Key: "parent", Label: "Übergeordnete Ablage", Help: "Leer = aus der Nummer, 3.0.1 → 3.0", Type: tText, Listable: true, Lookup: lookupFileAccount},
 			{Key: "retention", Label: "Ablagefrist", Short: "Frist", Type: tText, Listable: true, Ref: refRetention},
 			{Key: "sort_key", Label: "Sortierschlüssel", Type: tText, ReadOnly: true},
 			{Key: "folder_object", Label: "Ordner je Bezug: Object", Help: "Z. B. Process – je Vorgang ein Ordner; ein solcher Bezug im Eingang wählt diese Ablage",

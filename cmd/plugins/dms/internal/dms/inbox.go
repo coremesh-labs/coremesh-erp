@@ -109,7 +109,8 @@ func (m *Module) inboxParam() *crud.Entity {
 		Keys: []string{"company_code", "inbox", "line_no"}, Order: "company_code, inbox, line_no", Filters: []string{"company_code", "inbox"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
-			{Key: "inbox", Label: "Eingangsverzeichnis", Short: "Eingang", Type: tText, Required: true, Listable: true, Immutable: true},
+			{Key: "inbox", Label: "Eingangsverzeichnis", Short: "Eingang", Type: tText, Required: true, Listable: true, Immutable: true,
+				Lookup: &metamodel.Lookup{Object: inboxObject, ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "line_no", Label: "Nr.", Type: tNum, ReadOnly: true, Listable: true},
 			{Key: "object", Label: "Object", Type: tSel, Required: true, Listable: true, Options: paramObjectOptions()},
 			{Key: "value", Label: "Schlüssel", Help: "Z. B. 3.0.1, INVOICE, ROBro1, GS-2026-0009", Type: tText, Required: true, Listable: true},
