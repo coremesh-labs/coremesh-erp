@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -58,5 +59,32 @@ func TestComposeQR(t *testing.T) {
 	pv := w.must(outgoingObject, "mdPreview", map[string]any{"values": map[string]any{"out_id": r["out_id"], "body": "Hallo"}})
 	if !strings.Contains(pv["html"].(string), "data:image/png;base64,") {
 		t.Fatal("Vorschau ohne QR-Code")
+	}
+}
+
+// TestComposeBcc (0.13.0): mehrere Geschäftspartner als Blindkopie – „An“ ist das eigene
+// Postfach, die Partner stehen in „Blindkopie an“; ohne Adresse eines Partners: Fehler mit Namen.
+func TestComposeBcc(t *testing.T) {
+	w := newWorld(t, 10)
+	mb := w.must(mailboxObject, "get", map[string]any{"id": "2000|FAUST"})
+	mb["smtp_host"] = "127.0.0.1"
+	delete(mb, "password")
+	w.must(mailboxObject, "update", map[string]any{"id": "2000|FAUST", "data": mb})
+	if _, err := w.call(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": []any{"BP-MARTHE", "BP-OHNE"}, "bcc": true,
+		"subject": "x", "body": "y"}); err == nil || !strings.Contains(err.Error(), "Keine Mailadresse") {
+		t.Fatalf("ohne Adresse: %v", err)
+	}
+	r := w.must(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": "BP-MARTHE", "recipients": "Wagner <wagner@example.org>", "bcc": true,
+		"subject": "Wasser abgestellt", "body": "Guten Tag,\n\nam Montag wird das Wasser abgestellt."})
+	o := w.must(outgoingObject, "get", map[string]any{"id": r["id"]})
+	bcc, to := fmt.Sprint(o["bcc"]), fmt.Sprint(o["recipients"])
+	if !strings.Contains(bcc, "marthe@example.org") || !strings.Contains(bcc, "wagner@example.org") || strings.Contains(to, "example.org") || o["partner_id"] != "BP-MARTHE" {
+		t.Fatalf("an %q, bcc %q, partner %v", to, bcc, o["partner_id"])
+	}
+	// ohne Blindkopie: alle unter „An“, ein Partner bleibt Empfänger
+	r = w.must(outgoingObject, "compose", map[string]any{"company_code": "2000", "partner_ids": []any{"BP-MARTHE"}, "subject": "x", "body": "y"})
+	o = w.must(outgoingObject, "get", map[string]any{"id": r["id"]})
+	if !strings.Contains(fmt.Sprint(o["recipients"]), "marthe@example.org") || o["partner_id"] != "BP-MARTHE" || o["bcc"] != nil {
+		t.Fatalf("ein Empfänger: %v", o)
 	}
 }

@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
@@ -17,10 +18,17 @@ import (
 const actMail = "mail"
 
 var mailFields = []crud.Field{
-	{Key: "mail_partner", Label: "An", Type: tText, ActionOnly: true, Lookup: lookupPartner,
-		Help: "Empfänger als Geschäftspartner (Adresse aus dessen Kommunikation E-Mail). Vorbelegt mit dem Partner des Vorgangs."},
+	{Key: "mail_partners", Label: "Empfänger", Type: metamodel.TypeSelect, ActionOnly: true, Multiple: true,
+		Help: "Partner des Vorgangs und Mieter der laufenden Mietverhältnisse im Gebäude des Vorgangs (bzw. des Mietobjekts) zum Ankreuzen. " +
+			"Bei mehreren Empfängern gibt es keine persönlichen Verweise wie {{ANREDE}}."},
+	{Key: "mail_tenants", Label: "Alle Mieter ankreuzen", Type: tBool, ActionOnly: true, Trigger: true,
+		Help: "Kreuzt alle Mieter des Gebäudes an und schaltet die Blindkopie ein."},
+	{Key: "mail_partner", Label: "Weiterer Empfänger", Type: tText, ActionOnly: true, Lookup: lookupPartner,
+		Help: "Ein Geschäftspartner, der nicht in der Liste steht (Adresse aus dessen Kommunikation E-Mail)."},
 	{Key: "mail_recipients", Label: "An (Adresse)", Type: tText, ActionOnly: true,
 		Help: "Nur ohne Geschäftspartner bzw. für eine andere Adresse, z. B. Name <adresse@example.org>; mehrere mit Komma."},
+	{Key: "mail_bcc", Label: "Als Blindkopie (BCC)", Type: tBool, ActionOnly: true,
+		Help: "Jeder Empfänger sieht nur sich selbst; „An“ ist das eigene Postfach. Für Rundschreiben an mehrere Mieter."},
 	{Key: "mail_subject", Label: "Betreff", Type: tText, ActionOnly: true, Required: true, Wide: true,
 		Help: "Vorbelegt mit Nummer und Betreff des Vorgangs."},
 	{Key: "mail_body", Label: "Text", Type: tArea, ActionOnly: true,
@@ -28,14 +36,12 @@ var mailFields = []crud.Field{
 			"Der Entwurf öffnet sich im Postausgang – dort Text fertig schreiben, Textbausteine einfügen und senden."},
 }
 
-var mailFieldKeys = []string{"mail_partner", "mail_recipients", "mail_subject", "mail_body"}
+var mailFieldKeys = []string{"mail_partners", "mail_tenants", "mail_partner", "mail_recipients", "mail_bcc", "mail_subject", "mail_body"}
 
-// mailFormState: Empfänger, Betreff und Bezüge vorbelegen.
+// mailFormState: Empfänger zum Ankreuzen (seit 0.20.0: Partner des Vorgangs und Mieter des
+// Gebäudes), Betreff und Bezüge vorbelegen.
 func (m *Module) mailFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {
 	st := metamodel.FormState{Fields: map[string]metamodel.FieldState{}}
-	if req.Values["mail_subject"] != "" {
-		return st, nil
-	}
 	cc, id, err := processKey(req.ID)
 	if err != nil {
 		return st, nil
@@ -44,12 +50,56 @@ func (m *Module) mailFormState(ctx context.Context, req metamodel.FormStateReque
 	if err != nil || subject == "" {
 		return st, err
 	}
+	tenants, building, _ := m.buildingTenants(ctx, cc, id) // ohne Gebäude: nur der Partner des Vorgangs
+	var cands []string
+	for _, p := range append([]string{partner}, tenants...) {
+		if p != "" && !slices.Contains(cands, p) {
+			cands = append(cands, p)
+		}
+	}
+	opts := make([]metamodel.Option, len(cands))
+	for i, p := range cands {
+		label := m.partnerName(ctx, p)
+		if slices.Contains(tenants, p) {
+			label += " – Mieter"
+		}
+		opts[i] = metamodel.Option{Value: p, Label: strings.TrimSpace(label)}
+	}
+	fs := metamodel.FieldState{Options: opts}
+	if len(opts) == 0 {
+		no := false
+		fs.Visible = &no
+	}
+	if len(tenants) == 0 {
+		no := false
+		st.Fields["mail_tenants"] = metamodel.FieldState{Visible: &no}
+	}
+	chosen := splitList(req.Values["mail_partners"])
+	switch {
+	case crud.AsBool(req.Values["mail_tenants"]) && len(tenants) > 0:
+		for _, t := range tenants {
+			if !slices.Contains(chosen, t) {
+				chosen = append(chosen, t)
+			}
+		}
+		yes := "true"
+		st.Fields["mail_bcc"] = metamodel.FieldState{Value: &yes}
+		st.Message = fmt.Sprintf("%d Mieter im Gebäude %s angekreuzt – als Blindkopie", len(tenants), building)
+	case req.Values["mail_subject"] == "" && partner != "":
+		chosen = []string{partner}
+	}
+	if v := strings.Join(chosen, ","); v != "" {
+		fs.Value = &v
+	}
+	st.Fields["mail_partners"] = fs
+	if req.Values["mail_subject"] != "" {
+		return st, nil
+	}
 	set := func(k, v string) {
 		if v != "" {
 			st.Fields[k] = metamodel.FieldState{Value: &v}
 		}
 	}
-	set("mail_partner", partner)
 	set("mail_subject", subject)
 	set("mail_body", body)
 	return st, nil
@@ -124,15 +174,18 @@ func (m *Module) mailAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		return sdk.Response{}, crud.Invalid("Vorgang %s gibt es nicht", id)
 	}
 	d := in.Data
-	partner, to := strings.TrimSpace(crud.Str(d["mail_partner"])), strings.TrimSpace(crud.Str(d["mail_recipients"]))
-	if partner == "" && to == "" {
+	partners, to := splitAny(d["mail_partners"]), strings.TrimSpace(crud.Str(d["mail_recipients"]))
+	if p := strings.TrimSpace(crud.Str(d["mail_partner"])); p != "" && !slices.Contains(partners, p) {
+		partners = append(partners, p)
+	}
+	if len(partners) == 0 && to == "" {
 		return sdk.Response{}, crud.Invalid("Empfänger fehlt – Geschäftspartner oder Adresse angeben")
 	}
 	subject := strings.TrimSpace(crud.Str(d["mail_subject"]))
 	if subject == "" {
 		return sdk.Response{}, crud.Invalid("Betreff fehlt")
 	}
-	resp, err := m.services.Call(ctx, "MailOutgoing", "compose", map[string]any{"company_code": cc, "partner_id": partner, "recipients": to,
+	resp, err := m.services.Call(ctx, "MailOutgoing", "compose", map[string]any{"company_code": cc, "partner_ids": partners, "bcc": crud.AsBool(d["mail_bcc"]), "recipients": to,
 		"subject": subject, "body": crud.Str(d["mail_body"]), "process_id": id, "contract_id": crud.Str(row[0])})
 	if err != nil {
 		return sdk.Response{}, fmt.Errorf("Entwurf im Postausgang: %w", err)
@@ -147,4 +200,71 @@ func (m *Module) mailAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	return sdk.Response{Payload: map[string]any{"message": "Entwurf " + out.OutID + " im Postausgang – fertig schreiben und senden; " +
 		"gesendet und Antworten darauf kommen zum Vorgang " + id,
 		"navigate": map[string]any{"object": "MailOutgoing", "id": out.ID}}}, nil
+}
+
+// buildingTenants (seit 0.20.0): Partner der laufenden Mietverhältnisse im Gebäude des
+// Vorgangs – Gebäude des Vorgangs, sonst das des Mietobjekts (Contract.buildingTenants).
+func (m *Module) buildingTenants(ctx context.Context, cc, id string) ([]string, string, error) {
+	row, err := m.one(ctx, "SELECT COALESCE(building_id, ''), COALESCE(object_id, '') FROM process__process WHERE company_code = ? AND process_id = ?", cc, id)
+	if err != nil || row == nil {
+		return nil, "", err
+	}
+	building := crud.Str(row[0])
+	if building == "" && crud.Str(row[1]) != "" {
+		if resp, err := m.services.Call(ctx, "RentObject", "get", map[string]any{"id": cc + "|" + crud.Str(row[1])}); err == nil {
+			var ro struct {
+				Building string `json:"building_id"`
+			}
+			if sdk.Decode(resp.Payload, &ro) == nil {
+				building = ro.Building
+			}
+		}
+	}
+	if building == "" {
+		return nil, "", crud.Invalid("Der Vorgang hat kein Gebäude (bzw. Mietobjekt) – Mieter einzeln als „Weiterer Empfänger“ wählen")
+	}
+	resp, err := m.services.Call(ctx, "Contract", "buildingTenants", map[string]any{"id": cc + "|" + building})
+	if err != nil {
+		return nil, building, fmt.Errorf("Mieter des Gebäudes %s: %w", building, err)
+	}
+	var out struct {
+		Items []struct {
+			Partner string `json:"partner_id"`
+		} `json:"items"`
+	}
+	if err := sdk.Decode(resp.Payload, &out); err != nil {
+		return nil, building, err
+	}
+	var ids []string
+	for _, it := range out.Items {
+		if it.Partner != "" && !slices.Contains(ids, it.Partner) {
+			ids = append(ids, it.Partner)
+		}
+	}
+	return ids, building, nil
+}
+
+// splitList: Werte durch Komma.
+func splitList(s string) []string { return splitAny(s) }
+
+// splitAny: Werte als Liste oder Text mit Komma, ohne leere und doppelte.
+func splitAny(v any) []string {
+	var parts []string
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			parts = append(parts, crud.Str(e))
+		}
+	case []string:
+		parts = x
+	case string:
+		parts = strings.Split(x, ",")
+	}
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }

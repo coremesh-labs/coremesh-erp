@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"slices"
 	"strings"
 
 	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox"
@@ -109,6 +110,8 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		CC         string   `json:"company_code"`
 		Mailbox    string   `json:"mailbox"`
 		Partner    string   `json:"partner_id"`
+		Partners   any      `json:"partner_ids"` // seit 0.13.0: mehrere Geschäftspartner (Liste oder Komma)
+		Bcc        bool     `json:"bcc"`         // seit 0.13.0: Empfänger als Blindkopie, „An“ = eigenes Postfach
 		Recipients string   `json:"recipients"`
 		Subject    string   `json:"subject"`
 		Body       string   `json:"body"`
@@ -138,19 +141,57 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		}
 		box = crud.Str(r[0])
 	}
-	to := strings.TrimSpace(in.Recipients)
-	if to == "" && in.Partner != "" {
-		if email := m.partnerEmail(ctx, in.Partner); email != "" {
-			to = email
-			if name := reportapi.DisplayName(ctx, m.services, in.Partner); name != "" {
-				to = mailbox.Address{Name: name, Email: email}.String()
-			}
+	partners := splitList(in.Partners)
+	if p := strings.TrimSpace(in.Partner); p != "" && !slices.Contains(partners, p) {
+		partners = append([]string{p}, partners...)
+	}
+	// Adressen der Partner und die eingegebenen Adressen
+	var addrs, missing []string
+	for _, p := range partners {
+		email := m.partnerEmail(ctx, p)
+		name := reportapi.DisplayName(ctx, m.services, p)
+		if email == "" {
+			missing = append(missing, firstNonEmpty(name, p))
+			continue
+		}
+		a := email
+		if name != "" {
+			a = mailbox.Address{Name: name, Email: email}.String()
+		}
+		if !slices.Contains(addrs, a) {
+			addrs = append(addrs, a)
 		}
 	}
-	if to == "" {
-		return sdk.Response{}, crud.Invalid("Keine Mailadresse – am Geschäftspartner %s fehlt die Kommunikation der Kategorie E-Mail", in.Partner)
+	if len(missing) > 0 {
+		return sdk.Response{}, crud.Invalid("Keine Mailadresse bei %s – am Geschäftspartner fehlt die Kommunikation der Kategorie E-Mail", strings.Join(missing, ", "))
 	}
-	data := map[string]any{"company_code": cc, "mailbox": box, "partner_id": nilIfEmpty(in.Partner), "recipients": to, "subject": in.Subject, "body": in.Body,
+	if t := strings.TrimSpace(in.Recipients); t != "" {
+		addrs = append(addrs, t)
+	}
+	if len(addrs) == 0 {
+		return sdk.Response{}, crud.Invalid("Empfänger fehlt – Geschäftspartner oder Adresse angeben")
+	}
+	to, bcc := strings.Join(addrs, ", "), ""
+	if in.Bcc {
+		// Blindkopie: jeder sieht nur sich; „An“ ist das eigene Postfach
+		r, err := m.one(ctx, "SELECT COALESCE(sender_email, ''), COALESCE(user_name, ''), COALESCE(sender_name, '') FROM mail__mailbox WHERE company_code = ? AND code = ?", cc, box)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		if r == nil {
+			return sdk.Response{}, crud.Invalid("Postfach %s gibt es nicht", box)
+		}
+		own := strings.ToLower(firstNonEmpty(crud.Str(r[0]), crud.Str(r[1])))
+		if !strings.Contains(own, "@") {
+			return sdk.Response{}, crud.Invalid("Blindkopie: am Postfach %s fehlt die eigene Mailadresse (Absender bzw. Benutzer)", box)
+		}
+		to, bcc = mailbox.Address{Name: crud.Str(r[2]), Email: own}.String(), strings.Join(addrs, ", ")
+	}
+	partner := ""
+	if len(partners) == 1 {
+		partner = partners[0] // Verweise wie {{ANREDE}} und Ablage nach der Rolle nur bei einem Empfänger
+	}
+	data := map[string]any{"company_code": cc, "mailbox": box, "partner_id": nilIfEmpty(partner), "recipients": to, "bcc": nilIfEmpty(bcc), "subject": in.Subject, "body": in.Body,
 		"process_id": nilIfEmpty(in.Process), "contract_id": nilIfEmpty(in.Contract)}
 	resp, err := m.set.Entity(outgoingObject).Create(ctx, map[string]any{"data": data})
 	if err != nil {
@@ -193,4 +234,26 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		out["message"] = rec.OutID + ": " + sr.Message
 	}
 	return sdk.Response{Payload: out}, nil
+}
+
+// splitList: Werte als Liste oder Text mit Komma (seit 0.13.0).
+func splitList(v any) []string {
+	var parts []string
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			parts = append(parts, crud.Str(e))
+		}
+	case []string:
+		parts = x
+	case string:
+		parts = strings.Split(x, ",")
+	}
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
