@@ -359,6 +359,7 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 		if q["contract_id"] == "WH-2026-0001" {
 			return list(map[string]any{"contract_id": "WH-2026-0001", "condition_type": "RT", "object_id": "", "is_template": true,
 				"account_number": "6320", "note": "Reparatur", "_labels": map[string]any{"amount": "150.00 EUR"}},
+				map[string]any{"contract_id": "WH-2026-0001", "condition_type": "MA", "object_id": "", "is_template": true, "account_number": "6321", "note": "Material"},
 				map[string]any{"contract_id": "WH-2026-0001", "condition_type": "HG", "is_template": false})
 		}
 		return list()

@@ -133,6 +133,7 @@ func (m *Module) document() *crud.Entity {
 			// Eingaben der Aktionen
 			{Key: "wf_search", Label: "Suchen", Help: "Lädt die Auswahl neu – auch eben Angelegtes", Type: tText, ActionOnly: true, Trigger: true},
 			{Key: "wf_choice", Label: "Auswahl", Type: tSel, ActionOnly: true, Trigger: true},
+			{Key: "wf_choices", Label: "Auswahl (mehrere)", Type: tSel, Multiple: true, ActionOnly: true}, // seit 0.40.0
 			{Key: "wf_text", Label: "Eingabe", Type: tText, ActionOnly: true, Wide: true}, // seit 0.16.3: z. B. Dokumentname
 			{Key: "wf_date", Label: "Datum", Type: tDate, ActionOnly: true},
 			{Key: "ai_choice", Label: "Was soll entstehen?", Type: tSel, ActionOnly: true, Required: true, Trigger: true},
@@ -174,7 +175,7 @@ func (m *Module) document() *crud.Entity {
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "continue", Label: "Weiter …", Record: true, FormState: true,
-				Fields: []string{"wf_search", "wf_choice", "wf_text", "wf_date"}}, Handle: m.continueAction},
+				Fields: []string{"wf_search", "wf_choice", "wf_choices", "wf_text", "wf_date"}}, Handle: m.continueAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "back", Label: "Zurück", Record: true}, Handle: m.backAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "startOver", Label: "Von vorn", Record: true}, Handle: m.startOverAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "aiCreateLater", Label: "Objekt mit KI anlegen …", Record: true, FormState: true,

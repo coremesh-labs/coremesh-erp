@@ -573,6 +573,11 @@ table "dms__step" {
     type    = boolean
     default = false
   }
+  # seit 0.40.0: Mehrfachauswahl (Ziel Variable, Werte durch Komma)
+  column "multiple" {
+    type    = boolean
+    default = false
+  }
   # Eingabe: TEXT | DATE | NUMBER | YESNO
   column "input_type" {
     type = text` + opt + `

@@ -20,7 +20,7 @@ const secWorkflow = "Workflows"
 
 // wfFormat: Form der Schritte seit 0.12.0 (3: 0.12.1, 4: 0.12.5, 5: 0.14.0, 6: 0.16.2, 7: 0.17.0, 8: 0.21.0, 9: 0.29.1,
 // 10: 0.31.0, 11: 0.32.0).
-const wfFormat = 12
+const wfFormat = 13
 
 // itemFieldRe: Feld in der Vorlage des Werts einer Auswahl („{condition_type}|{object_id}“).
 var itemFieldRe = regexp.MustCompile(`\{[A-Za-z0-9_]+\}`)
@@ -100,6 +100,7 @@ func (m *Module) step() *crud.Entity {
 			{Key: "label_fields", Label: "Felder der Bezeichnung", Help: "Komma-Liste, leer = name", Type: tText,
 				ShowIf: &metamodel.Condition{Field: "source_kind", Values: []string{srcObject}}},
 			{Key: "auto_single", Label: "Nur eine Möglichkeit: automatisch wählen", Type: tBool, ShowIf: showKinds(kSelect)},
+			{Key: "multiple", Label: "Mehrfachauswahl", Help: "Mehrere Werte wählbar, vorbelegt mit allen; das Ziel erhält sie durch Komma getrennt (z. B. mehrere Rechnungsvorlagen)", Type: tBool, ShowIf: showKinds(kSelect)},
 			// Eingabe
 			{Key: "input_type", Label: "Eingabe", Type: tSel, Options: inputTypeOptions, ShowIf: showKinds(kInput)},
 			{Key: "default_value", Label: "Vorgabe", Help: "Platzhalter, z. B. {name_proposal}", Type: tText, ShowIf: showKinds(kInput)},

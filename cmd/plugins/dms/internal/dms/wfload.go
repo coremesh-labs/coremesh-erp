@@ -29,6 +29,7 @@ type stepDef struct {
 	// Auswahl (auch KI-Auswahl)
 	SourceKind, SourceObject, SourceAction, ValueField, LabelFields string
 	AutoSingle                                                      bool
+	Multiple                                                        bool // seit 0.40.0: mehrere Werte, durch Komma getrennt
 	// Eingabe
 	InputType, DefaultValue, DateFormat string
 	// Maske, KI
@@ -57,7 +58,7 @@ type stepDef struct {
 const stepCols = `name, kind, target, is_active, question, target_object, var_name, if_set, allow_restart, source_kind, source_object,
 	source_action, value_field, label_fields, auto_single, input_type, default_value, date_format, ai_request, context, confirm,
 	file_input, file_types, ai_wins, command, languages, action_object, action_name, changes_data, rules, min_score, min_gap,
-	apply, open_object, open_label`
+	apply, open_object, open_label, multiple`
 
 func (m *Module) loadStep(ctx context.Context, wf, step string) (*stepDef, error) {
 	res, err := m.db.Query(ctx, `SELECT `+stepCols+` FROM dms__step WHERE workflow = ? AND step = ?`, wf, step)
@@ -79,7 +80,7 @@ func (m *Module) loadStep(ctx context.Context, wf, step string) (*stepDef, error
 		Context: crud.Str(r[19]), Confirm: crud.AsBool(r[20]), FileInput: crud.AsBool(r[21]), FileTypes: str(22), AIWins: str(23),
 		Command: str(24), Languages: firstOf(str(25), "deu+eng"), ActionObject: str(26), ActionName: str(27),
 		ChangesData: r[28] == nil || crud.AsBool(r[28]), Rules: str(29), MinScore: toInt(r[30]), MinGap: toInt(r[31]),
-		Apply: firstOf(str(32), applyPropose), OpenObject: str(33), OpenLabel: str(34), Texts: map[string]map[string]string{}}
+		Apply: firstOf(str(32), applyPropose), OpenObject: str(33), OpenLabel: str(34), Multiple: crud.AsBool(r[35]), Texts: map[string]map[string]string{}}
 	if r[31] == nil {
 		s.MinGap = 2
 	}
