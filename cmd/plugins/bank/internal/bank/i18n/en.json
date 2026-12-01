@@ -236,6 +236,7 @@
   "bank.BankTransaction.options.match_source.REFERENCE": "Number in payment reference",
   "bank.BankTransaction.options.match_source.RULE": "Rule",
   "bank.BankTransaction.options.status.IGNORED": "ignored",
+  "bank.BankTransaction.options.status.IGNORED_POSTED": "ignored and posted",
   "bank.BankTransaction.options.status.MATCHED": "matched",
   "bank.BankTransaction.options.status.OPEN": "open",
   "bank.BankTransaction.options.status.POSTED": "posted",

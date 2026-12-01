@@ -59,6 +59,9 @@ const (
 	stMatched  = "MATCHED"  // zugeordnet, buchbar
 	stPosted   = "POSTED"
 	stIgnored  = "IGNORED"
+	// seit 0.13.0: ignoriert und vom Buchungslauf überholt (ein späterer Umsatz ist gebucht) –
+	// abgeschlossen wie gebucht, lässt sich nicht mehr zurücknehmen
+	stIgnoredPosted = "IGNORED_POSTED"
 )
 
 // Ziel einer Zuordnung.

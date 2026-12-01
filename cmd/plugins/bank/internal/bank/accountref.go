@@ -24,6 +24,14 @@ func (m *Module) Migrate(ctx context.Context) error {
 	if err := m.seedAccountTypes(ctx); err != nil {
 		return err
 	}
+	// 0.13.0: ignorierte Umsätze vor dem letzten gebuchten abschließen
+	if res, err := m.db.Query(ctx, `SELECT DISTINCT company_code, account_id FROM bank__transaction WHERE status = ?`, stIgnored); err == nil {
+		for _, r := range res.Rows {
+			if err := m.closeIgnored(ctx, crud.Str(r[0]), crud.Str(r[1])); err != nil {
+				return err
+			}
+		}
+	}
 	return m.migrateContracts(ctx)
 }
 

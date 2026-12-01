@@ -236,6 +236,7 @@
   "bank.BankTransaction.options.match_source.REFERENCE": "用途中的编号",
   "bank.BankTransaction.options.match_source.RULE": "规则",
   "bank.BankTransaction.options.status.IGNORED": "已忽略",
+  "bank.BankTransaction.options.status.IGNORED_POSTED": "已忽略并已过账",
   "bank.BankTransaction.options.status.MATCHED": "已匹配",
   "bank.BankTransaction.options.status.OPEN": "未清",
   "bank.BankTransaction.options.status.POSTED": "已过账",

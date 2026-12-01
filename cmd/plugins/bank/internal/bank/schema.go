@@ -228,7 +228,7 @@ table "bank__transaction" {
   }
   # Doppelte erkennen
   column "fingerprint" { type = text }
-  # OPEN | PROPOSED | MATCHED | POSTED | IGNORED
+  # OPEN | PROPOSED | MATCHED | POSTED | IGNORED | IGNORED_POSTED (seit 0.13.0)
   column "status" {
     type    = text
     default = "OPEN"
