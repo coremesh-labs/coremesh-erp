@@ -70,12 +70,44 @@ func TestProcessMail(t *testing.T) {
 			t.Fatalf("Maske ohne %q: %s", want, fields)
 		}
 	}
-	r := e.must(processObject, actMail, map[string]any{"id": "1000|SM-2026-0001", "data": map[string]any{"mail_partner": "BP-VALENTIN",
+	r := e.must(processObject, actMail, map[string]any{"id": "1000|SM-2026-0001", "data": map[string]any{"mail_partners": "BP-VALENTIN",
 		"mail_subject": "SM-2026-0001 Dach undicht", "mail_body": "Guten Tag"}})
-	if len(e.h.composed) != 1 || e.h.composed[0]["process_id"] != "SM-2026-0001" || e.h.composed[0]["partner_id"] != "BP-VALENTIN" {
+	if len(e.h.composed) != 1 || e.h.composed[0]["process_id"] != "SM-2026-0001" || fmt.Sprint(e.h.composed[0]["partner_ids"]) != "[BP-VALENTIN]" {
 		t.Fatalf("Entwurf: %v", e.h.composed)
 	}
 	if nav, _ := r["navigate"].(map[string]any); nav["object"] != "MailOutgoing" {
 		t.Fatalf("Navigation: %v", r)
+	}
+}
+
+// TestProcessMailTenants (0.20.0): Mieter des Gebäudes zum Ankreuzen, „Alle Mieter ankreuzen“
+// schaltet die Blindkopie ein; der Entwurf geht mit allen Partnern und bcc an den Postausgang.
+func TestProcessMailTenants(t *testing.T) {
+	e := setup(t)
+	e.at("2026-11-08")
+	e.h.partners["BP-VALENTIN"] = "Valentin"
+	e.h.partners["BP-FROSCH"] = "Frosch"
+	e.h.partners["BP-BRANDER"] = "Brander"
+	e.h.records = map[string]map[string]any{"RentObject|1000|AK-01": {"designation": "Studierzimmer", "building_id": "AUERB"}}
+	e.create(processObject, map[string]any{"company_code": "1000", "process_type": "SCHADEN", "subject": "Wasser abgestellt",
+		"partner_id": "BP-VALENTIN", "object_id": "AK-01"})
+	fs := func(values map[string]string) map[string]any {
+		st := e.must(processObject, "formState", map[string]any{"mode": "action", "action": actMail, "id": "1000|SM-2026-0001", "values": values})
+		return st["fields"].(map[string]any)
+	}
+	f := fs(map[string]string{})
+	if o := fmt.Sprint(f["mail_partners"]); !strings.Contains(o, "Frosch – Mieter") || !strings.Contains(o, "Brander – Mieter") ||
+		fmt.Sprint(f["mail_partners"].(map[string]any)["value"]) != "BP-VALENTIN" {
+		t.Fatalf("Auswahl: %s", o)
+	}
+	f = fs(map[string]string{"mail_subject": "x", "mail_partners": "BP-VALENTIN", "mail_tenants": "true"})
+	if v := fmt.Sprint(f["mail_partners"].(map[string]any)["value"]); v != "BP-VALENTIN,BP-FROSCH,BP-BRANDER" ||
+		fmt.Sprint(f["mail_bcc"].(map[string]any)["value"]) != "true" {
+		t.Fatalf("alle Mieter: %v", f)
+	}
+	e.must(processObject, actMail, map[string]any{"id": "1000|SM-2026-0001", "data": map[string]any{"mail_partners": []any{"BP-FROSCH", "BP-BRANDER"},
+		"mail_partner": "BP-VALENTIN", "mail_bcc": true, "mail_subject": "SM-2026-0001 Wasser abgestellt", "mail_body": "Guten Tag"}})
+	if c := e.h.composed; len(c) != 1 || fmt.Sprint(c[0]["partner_ids"]) != "[BP-FROSCH BP-BRANDER BP-VALENTIN]" || c[0]["bcc"] != true {
+		t.Fatalf("Entwurf: %v", c)
 	}
 }
