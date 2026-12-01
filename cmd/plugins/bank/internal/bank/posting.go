@@ -71,6 +71,11 @@ func (m *Module) postAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		}
 		posted++
 	}
+	if posted > 0 {
+		if err := m.closeIgnored(ctx, a.CC, a.ID); err != nil {
+			return sdk.Response{}, err
+		}
+	}
 	msg := fmt.Sprintf("%d Umsätze gebucht", posted)
 	if skipped > 0 {
 		msg += fmt.Sprintf(", %d nicht zugeordnete übersprungen", skipped)
@@ -291,4 +296,15 @@ func (f *fieldStatus) allowed(ctx context.Context, account string) (map[string]b
 		out[k] = v == "OPTIONAL" || v == "REQUIRED" || v == "ONE_OF" // ONE_OF: eines der Felder Pflicht (ledger 0.33.0)
 	}
 	return out, nil
+}
+
+// closeIgnored (seit 0.13.0): Ignorierte Umsätze vor dem letzten gebuchten (Buchungstag,
+// Nummer – Reihenfolge des Buchungslaufs) sind „ignoriert und gebucht“: abgeschlossen.
+func (m *Module) closeIgnored(ctx context.Context, cc, account string) error {
+	_, err := m.db.Exec(ctx, `UPDATE bank__transaction SET status = ? WHERE company_code = ? AND account_id = ? AND status = ?
+		AND EXISTS (SELECT 1 FROM bank__transaction p WHERE p.company_code = bank__transaction.company_code AND p.account_id = bank__transaction.account_id
+			AND p.status = ? AND (p.booking_date > bank__transaction.booking_date
+				OR (p.booking_date = bank__transaction.booking_date AND p.txn_no > bank__transaction.txn_no)))`,
+		stIgnoredPosted, cc, account, stIgnored, stPosted)
+	return err
 }

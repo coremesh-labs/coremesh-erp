@@ -16,7 +16,8 @@ import (
 var (
 	statusOptions = []metamodel.Option{
 		{Value: stOpen, Label: "offen", Tone: metamodel.ToneDanger}, {Value: stProposed, Label: "Vorschlag (prüfen)", Tone: metamodel.ToneAttention}, {Value: stMatched, Label: "zugeordnet", Tone: metamodel.ToneInfo},
-		{Value: stPosted, Label: "gebucht", Tone: metamodel.ToneSuccess}, {Value: stIgnored, Label: "ignoriert", Tone: metamodel.ToneMuted}}
+		{Value: stPosted, Label: "gebucht", Tone: metamodel.ToneSuccess}, {Value: stIgnored, Label: "ignoriert", Tone: metamodel.ToneMuted},
+		{Value: stIgnoredPosted, Label: "ignoriert und gebucht", Tone: metamodel.ToneMuted}}
 	targetTypeOptions = []metamodel.Option{
 		{Value: tgContract, Label: "Vertrag"}, {Value: tgPartner, Label: "Geschäftspartner", Short: "Partner"},
 		{Value: tgInvoice, Label: "Eingangsrechnung", Short: "Rechnung"}, {Value: tgAccount, Label: "Sachkonto (z. B. Entgelte, Zinsen)"}}
@@ -135,9 +136,9 @@ func (m *Module) decorateTxn(ctx context.Context, rec crud.Record) error {
 		rec["amount"] = formatAmount(toInt(rec["amount"]), d)
 	}
 	switch st := crud.Str(rec["status"]); st {
-	case stPosted:
+	case stPosted, stIgnoredPosted:
 		rec["_locked"] = true
-	case stIgnored: // seit 0.12.2: nur „Zuordnung aufheben“ (wieder offen) – vorher gesperrt, ein Fehlgriff blieb
+	case stIgnored: // seit 0.12.2: nur „Zuordnung aufheben“ (wieder offen), bis ein späterer Umsatz gebucht ist
 		rec["_hidden_actions"] = []any{"assign", "accept", "ignore", "unpost"}
 	case stOpen: // nichts zu übernehmen oder aufzuheben
 		rec["_hidden_actions"] = []any{"accept", "reset"}
@@ -404,6 +405,8 @@ func (m *Module) statusAction(from, to string) func(context.Context, sdk.Request
 		switch {
 		case st == stPosted:
 			return sdk.Response{}, crud.Invalid("Umsatz ist gebucht")
+		case st == stIgnoredPosted:
+			return sdk.Response{}, crud.Invalid("Umsatz ist ignoriert und gebucht – ein späterer Umsatz ist schon gebucht")
 		case from != "" && st != from:
 			return sdk.Response{}, crud.Invalid("Umsatz ist nicht im Status %s", from)
 		}

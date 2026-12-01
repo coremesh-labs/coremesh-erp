@@ -236,6 +236,7 @@
   "bank.BankTransaction.options.match_source.REFERENCE": "Nummer im Verwendungszweck",
   "bank.BankTransaction.options.match_source.RULE": "Regel",
   "bank.BankTransaction.options.status.IGNORED": "ignoriert",
+  "bank.BankTransaction.options.status.IGNORED_POSTED": "ignoriert und gebucht",
   "bank.BankTransaction.options.status.MATCHED": "zugeordnet",
   "bank.BankTransaction.options.status.OPEN": "offen",
   "bank.BankTransaction.options.status.POSTED": "gebucht",

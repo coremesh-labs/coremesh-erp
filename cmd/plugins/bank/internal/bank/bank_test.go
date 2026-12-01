@@ -484,3 +484,35 @@ func TestAccountType(t *testing.T) {
 		t.Fatal("Treffer nur auf dem Bankkonto")
 	}
 }
+
+// TestIgnoredPosted (0.13.0): Ein ignorierter Umsatz vor einem gebuchten ist „ignoriert und
+// gebucht“ – gesperrt, nicht mehr zurückzunehmen; nach dem letzten gebuchten bleibt er offen
+// für „Zuordnung aufheben“. Die Migration schließt bestehende ebenso ab.
+func TestIgnoredPosted(t *testing.T) {
+	e := setup(t)
+	e.must(setupObject, "setupCompany", map[string]any{"company": 1000})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "giro", "designation": "Girokonto", "iban": testIBAN,
+		"currency": "EUR", "gl_account": "1800", "format": "coba"})
+	e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": february, "file_name": "feb.csv"}})
+	e.must(txnObject, "ignore", map[string]any{"id": "1000|GIRO|1"}) // vor dem gebuchten Umsatz 2
+	e.must(txnObject, "ignore", map[string]any{"id": "1000|GIRO|5"}) // nach allem
+	if r := e.must(accountObject, "post", map[string]any{"id": "1000|GIRO"}); r["posted"] != 1 {
+		t.Fatalf("Buchen: %v", r)
+	}
+	if x := e.txn(1); x["status"] != stIgnoredPosted || x["_locked"] != true {
+		t.Fatalf("ignoriert und gebucht: %v", x)
+	}
+	_, err := e.call(txnObject, "reset", map[string]any{"id": "1000|GIRO|1"})
+	expect(t, err, sdk.ErrInvalidArgument, "abgeschlossen")
+	if x := e.txn(5); x["status"] != stIgnored {
+		t.Fatalf("nach dem letzten gebuchten: %v", x)
+	}
+	// Migration: bestehender ignorierter Umsatz vor einem gebuchten
+	e.h.db.Exec(`UPDATE bank__transaction SET status = ? WHERE txn_no = 1`, stIgnored)
+	if err := e.m.Migrate(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if x := e.txn(1); x["status"] != stIgnoredPosted {
+		t.Fatalf("Migration: %v", x)
+	}
+}
