@@ -23,6 +23,7 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/pr/process-0.20.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
 	go build -o $(BIN_DIR)/plugins/ex/export-0.20.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
 	go build -o $(BIN_DIR)/plugins/ma/mail-0.13.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/mail
+	go build -o $(BIN_DIR)/plugins/le/legal-0.1.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
 
 # Tectonic (LaTeX → PDF) zum Einbetten in das Plugin template laden (mit Wiederholungen).
 tectonic:
