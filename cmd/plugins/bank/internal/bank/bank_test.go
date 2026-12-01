@@ -96,6 +96,17 @@ func TestBankImportMatchPost(t *testing.T) {
 	_, err = e.call(txnObject, "reset", map[string]any{"id": "1000|GIRO|1"})
 	expect(t, err, sdk.ErrInvalidArgument, "gebuchter Umsatz")
 
+	// seit 0.12.2: ignoriert lässt sich zurücknehmen (nur „Zuordnung aufheben“ sichtbar)
+	e.must(txnObject, "ignore", map[string]any{"id": "1000|GIRO|5"})
+	if x := e.txn(5); x["status"] != stIgnored || x["_locked"] == true || !strings.Contains(fmt.Sprint(x["_hidden_actions"]), "assign") ||
+		strings.Contains(fmt.Sprint(x["_hidden_actions"]), "reset") {
+		t.Fatalf("ignoriert: %v", x)
+	}
+	e.must(txnObject, "reset", map[string]any{"id": "1000|GIRO|5"})
+	if x := e.txn(5); x["status"] != stOpen {
+		t.Fatalf("wieder offen: %v", x)
+	}
+
 	acc := e.must(txnObject, "accept", map[string]any{"id": "1000|GIRO|3"})
 	if x := e.txn(3); x["status"] != stMatched || x["partner_id"] != "P1" || x["role_code"] != "TENANT" || x["match_source"] != "MANUAL" {
 		t.Fatalf("übernommen: %v", x)

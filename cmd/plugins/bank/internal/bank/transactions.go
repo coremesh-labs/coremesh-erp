@@ -135,8 +135,10 @@ func (m *Module) decorateTxn(ctx context.Context, rec crud.Record) error {
 		rec["amount"] = formatAmount(toInt(rec["amount"]), d)
 	}
 	switch st := crud.Str(rec["status"]); st {
-	case stPosted, stIgnored:
+	case stPosted:
 		rec["_locked"] = true
+	case stIgnored: // seit 0.12.2: nur „Zuordnung aufheben“ (wieder offen) – vorher gesperrt, ein Fehlgriff blieb
+		rec["_hidden_actions"] = []any{"assign", "accept", "ignore", "unpost"}
 	case stOpen: // nichts zu übernehmen oder aufzuheben
 		rec["_hidden_actions"] = []any{"accept", "reset"}
 	case stMatched:
