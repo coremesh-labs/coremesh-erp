@@ -80,7 +80,7 @@ func (m *Module) appNoteAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		if err := m.touch(ctx, cc, id); err != nil {
 			return err
 		}
-		if err := m.markReaction(ctx, cc, id, "Anmerkung aus der App ("+firstNonEmpty(strings.TrimSpace(in.Author), "Teilnehmer")+"): "+firstLine(text, 120), false); err != nil {
+		if err := m.markReaction(ctx, cc, id, "Anmerkung aus der App ("+firstNonEmpty(strings.TrimSpace(in.Author), "Teilnehmer")+"): "+firstLine(text, 120), m.stamp(), false); err != nil {
 			return err
 		}
 		subject := crud.Str(row[0])

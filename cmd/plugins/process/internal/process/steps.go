@@ -45,7 +45,7 @@ var (
 	noticeKinds = []metamodel.Option{{Value: noticeAssigned, Label: "zugewiesen"}, {Value: noticeDue, Label: "heute fällig"},
 		{Value: noticeOverdue, Label: "überschritten"}, {Value: noticeEscalated, Label: "eskaliert"}, {Value: noticeIdle, Label: "ohne Bewegung"},
 		{Value: noticeAppNote, Label: "Anmerkung aus der App"}, {Value: noticeAppReport, Label: "Meldung aus der App"},
-		{Value: noticeReaction, Label: "Neue Reaktion"}}
+		{Value: noticeReaction, Label: "Neuer Eingang"}}
 )
 
 // stepDue: Frist eines Schritts ("" = noch offen, z. B. ohne Stichtag).

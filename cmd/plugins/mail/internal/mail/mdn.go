@@ -180,7 +180,7 @@ func (m *Module) fileMDN(ctx context.Context, cc, msgID, outID string) (bool, er
 		return false, err
 	}
 	proc, contract, doc := crud.Str(o[0]), crud.Str(o[1]), crud.Str(o[2])
-	d := map[string]any{"sel_note": "Lesebestätigung zu " + outID, "sel_partner": firstNonEmpty(row.Partner, crud.Str(o[3]))}
+	d := map[string]any{quietKey: "1", "sel_note": "Lesebestätigung zu " + outID, "sel_partner": firstNonEmpty(row.Partner, crud.Str(o[3]))}
 	if contract != "" {
 		d["sel_contract"] = contract
 	}

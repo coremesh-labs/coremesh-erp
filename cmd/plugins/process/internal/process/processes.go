@@ -25,11 +25,16 @@ const (
 	levelEscalate = 3
 )
 
+var newsOptions = []metamodel.Option{{Value: newsNew, Label: "neu", Tone: metamodel.ToneAttention}}
+
+const newsHelp = "Im Vorgang ist etwas eingegangen, das noch niemand bearbeitet hat: eine Mail, eine Anmerkung oder Meldung aus der App. " +
+	"Solche Vorgänge stehen oben. Die Marke verschwindet mit „Zur Kenntnis genommen“, mit einem eigenen Eintrag oder wenn Sie aus dem Vorgang antworten."
+
 func (m *Module) process() *crud.Entity {
 	return &crud.Entity{
 		Object: processObject, Title: "Vorgänge", Icon: "icon-inbox", Table: "process__process", Section: "Vorgänge",
 		Keys: []string{"company_code", "process_id"}, TitleField: "subject",
-		Order:      "next_due IS NULL, next_due, process_id",
+		Order:      "reaction_new DESC, next_due IS NULL, next_due, process_id",
 		Filters:    []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id", "reaction_new", "status_kind", "due"},
 		FilterCtx:  map[string]func(context.Context, any) (string, []any, error){"view": m.viewFilter, "due": m.dueFilter},
 		FilterExpr: map[string]func(any) (string, []any){"status_kind": statusKindFilter},
@@ -40,18 +45,20 @@ func (m *Module) process() *crud.Entity {
 			{Key: "status_kind", Label: "Art des Status", Help: "Mehrere durch Komma, z. B. OPEN,WAITING", Type: metamodel.TypeSelect, Virtual: true, FilterOnly: true, Options: statusKinds},
 			{Key: "due", Label: "Frist", Type: metamodel.TypeSelect, Virtual: true, FilterOnly: true, Options: dueOptions},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Immutable: true, Lookup: lookupCC},
+			// seit 0.23.0 vorn und farbig: die Auswahl färbt die Zeile (Option.Tone)
+			{Key: "news", Label: "Neuer Eingang", Short: "Neu", Type: metamodel.TypeSelect, Virtual: true, Listable: true, ReadOnly: true, Options: newsOptions,
+				Help: newsHelp},
+			{Key: "reaction_new", Label: "Nur mit neuem Eingang", Short: "Neuer Eingang", Type: tBool, ReadOnly: true},
 			{Key: "process_type", Label: "Vorgangsart", Short: "Art", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("ProcessType")},
 			{Key: "process_id", Label: "Vorgang", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "short_name", Label: "Kurzbezeichnung", Help: "Ordner im DMS neben der Nummer, z. B. HGA 2025; leer = aus dem Betreff", Short: "Kurz",
 				Type: tText, Listable: true},
 			{Key: "subject", Label: "Betreff", Type: tText, Required: true, Listable: true, Wide: true},
+			{Key: "reaction_note", Label: "Letzter Eingang", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "reaction_at", Label: "Eingegangen am", Type: tText, ReadOnly: true},
 			{Key: "signal", Label: "Frist", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "next_due", Label: "Nächste Frist", Short: "Fällig", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "next_step", Label: "Nächster Schritt", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "reaction_new", Label: "Neue Reaktion", Short: "Neu", Type: tBool, Listable: true, ReadOnly: true,
-				Help: "Im Verlauf ist ohne eigenes Zutun etwas Neues: eine selbst abgelegte Antwort per Mail, eine Anmerkung oder Meldung aus der App. „Zur Kenntnis genommen“ oder ein eigener Eintrag nimmt die Marke weg."},
-			{Key: "reaction_note", Label: "Letzte Reaktion", Short: "Reaktion", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "reaction_at", Label: "Reaktion am", Type: tText, ReadOnly: true},
 			{Key: "sub_due", Label: "Nächste Frist der Teilvorgänge", Short: "Teilvorgänge fällig", Type: tDate, ReadOnly: true},
 			{Key: "status", Label: "Status", Type: tText, Listable: true, Lookup: catalogLookup("ProcessStatus")},
 			{Key: "priority", Label: "Priorität", Type: tText, Lookup: catalogLookup("ProcessPriority")},
@@ -576,6 +583,17 @@ func (m *Module) decorateProcess(ctx context.Context, rec crud.Record) error {
 	}
 	if toInt(rec["escalation"]) >= levelEscalate {
 		rec["signal"] = "eskaliert"
+	}
+	rec["_hidden_fields"] = []any{"reaction_new"} // nur Filter; angezeigt wird news
+	rec["news"] = ""
+	if crud.AsBool(rec["reaction_new"]) {
+		rec["news"] = newsNew
+	} else {
+		hidden, _ := rec["_hidden_actions"].([]any)
+		rec["_hidden_actions"] = append(hidden, actSeen)
+	}
+	if t := crud.Str(rec["reaction_at"]); t != "" {
+		rec["reaction_at"] = localTime(t)
 	}
 	if name := m.partnerName(ctx, crud.Str(rec["partner_id"])); name != "" {
 		setLabel(rec, "partner_id", name)

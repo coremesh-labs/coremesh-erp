@@ -28,7 +28,8 @@ func (m *Module) mailEntryAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		Author      string `json:"author"`
 		Ref         string `json:"ref"`
 		EventAt     string `json:"event_at"`
-		Reaction    string `json:"reaction"` // seit 0.16.0: ohne Zutun abgelegt (z. B. Antwort) – Text der Marke „neue Reaktion“
+		Reaction    string `json:"reaction"` // seit 0.16.0: Text der Marke „neuer Eingang“; leer = keine Marke
+		Own         bool   `json:"own"`      // seit 0.23.0: eigene (gesendete) Mail
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
@@ -41,6 +42,22 @@ func (m *Module) mailEntryAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		return sdk.Response{}, crud.Invalid("Mail im Verlauf: Vorgang, Text und Kennung der Mail nötig")
 	}
 	kind := strings.ToUpper(strings.TrimSpace(in.Kind))
+	at := m.mailTime(in.EventAt)
+	// Marke: neuer Eingang (wenn nicht schon beantwortet) bzw. eigene Mail danach
+	mark := func(ctx context.Context) error {
+		if in.Own {
+			return m.ownMail(ctx, cc, id, at)
+		}
+		r := strings.TrimSpace(in.Reaction)
+		if r == "" {
+			return nil
+		}
+		done, err := m.answered(ctx, cc, id, at)
+		if err != nil || done {
+			return err
+		}
+		return m.markReaction(ctx, cc, id, r, at, true)
+	}
 	var out map[string]any
 	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		row, err := m.one(ctx, "SELECT subject FROM process__process WHERE company_code = ? AND process_id = ?", cc, id)
@@ -56,7 +73,7 @@ func (m *Module) mailEntryAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		}
 		if dup != nil {
 			out = map[string]any{"entry_no": toInt(dup[0]), "duplicate": true, "message": fmt.Sprintf("Vorgang %s: Mail schon im Verlauf (Eintrag %d)", id, toInt(dup[0]))}
-			return nil
+			return mark(ctx)
 		}
 		if kind == "" {
 			return crud.Invalid("Mail im Verlauf: Eintragsart fehlt (am Postfach im Posteingang einstellen)")
@@ -68,22 +85,24 @@ func (m *Module) mailEntryAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		if k == nil {
 			return crud.Invalid("Eintragsart %s gibt es im Buchungskreis %s nicht (Einstellungen → Arten der Verlaufseinträge)", kind, cc)
 		}
+		var direction any
+		if in.Own {
+			direction = dirOut
+		}
 		no, err := m.nextEntryNo(ctx, cc, id)
 		if err != nil {
 			return err
 		}
 		if err := m.insertRow(ctx, "entry", map[string]any{"company_code": cc, "process_id": id, "entry_no": no, "kind": kind,
-			"entry_at": m.stamp(), "event_at": m.mailTime(in.EventAt), "text": text, "author": nilIfEmpty(strings.TrimSpace(in.Author)),
+			"entry_at": m.stamp(), "event_at": at, "text": text, "direction": direction, "author": nilIfEmpty(strings.TrimSpace(in.Author)),
 			"user_id": nilIfEmpty(sdk.CallFromContext(ctx).UserID), "source_ref": ref}); err != nil {
 			return err
 		}
 		if err := m.journal(ctx, cc, id, "ENTRY", map[string]any{"kind": kind, "author": in.Author, "source": "mail"}); err != nil {
 			return err
 		}
-		if r := strings.TrimSpace(in.Reaction); r != "" {
-			if err := m.markReaction(ctx, cc, id, r, true); err != nil {
-				return err
-			}
+		if err := mark(ctx); err != nil {
+			return err
 		}
 		if err := m.touch(ctx, cc, id); err != nil {
 			return err

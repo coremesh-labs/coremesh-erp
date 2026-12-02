@@ -239,7 +239,7 @@ func (m *Module) view() *crud.Entity {
 			{Key: "overdue_only", Label: "Nur überfällige", Short: "Überfällig", Type: tBool},
 			{Key: "escalated_only", Label: "Nur eskalierte", Short: "Eskaliert", Type: tBool},
 			{Key: "idle_days", Label: "Ohne Bewegung seit mindestens … Tagen", Short: "Ohne Bewegung", Type: tNum},
-			{Key: "reaction_only", Label: "Nur mit neuer Reaktion", Short: "Neue Reaktion", Type: tBool,
+			{Key: "reaction_only", Label: "Nur mit neuem Eingang", Short: "Neuer Eingang", Type: tBool,
 				Help: "Nur Vorgänge, in deren Verlauf ohne eigenes Zutun etwas Neues gekommen ist (Antwort per Mail, Anmerkung oder Meldung aus der App) und die noch niemand zur Kenntnis genommen hat."},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -547,7 +547,7 @@ var stepDefaults = map[string][]map[string]any{
 
 // viewDefaults: Sichten für Verwalter und Sachbearbeiter.
 var viewDefaults = []map[string]any{
-	{"code": "NEU_REAKTION", "name": "Neue Reaktionen", "reaction_only": true},
+	{"code": "NEU_REAKTION", "name": "Neue Eingänge", "reaction_only": true},
 	{"code": "MEINE_HEUTE", "name": "Meine – heute fällig und überfällig", "only_mine": true, "due_days": 0},
 	{"code": "MEINE", "name": "Meine offenen Vorgänge", "only_mine": true},
 	{"code": "MEINE_WARTEN", "name": "Meine – wartet auf …", "only_mine": true, "status_kinds": kindWaiting},

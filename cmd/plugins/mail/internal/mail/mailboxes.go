@@ -110,6 +110,8 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "no_reply_file", Label: "Antworten nicht automatisch zum Vorgang ablegen", Short: "Antwort nicht ablegen", Type: tBool, Group: "Nachverfolgung",
 				Help: "Ohne Haken legt der Abruf eine Antwort auf eine Mail mit Vorgang selbst zu diesem Vorgang (und Vertrag) ab – erkannt an „Antwort auf“ " +
 					"(In-Reply-To): eine aus dem Postausgang gesendete Mail oder eine schon zum Vorgang abgelegte Mail. Mit Haken bleibt sie zum Zuordnen stehen."},
+			{Key: "news_days", Label: "Von Hand abgelegt: neuer Eingang bis … Tage", Short: "Neuer Eingang", Type: tNum, Group: "Nachverfolgung",
+				Help: "Eine Mail, die Sie einem Vorgang zuordnen, hebt ihn als „neu“ hervor, wenn sie höchstens so viele Tage alt ist und noch keine eigene Mail danach im Verlauf steht. Leer = 30; 0 = nie. Antworten, die das Postfach selbst ablegt, zählen immer."},
 			{Key: "confirm_text", Label: "Text des Bestätigungslinks", Help: "Markdown; {link} = Adresse der Bestätigungsseite. Steht vor der Signatur", Short: "Bestätigungstext", Type: tArea, Group: "Nachverfolgung"},
 			{Key: "track_minutes", Label: "Bestätigungen abholen alle … Minuten", Help: "Leer = 15", Short: "Abholen", Type: tNum, Group: "Nachverfolgung"},
 			{Key: "no_mdn", Label: "Keine Lesebestätigung anfordern", Help: "Ohne Häkchen trägt jede Mail die Kopfzeile Disposition-Notification-To; das Programm des Empfängers fragt ihn dann bzw. ignoriert sie", Short: "Ohne Lesebestätigung", Type: tBool, Group: "Nachverfolgung"},
@@ -286,6 +288,7 @@ type box struct {
 	NoMDN, NoConfirmLink     bool
 	MDNFile                  bool   // seit 0.9.1: Lesebestätigungen selbst ablegen
 	ReplyFile                bool   // seit 0.10.0: Antworten auf Mails mit Vorgang selbst ablegen
+	NewsDays                 int    // seit 0.16.0: von Hand abgelegte Mails bis … Tage alt markieren den Vorgang
 	AfterFile, FileFolder    string // seit 0.9.3: nach dem Ablegen verschieben bzw. vormerken
 	TrackMinutes             int
 }
@@ -304,7 +307,7 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
 		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
 		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains,
-		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, ''), no_mdn_file, COALESCE(after_file, ''), COALESCE(file_folder, ''), no_reply_file FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, ''), no_mdn_file, COALESCE(after_file, ''), COALESCE(file_folder, ''), no_reply_file, news_days FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +346,10 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.OutFileAccount = crud.Str(r[38])
 	b.MDNFile = !toBool(r[39])
 	b.ReplyFile = !toBool(r[42])
+	b.NewsDays = defaultNewsDays
+	if r[43] != nil {
+		b.NewsDays = toInt(r[43])
+	}
 	b.AfterFile, b.FileFolder = crud.Str(r[40]), crud.Str(r[41])
 	if withSecret {
 		if !toBool(r[18]) {

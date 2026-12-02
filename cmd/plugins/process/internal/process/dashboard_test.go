@@ -27,10 +27,10 @@ func TestDashboard(t *testing.T) {
 		t.Fatalf("Kacheln: %+v", d.Tiles)
 	}
 	f := d.Tiles[0].Figures
-	if len(f) != 4 || f[0].Count != 2 || f[1].Count != 0 || f[2].Count != 1 || f[2].Tone != metamodel.ToneDanger || f[2].Query["due"] != dueNow {
+	if len(f) != 4 || f[1].Count != 2 || f[2].Count != 0 || f[3].Count != 1 || f[3].Tone != metamodel.ToneDanger || f[3].Query["due"] != dueNow {
 		t.Fatalf("Zahlen: %+v", f)
 	}
-	if len(d.Summary) != 5 || d.Summary[0].Count != 2 || d.Summary[2].Count != 1 {
+	if len(d.Summary) != 5 || !d.Summary[0].First || d.Summary[1].Count != 2 || d.Summary[3].Count != 1 {
 		t.Fatalf("Startseite: %+v", d.Summary)
 	}
 	for query, want := range map[string]int{"due": 1, "status_kind": 2} {
