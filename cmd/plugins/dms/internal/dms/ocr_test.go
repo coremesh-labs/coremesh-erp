@@ -242,7 +242,7 @@ func TestObjectStep(t *testing.T) {
 	}
 	id := upload("objekt")
 	e.must(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_choice": "NOTICE"}})
-	if r := e.must(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_choice": "3.0.1"}}); !strings.Contains(r["message"].(string), "Zu welchem Vorgang") {
+	if r := e.must(docObject, "continue", map[string]any{"id": id, "data": map[string]any{"wf_choice": "3.0.1"}}); !strings.Contains(r["message"].(string), "Schon erfasst") {
 		t.Fatalf("nach Ablage: %v", r)
 	}
 	all, fs := options(id, map[string]string{})

@@ -405,3 +405,33 @@ func TestMigrateFormat12(t *testing.T) {
 		t.Fatalf("Form: %v", v)
 	}
 }
+
+// TestMigrateFormat14: ERP 100/120 nennen das Objekt beim Namen; eigene Texte bleiben.
+func TestMigrateFormat14(t *testing.T) {
+	e := setup(t)
+	e.company()
+	for _, s := range []string{
+		`UPDATE dms__workflow SET format = 13`,
+		`UPDATE dms__step SET name = 'Kaufmännisches Objekt wählen', question = 'Zu welchem Vorgang gehört es?' WHERE workflow = 'ERP' AND step = '100'`,
+		`UPDATE dms__step_option SET label = 'Vorgang anlegen' WHERE workflow = 'ERP' AND step = '100' AND outcome = 'CREATE'`,
+		`UPDATE dms__step SET question = 'Eigene Frage?' WHERE workflow = 'ERP' AND step = '120'`,
+	} {
+		if _, err := e.h.db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.m.migrateWorkflows(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]string{
+		`SELECT name FROM dms__step WHERE workflow = 'ERP' AND step = '100'`:                                nameStep100,
+		`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '100'`:                            qErpObject[0],
+		`SELECT label FROM dms__step_option WHERE workflow = 'ERP' AND step = '100' AND outcome = 'CREATE'`: lblNewObject,
+		`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '120'`:                            "Eigene Frage?",
+		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 14`:                                             "0",
+	} {
+		if v := e.one(q); fmt.Sprint(v) != want {
+			t.Fatalf("%s: %v", q, v)
+		}
+	}
+}
