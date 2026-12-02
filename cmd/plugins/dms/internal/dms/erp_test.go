@@ -54,10 +54,10 @@ func TestERPFlow(t *testing.T) {
 	e.must(docObject, "continue", map[string]any{"id": id, "button": oSkipped, "data": map[string]any{}})
 	st := state(map[string]string{})
 	opts := st["fields"].(map[string]any)["wf_choice"].(map[string]any)["options"].([]any)
-	// Knopf „Vorgang anlegen“ (Option CREATE → Maske), daneben der Link im neuen Fenster
+	// Knopf „Neu anlegen“ (Option CREATE → Maske), daneben der Link im neuen Fenster
 	links, _ := st["links"].([]any)
 	if len(opts) != 1 || opts[0].(map[string]any)["value"] != "SupplierInvoice:2000|ER-1" ||
-		!strings.Contains(opts[0].(map[string]any)["label"].(string), "RE-77") || len(links) != 1 || !strings.Contains(fmt.Sprint(st["buttons"]), "Vorgang anlegen") {
+		!strings.Contains(opts[0].(map[string]any)["label"].(string), "RE-77") || len(links) != 1 || !strings.Contains(fmt.Sprint(st["buttons"]), "Neu anlegen") {
 		t.Fatalf("Objekte: %v %v %v", opts, links, st["buttons"])
 	}
 	next(map[string]any{"wf_choice": "SupplierInvoice:2000|ER-1"})

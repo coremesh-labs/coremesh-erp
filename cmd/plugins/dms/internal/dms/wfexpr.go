@@ -23,6 +23,7 @@ import (
 //	{inbox.own_scans}       Eingangsverzeichnis mit eigenen Scans (true/false), {inbox.code}
 //	{category.objects}      Objects der Dokumentkategorie (Komma-Liste), {category.partner}
 //	                        true, wenn eines einen Geschäftspartner hat
+//	{category.labels}       ihre Bezeichnungen (z. B. Vertrag / Vorgang)
 //	{doctype.ref_kind}      Bezugsart der Dokumentart
 //	{name_proposal}         Dokumentname nach dem Muster des Buchungskreises
 
@@ -96,6 +97,12 @@ func (m *Module) expand(ctx context.Context, d *docRow, t string) string {
 					out = append(out, o.Object)
 				}
 				return strings.Join(out, ",")
+			case "labels":
+				var out []string
+				for _, o := range objs {
+					out = append(out, firstOf(o.Label, o.Object))
+				}
+				return strings.Join(out, " / ")
 			case "partner":
 				for _, o := range objs {
 					if o.PartnerField != "" {

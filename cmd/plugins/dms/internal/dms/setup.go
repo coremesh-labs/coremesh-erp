@@ -157,12 +157,24 @@ func duplicateSteps(next string) []wfStep {
 }
 
 var (
-	qDocType  = [3]string{"Welche Dokumentart ist es?", "Which document type is it?", "这是什么文档类型？"}
-	qAccount  = [3]string{"In welche Ablage gehört es?", "Which file account does it belong to?", "归档到哪个位置？"}
-	qObject   = [3]string{"Zu welchem Vorgang gehört es?", "Which business object does it belong to?", "属于哪个业务对象？"}
-	qPartner  = [3]string{"Von welchem Geschäftspartner ist es?", "Which business partner is it from?", "来自哪个业务伙伴？"}
-	qDate     = [3]string{"Welches Datum trägt das Dokument?", "What is the document date?", "文档日期是哪天？"}
-	partnerLs = "search_term, name1"
+	qDocType   = [3]string{"Welche Dokumentart ist es?", "Which document type is it?", "这是什么文档类型？"}
+	qAccount   = [3]string{"In welche Ablage gehört es?", "Which file account does it belong to?", "归档到哪个位置？"}
+	qObject    = [3]string{"Schon erfasst ({category.labels})? Dann hier auswählen.", "Already recorded ({category.labels})? Then select it here.", "是否已录入（{category.labels}）？如是，请在此选择。"}
+	qErpObject = [3]string{"Schon erfasst ({category.labels})? Dann auswählen. Sonst „Neu anlegen“ – die KI füllt die Maske aus dem Dokument.",
+		"Already recorded ({category.labels})? Then select it. Otherwise “Neu anlegen” – the AI fills the form from the document.", "是否已录入（{category.labels}）？如是，请选择；否则点击“Neu anlegen”，由 AI 根据文档填写表单。"}
+	qNewObject = [3]string{"Neu anlegen aus dem Dokument: {category.labels}", "Create from the document: {category.labels}", "根据文档新建：{category.labels}"}
+	qPartner   = [3]string{"Von welchem Geschäftspartner ist es?", "Which business partner is it from?", "来自哪个业务伙伴？"}
+	qDate      = [3]string{"Welches Datum trägt das Dokument?", "What is the document date?", "文档日期是哪天？"}
+	partnerLs  = "search_term, name1"
+)
+
+// Bezeichnungen der Schritte 100 und 120: „Vorgang“ heißt nur der Vorgang des Moduls
+// Vorgänge (Schritt „Vorgang wählen“), nicht Rechnung oder Vertrag (seit 0.41.3).
+const (
+	nameStep100  = "Vorhandenen Eintrag wählen"
+	nameStep120  = "Neu anlegen mit KI"
+	lblNoObject  = "Ohne Auswahl weiter"
+	lblNewObject = "Neu anlegen"
 )
 
 // processStep (0.29.0): Vorgang wählen (optional, nur offene Vorgänge des
@@ -192,7 +204,7 @@ func standardSteps() []wfStep {
 			"source_object", docTypeObject, "value_field", "code", "label_fields", "name").o(wfOpt{oSelected, "040", ""}),
 		userStep("040", "Ablage wählen", kSelect, qAccount, "target", "file_account", "if_set", ifSetSkip, "source_kind", srcTree).o(wfOpt{oSelected, "045", ""}),
 		userStep("045", "Objekt wählen", kSelect, qObject, "target", "ref", "if_set", ifSetSkip, "source_kind", srcCategory).
-			o(wfOpt{oSelected, "050", ""}, wfOpt{oSkipped, "050", "Ohne Vorgang weiter"}),
+			o(wfOpt{oSelected, "050", ""}, wfOpt{oSkipped, "050", lblNoObject}),
 		userStep("050", "Geschäftspartner wählen", kSelect, qPartner, "target", "partner_id", "if_set", ifSetSkip, "source_kind", srcObject,
 			"source_object", "BusinessPartner", "value_field", "id", "label_fields", partnerLs).
 			o(wfOpt{oSelected, "060", ""}, wfOpt{oSkipped, "060", "Ohne Partner weiter"}),
@@ -278,14 +290,14 @@ func erpSteps() []wfStep {
 	)
 	steps = append(steps, cashSteps("100", "130")...)
 	return append(steps,
-		userStep("100", "Kaufmännisches Objekt wählen", kSelect, qObject, "target", "ref", "if_set", ifSetSkip, "source_kind", srcCategory).
-			o(wfOpt{oSelected, "130", ""}, wfOpt{oSkipped, "130", "Ohne Vorgang weiter"}, wfOpt{oCreate, "110", "Vorgang anlegen"}),
+		userStep("100", nameStep100, kSelect, qErpObject, "target", "ref", "if_set", ifSetSkip, "source_kind", srcCategory).
+			o(wfOpt{oSelected, "130", ""}, wfOpt{oSkipped, "130", lblNoObject}, wfOpt{oCreate, "110", lblNewObject}),
 		userStep("110", "Vertragsart wählen", kSelect, [3]string{"Welche Vertragsart hat der neue Vertrag?", "Which contract type does the new contract have?", "新合同属于哪种合同类型？"},
 			"target", "var", "var_name", "contract_type", "source_kind", srcObject, "source_object", "ContractType", "value_field", "code", "label_fields", "name").
 			c(wfCond{condApplies, "{category.objects}", opHas, "Contract", "entfällt für Dokumentkategorie {doc.doc_category}"}).
 			m(wfMap{role: mapFilter, field: "company_code", value: "{company_code}"}).
 			o(wfOpt{oSelected, "120", ""}, wfOpt{oSkipped, "120", ""}),
-		userStep("120", "Vorgang mit KI anlegen", kForm, [3]string{"Neuer Vorgang aus dem Dokument", "New business object from the document", "从文档新建业务对象"},
+		userStep("120", nameStep120, kForm, qNewObject,
 			"target", "ref", "context", "Geschäftspartner des Dokuments: {partner}|Vertragsart: {var.contract_type_label}").
 			m(wfMap{role: mapRequest, field: "SupplierInvoice", value: aiSupplierInvoice}, wfMap{role: mapRequest, field: "Contract", value: aiSupplierContract},
 				wfMap{role: mapRequest, field: "ContractPlan", value: aiEconomicPlan}, wfMap{role: mapRequest, field: "PurchaseQuote", value: aiPurchaseQuote},

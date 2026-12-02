@@ -415,8 +415,54 @@ func (m *Module) migrateFormat13(ctx context.Context) error {
 		}
 		m.log.InfoContext(ctx, "Workflow ERP: „Rechnungsvorlage des Vertrags“ (080) mit Mehrfachauswahl")
 	}
-	_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 12`, wfFormat)
-	return err
+	if _, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = 13 WHERE format = 12`); err != nil {
+		return err
+	}
+	return m.migrateFormat14(ctx)
+}
+
+// migrateFormat14 (0.41.3): Die Fragen nach dem kaufmännischen Objekt (ERP 100 und 120,
+// STANDARD 045) nennen Rechnung, Vertrag … beim Namen statt „Vorgang“. Nur Texte, die
+// noch die mitgelieferten sind; eigene bleiben.
+func (m *Module) migrateFormat14(ctx context.Context) error {
+	const oldQ, oldEN, oldZH = "Zu welchem Vorgang gehört es?", "Which business object does it belong to?", "属于哪个业务对象？"
+	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		for _, t := range []struct {
+			workflow, step, oldName, name string
+			old, question                 [3]string
+		}{
+			{erpWorkflow, "100", "Kaufmännisches Objekt wählen", nameStep100, [3]string{oldQ, oldEN, oldZH}, qErpObject},
+			{erpWorkflow, "120", "Vorgang mit KI anlegen", nameStep120,
+				[3]string{"Neuer Vorgang aus dem Dokument", "New business object from the document", "从文档新建业务对象"}, qNewObject},
+			{standardWorkflow, "045", "", "", [3]string{oldQ, oldEN, oldZH}, qObject},
+		} {
+			const due = ` AND EXISTS (SELECT 1 FROM dms__workflow w WHERE w.code = ? AND w.format = 13)`
+			if t.name != "" {
+				if _, err := m.db.Exec(ctx, `UPDATE dms__step SET name = ? WHERE workflow = ? AND step = ? AND name = ?`+due,
+					t.name, t.workflow, t.step, t.oldName, t.workflow); err != nil {
+					return err
+				}
+			}
+			if _, err := m.db.Exec(ctx, `UPDATE dms__step SET question = ? WHERE workflow = ? AND step = ? AND question = ?`+due,
+				t.question[0], t.workflow, t.step, t.old[0], t.workflow); err != nil {
+				return err
+			}
+			for i, loc := range []string{"en", "zh-CN"} {
+				if _, err := m.db.Exec(ctx, `UPDATE dms__step_text SET value = ? WHERE workflow = ? AND step = ? AND text_key = 'question' AND locale = ? AND value = ?`+due,
+					t.question[i+1], t.workflow, t.step, loc, t.old[i+1], t.workflow); err != nil {
+					return err
+				}
+			}
+			for old, label := range map[string]string{"Ohne Vorgang weiter": lblNoObject, "Vorgang anlegen": lblNewObject} {
+				if _, err := m.db.Exec(ctx, `UPDATE dms__step_option SET label = ? WHERE workflow = ? AND step = ? AND label = ?`+due,
+					label, t.workflow, t.step, old, t.workflow); err != nil {
+					return err
+				}
+			}
+		}
+		_, err := m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 13`, wfFormat)
+		return err
+	})
 }
 
 func (m *Module) addAIInvoiceFields(ctx context.Context) error {
