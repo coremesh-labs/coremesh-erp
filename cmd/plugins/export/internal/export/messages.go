@@ -92,7 +92,8 @@ var msgTypeDefaults = []map[string]any{
 	// seit 0.18.0: die App meldet App-Dateien ohne gültige Signatur
 	{"code": "ALARM", "name": "Sicherheitsmeldung der App", "handler": "ExportAlarm.fromApp", "from_app": true},
 	// seit 0.19.0: Modul „Melden“ – Anliegen mit Kennung (GUID), Texte, Bilder, PDFs
-	{"code": "MELDUNG", "name": "Meldung aus der App (Anliegen)", "handler": "ProcessReport.appReport", "follow_up": "ProcessReport.appFollowUp"},
+	{"code": "MELDUNG", "name": "Meldung aus der App (Anliegen)", "handler": "ProcessReport.appReport", "follow_up": "ProcessReport.appFollowUp",
+		"status_call": "ProcessReport.appStatus"},
 }
 
 func (m *Module) messageType() *crud.Entity {
@@ -108,6 +109,9 @@ func (m *Module) messageType() *crud.Entity {
 			{Key: "follow_up", Label: "Verbleib", Short: "Verbleib", Type: tText, Listable: true,
 				Help: "Systemaufruf Object.action, der sagt, was aus einer verarbeiteten Nachricht geworden ist, z. B. ProcessReport.appFollowUp – " +
 					"der Eingang aus der App zeigt die Antwort in der Spalte Verbleib. Leer = Vorschlag der Art bzw. nur das Ergebnis der Verarbeitung; „-“ = keiner."},
+			{Key: "status_call", Label: "Stand für die App", Short: "Stand", Type: tText,
+				Help: "Systemaufruf Object.action, der beim Veröffentlichen je Teilnehmer den Stand seiner Nachrichten liefert, z. B. ProcessReport.appStatus – " +
+					"das Modul der App zeigt ihn an und räumt Abgeschlossenes weg. Leer = Vorschlag der Art; „-“ = keiner."},
 			{Key: "ref_kind", Label: "Bezug", Help: "Art des Objekts, z. B. VORGANG; der Teilnehmer muss es in einem Dataset sehen; leer = ohne Bezug", Short: "Bezug", Type: tText, Listable: true},
 			{Key: "from_app", Label: "Von der App selbst", Short: "App", Type: tBool, Listable: true,
 				Help: "Die Nachricht kommt von der App, nicht von einem Modul (z. B. PUSH_ABO: Anmeldung für Benachrichtigungen). " +
@@ -241,8 +245,8 @@ func (m *Module) setupMessageTypes(ctx context.Context, cc string) (int, error) 
 			continue
 		}
 		fromApp, _ := d["from_app"].(bool)
-		if _, err := m.db.Exec(ctx, "INSERT INTO export__message_type (company_code, code, name, handler, ref_kind, follow_up, from_app, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			cc, d["code"], d["name"], d["handler"], d["ref_kind"], d["follow_up"], fromApp, (i+1)*10, true); err != nil {
+		if _, err := m.db.Exec(ctx, "INSERT INTO export__message_type (company_code, code, name, handler, ref_kind, follow_up, status_call, from_app, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			cc, d["code"], d["name"], d["handler"], d["ref_kind"], d["follow_up"], d["status_call"], fromApp, (i+1)*10, true); err != nil {
 			return 0, err
 		}
 		n++

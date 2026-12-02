@@ -43,6 +43,8 @@ type testHost struct {
 	sheets    int
 	exports   int
 	appNotes  []map[string]any // seit 0.10.0: Process.appNote (Rückkanal)
+	status    map[string]any   // seit 0.22.0: ProcessReport.appStatus (nil = antwortet nicht)
+	statusIn  map[string]any
 	reports   []map[string]any // seit 0.19.0: ProcessReport.appReport (Modul „Melden“)
 	appDown   map[string]bool  // seit 0.11.0: Vorgänge, deren Verarbeitung scheitert (Fehler, kein Abweisen)
 	self      *module.Plugin   // seit 0.14.0: Aufrufe an das eigene Modul
@@ -247,6 +249,12 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 			items = []any{}
 		}
 		return sdk.Response{Payload: map[string]any{"items": items, "partner_id": pr["partner_id"]}}, nil
+	case "ProcessReport.appStatus":
+		h.statusIn = maps.Clone(p)
+		if h.status == nil {
+			return sdk.Response{}, sdk.ErrUnavailable
+		}
+		return sdk.Response{Payload: h.status}, nil
 	case "ProcessReport.appReport":
 		h.reports = append(h.reports, maps.Clone(p))
 		return sdk.Response{Payload: map[string]any{"message": "Meldung: Eintrag"}}, nil

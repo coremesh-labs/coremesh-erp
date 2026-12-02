@@ -40,19 +40,22 @@ const (
 	reportNew       = "NEW"
 	reportAssigned  = "ASSIGNED"
 	reportDiscarded = "DISCARDED"
+	reportDone      = "DONE" // seit 0.24.0: erledigt ohne Vorgang
 
-	stepText   = "TEXT"
-	stepFile   = "DATEI"
-	stepRemove = "ENTFERNEN"
+	stepText    = "TEXT"
+	stepFile    = "DATEI"
+	stepRemove  = "ENTFERNEN"
+	stepSettled = "ERLEDIGT" // seit 0.24.0: „Hat sich erledigt“
 
 	noticeAppReport = "APP_REPORT"
 )
 
 var (
 	reportStates = []metamodel.Option{{Value: reportNew, Label: "neu"}, {Value: reportAssigned, Label: "im Vorgang"},
+		{Value: reportDone, Label: "erledigt"},
 		{Value: reportDiscarded, Label: "verworfen"}}
 	reportSteps = []metamodel.Option{{Value: stepText, Label: "Text"}, {Value: stepFile, Label: "Datei"},
-		{Value: stepRemove, Label: "Datei entfernt"}}
+		{Value: stepRemove, Label: "Datei entfernt"}, {Value: stepSettled, Label: "Hat sich erledigt"}}
 	guidRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 )
 
@@ -80,6 +83,13 @@ func (m *Module) report() *crud.Entity {
 			{Key: "changed_at", Label: "Letzter Eingang", Type: tText, ReadOnly: true},
 			{Key: "entries", Label: "Einträge", Type: tNum, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "note", Label: "Bemerkung", Type: tArea},
+			{Key: "reply", Label: "Antwort an den Meldenden", Short: "Antwort", Type: tArea, ReadOnly: true, Group: "Abschluss",
+				Help: "Steht in der App an der Meldung. Die Bemerkung dagegen sieht nur die Verwaltung."},
+			{Key: "closed_at", Label: "Abgeschlossen am", Type: tText, ReadOnly: true, Group: "Abschluss"},
+			{Key: "closed_by", Label: "Abgeschlossen von", Type: tText, ReadOnly: true, Group: "Abschluss", Lookup: crud.LookupUser,
+				Help: "„app“ = der Meldende selbst („Hat sich erledigt“)"},
+			{Key: "reply_text", Label: "Antwort an den Meldenden", Type: tArea, ActionOnly: true,
+				Help: "Freiwillig. Der Text erscheint in der App an der Meldung und in der Benachrichtigung. Die Meldung bleibt mit ihren Dokumenten hier erhalten; schickt der Teilnehmer noch etwas dazu, ist sie wieder neu."},
 			{Key: "new_type", Label: "Vorgangsart", Type: tText, ActionOnly: true, Lookup: catalogLookup("ProcessType"),
 				Help: "Vorschlag aus den Einstellungen der Meldungen."},
 			{Key: "new_subject", Label: "Betreff des Vorgangs", Help: "Leer = Betreff der Meldung", Type: tText, ActionOnly: true},
@@ -95,12 +105,15 @@ func (m *Module) report() *crud.Entity {
 				Fields: []string{"new_type", "new_subject"}}, Handle: m.reportCreateProcessAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Zuordnen …", Record: true, Fields: []string{"assign_process"}},
 				Handle: m.reportAssignAction},
-			{ActionConfig: metamodel.ActionConfig{Name: "discard", Label: "Verwerfen", Record: true,
-				Confirm: "Meldung verwerfen? Sie bleibt mit ihren Dokumenten erhalten; später Eingehendes landet wieder hier."}, Handle: m.reportDiscardAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "done", Label: "Erledigt …", Icon: "icon-check", Record: true, Fields: []string{"reply_text"}},
+				Handle: m.reportCloseAction(reportDone, "Meldung erledigt")},
+			{ActionConfig: metamodel.ActionConfig{Name: "discard", Label: "Verwerfen …", Record: true, Fields: []string{"reply_text"}},
+				Handle: m.reportCloseAction(reportDiscarded, "Meldung verworfen")},
 		},
 		NoCreate: true,
-		Routes:   map[string]module.HandlerFunc{"appReport": m.appReportAction, "appFollowUp": m.reportFollowUpAction},
-		Access:   &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
+		Routes: map[string]module.HandlerFunc{"appReport": m.appReportAction, "appFollowUp": m.reportFollowUpAction,
+			"appStatus": m.reportStatusAction},
+		Access: &crud.Access{Object: processObject, Records: true, CompanyCode: "company_code"},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
 		},
@@ -194,9 +207,14 @@ func (m *Module) reportSetting() *crud.Entity {
 				Help: "Vorschlag bei „Vorgang anlegen …“; änderbar."},
 			{Key: "reporter_role", Label: "Rolle des Meldenden am Vorgang", Short: "Rolle", Type: tText, Lookup: catalogLookup("ProcessRole"),
 				Help: "Beim Zuordnen kommt der Partner des Meldenden mit dieser Rolle an den Vorgang – so sieht er ihn im Modul „Vorgänge“ der App (Bezugsregel BETEILIGTE). Leer = nicht eintragen."},
+			{Key: "archive_days", Label: "Abgeschlossene in der App (Tage)", Short: "Archiv (Tage)", Type: tNum,
+				Help: "So lange steht eine erledigte oder verworfene Meldung in der App noch im Archiv; danach verschwindet sie vom Gerät. Hier und im DMS bleibt sie. Leer = 30."},
 		},
 		Access: &crud.Access{Object: processObject, CompanyCode: "company_code"},
 		Validate: func(ctx context.Context, rec, old crud.Record) error {
+			if v := crud.Str(rec["archive_days"]); v != "" && toInt(rec["archive_days"]) < 1 {
+				return crud.Invalid("Abgeschlossene in der App: mindestens 1 Tag (leer = %d)", reportArchiveDays)
+			}
 			return m.ensureReportRefObject(ctx, strings.TrimSpace(crud.Str(rec["doc_type"])))
 		},
 	}
@@ -305,8 +323,9 @@ func (m *Module) appReportAction(ctx context.Context, req sdk.Request) (sdk.Resp
 		if strings.TrimSpace(in.Data.Ziel) == "" {
 			return sdk.Response{}, crud.Invalid("Meldung %s: welche Datei entfernt wird, fehlt", id)
 		}
+	case stepSettled:
 	default:
-		return sdk.Response{}, crud.Invalid("Meldung %s: Schritt %q unbekannt (TEXT, DATEI, ENTFERNEN)", id, in.Data.Schritt)
+		return sdk.Response{}, crud.Invalid("Meldung %s: Schritt %q unbekannt (TEXT, DATEI, ENTFERNEN, ERLEDIGT)", id, in.Data.Schritt)
 	}
 	if dup, err := m.one(ctx, "SELECT entry_no FROM process__report_entry WHERE company_code = ? AND report_id = ? AND source_ref = ?", cc, id, ref); err != nil {
 		return sdk.Response{}, err
@@ -391,9 +410,21 @@ func (m *Module) appReportAction(ctx context.Context, req sdk.Request) (sdk.Resp
 				upd += ", subject = ?"
 				args = append(args, subject)
 			}
-			if crud.Str(rep[3]) == reportDiscarded {
-				upd += ", status = ?" // Neues zu einer verworfenen Meldung: wieder vorlegen
+			notice := ""
+			switch st := crud.Str(rep[3]); {
+			case step == stepSettled && st == reportNew: // seit 0.24.0: der Meldende schließt selbst ab
+				upd += ", status = ?, closed_at = ?, closed_by = ?, reply = NULL"
+				args = append(args, reportDone, now, closedByApp)
+				notice = "Hat sich erledigt"
+			case step != stepSettled && (st == reportDiscarded || st == reportDone):
+				upd += ", status = ?, closed_at = NULL, closed_by = NULL, reply = NULL" // Neues zu einer abgeschlossenen Meldung: wieder vorlegen
 				args = append(args, reportNew)
+				notice = "Neues zur Meldung"
+			}
+			if notice != "" {
+				if err := m.notify(ctx, cc, cfg.NotifyUser, "", noticeAppReport, notice+" ("+firstNonEmpty(strings.TrimSpace(in.Author), "Teilnehmer")+"): "+subject); err != nil {
+					return err
+				}
 			}
 			if _, err := m.db.Exec(ctx, upd+" WHERE company_code = ? AND report_id = ?", append(args, cc, id)...); err != nil {
 				return err
@@ -473,6 +504,8 @@ func (m *Module) reportToProcess(ctx context.Context, cc, id, pid string, only i
 			text = strings.TrimSpace("Datei " + crud.Str(r[3]) + docRef(crud.Str(r[4])) + "\n" + text)
 		case stepRemove:
 			text = strings.TrimSpace("Datei entfernt: " + firstNonEmpty(crud.Str(r[3]), "(unbekannt)") + "\n" + text)
+		case stepSettled:
+			text = strings.TrimSpace("Hat sich erledigt (laut Meldendem)\n" + text)
 		}
 		no, err := m.nextEntryNo(ctx, cc, pid)
 		if err != nil {
@@ -653,7 +686,7 @@ func (m *Module) assignReport(ctx context.Context, cc, id, pid string, row []any
 				}
 			}
 		}
-		if _, err := m.db.Exec(ctx, "UPDATE process__report SET status = ?, process_id = ? WHERE company_code = ? AND report_id = ?", reportAssigned, pid, cc, id); err != nil {
+		if _, err := m.db.Exec(ctx, "UPDATE process__report SET status = ?, process_id = ?, closed_at = NULL, closed_by = NULL, reply = NULL WHERE company_code = ? AND report_id = ?", reportAssigned, pid, cc, id); err != nil {
 			return err
 		}
 		var err error
@@ -663,25 +696,30 @@ func (m *Module) assignReport(ctx context.Context, cc, id, pid string, row []any
 	return n, err
 }
 
-func (m *Module) reportDiscardAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
-	var in recordInput
-	if err := sdk.Decode(req.Payload, &in); err != nil {
-		return sdk.Response{}, err
+// reportCloseAction: ProcessReport.done / .discard {id, data {reply_text}} – Meldung ohne
+// Vorgang abschließen; die Antwort geht über den Stand (appStatus) in die App.
+func (m *Module) reportCloseAction(status, done string) module.HandlerFunc {
+	return func(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+		var in recordInput
+		if err := sdk.Decode(req.Payload, &in); err != nil {
+			return sdk.Response{}, err
+		}
+		cc, id, row, err := m.reportKey(ctx, in.ID)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		if err := requireWrite(ctx, processObject, "note", cc); err != nil {
+			return sdk.Response{}, err
+		}
+		if crud.Str(row[1]) != "" {
+			return sdk.Response{}, crud.Invalid("Meldung ist dem Vorgang %s zugeordnet – dort weiterbearbeiten", crud.Str(row[1]))
+		}
+		if _, err := m.db.Exec(ctx, "UPDATE process__report SET status = ?, closed_at = ?, closed_by = ?, reply = ? WHERE company_code = ? AND report_id = ?",
+			status, m.stamp(), nilIfEmpty(userOf(ctx)), nilIfEmpty(strings.TrimSpace(crud.Str(in.Data["reply_text"]))), cc, id); err != nil {
+			return sdk.Response{}, err
+		}
+		return sdk.Response{Payload: map[string]any{"message": done}}, nil
 	}
-	cc, id, row, err := m.reportKey(ctx, in.ID)
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	if err := requireWrite(ctx, processObject, "note", cc); err != nil {
-		return sdk.Response{}, err
-	}
-	if crud.Str(row[1]) != "" {
-		return sdk.Response{}, crud.Invalid("Meldung ist dem Vorgang %s zugeordnet – dort weiterbearbeiten", crud.Str(row[1]))
-	}
-	if _, err := m.db.Exec(ctx, "UPDATE process__report SET status = ? WHERE company_code = ? AND report_id = ?", reportDiscarded, cc, id); err != nil {
-		return sdk.Response{}, err
-	}
-	return sdk.Response{Payload: map[string]any{"message": "Meldung verworfen"}}, nil
 }
 
 // reportFormState: Vorschlag der Vorgangsart für „Vorgang anlegen …“.
@@ -746,6 +784,8 @@ func reportStory(rows [][]any) string {
 		case stepRemove:
 			name := names[crud.Str(r[8])]
 			b.WriteString(head + " – Datei entfernt" + map[bool]string{true: " „" + name + "“", false: ""}[name != ""] + "\n\n")
+		case stepSettled:
+			b.WriteString(head + " – hat sich erledigt\n\n")
 		default:
 			b.WriteString(head + "\n\n")
 		}

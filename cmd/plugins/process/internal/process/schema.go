@@ -317,7 +317,9 @@ table "process__report" {
   column "report_id"    { type = text }
   column "status"       { type = text }
   column "subject"      { type = text }
-  column "received_at"  { type = text }` + optional("author", "partner_id", "participant_id", "process_id", "created_at", "changed_at", "note") +
+  column "received_at"  { type = text }` + optional("author", "partner_id", "participant_id", "process_id", "created_at", "changed_at", "note",
+	// seit 0.24.0: Abschluss (erledigt, verworfen) und Antwort an den Meldenden; closed_by = app: der Meldende selbst
+	"closed_at", "closed_by", "reply") +
 	intCols("device_no") + `
   primary_key { columns = [column.company_code, column.report_id] }
   index "process__report_status" {
@@ -347,7 +349,8 @@ table "process__report_entry" {
 table "process__report_setting" {
   schema = schema.main
   column "company_code" { type = text }
-  column "doc_type"     { type = text }` + optional("notify_user", "process_type", "reporter_role") + `
+  column "doc_type"     { type = text }` + optional("notify_user", "process_type", "reporter_role") +
+	intCols("archive_days") + `
   primary_key { columns = [column.company_code] }
 }
 

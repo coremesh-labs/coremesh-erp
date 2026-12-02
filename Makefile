@@ -20,8 +20,8 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/ba/bank-0.13.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/bank
 	go build -o $(BIN_DIR)/plugins/dm/dms-0.42.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/dms
 	go build -o $(BIN_DIR)/plugins/te/template-0.19.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/template
-	go build -o $(BIN_DIR)/plugins/pr/process-0.23.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
-	go build -o $(BIN_DIR)/plugins/ex/export-0.21.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
+	go build -o $(BIN_DIR)/plugins/pr/process-0.24.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
+	go build -o $(BIN_DIR)/plugins/ex/export-0.22.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
 	go build -o $(BIN_DIR)/plugins/ma/mail-0.16.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/mail
 	go build -o $(BIN_DIR)/plugins/le/legal-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
 
@@ -34,7 +34,7 @@ tectonic:
 PWA_DIR ?= ../coremesh-pwa
 pwa-bundle:
 	$(PWA_DIR)/scripts/build.sh
-	cp $(PWA_DIR)/build/app.zip $(PWA_DIR)/build/explorer.zip $(PWA_DIR)/build/vorgang.zip $(PWA_DIR)/build/mieter.zip $(PWA_DIR)/build/aushang.zip cmd/plugins/export/internal/export/bundled/
+	cp $(PWA_DIR)/build/app.zip $(PWA_DIR)/build/explorer.zip $(PWA_DIR)/build/vorgang.zip $(PWA_DIR)/build/mieter.zip $(PWA_DIR)/build/aushang.zip $(PWA_DIR)/build/melden.zip cmd/plugins/export/internal/export/bundled/
 
 test:
 	go vet ./... && go test ./...

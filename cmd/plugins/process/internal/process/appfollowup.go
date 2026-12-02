@@ -100,6 +100,12 @@ func (m *Module) reportFollowUpAction(ctx context.Context, req sdk.Request) (sdk
 			return sdk.Response{}, err
 		}
 		out["text"], out["process_id"], out["tone"] = line, pid, tone
+	case reportDone:
+		text := fmt.Sprintf("Meldung „%s“ erledigt", subject)
+		if note := crud.Str(row[3]); note != "" {
+			text += ": " + note
+		}
+		out["text"], out["tone"] = text, metamodel.ToneSuccess
 	case reportDiscarded:
 		text := fmt.Sprintf("Meldung „%s“ verworfen", subject)
 		if note := crud.Str(row[3]); note != "" {
