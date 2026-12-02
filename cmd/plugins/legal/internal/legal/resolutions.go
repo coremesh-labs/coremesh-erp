@@ -128,6 +128,7 @@ func (m *Module) resolution() *crud.Entity {
 			{Key: "stand", Title: "Stand", Fields: []string{"status", "note", "proposal_no", "posted_at", "posted_by", "changed_at", "changed_by", "resolution_no"}},
 			{Key: "protokoll", Title: "Protokoll (Eintragung, Berichtigungen, Vermerke)", Collapsed: true, Relation: &metamodel.Relation{Object: changeObject,
 				ForeignKey: "resolution_no", Match: match("resolution_no", "resolution_no"), Columns: []string{"changed_at_text", "kind", "changed_by", "reason", "before_text"}}},
+			sourceSection("resolution_no"),
 			{Key: "dokumente", Title: "Dokumente", Collapsed: true, Documents: true},
 		},
 		Actions: []crud.Action{
@@ -560,6 +561,7 @@ func (m *Module) removeResolutionAction(ctx context.Context, req sdk.Request) (s
 		}
 		for _, q := range []string{
 			"UPDATE legal__proposal SET resolution_no = NULL WHERE company_code = ? AND collection_id = ? AND resolution_no = ?",
+			"DELETE FROM legal__source_link WHERE company_code = ? AND collection_id = ? AND resolution_no = ?",
 			"DELETE FROM legal__resolution_change WHERE company_code = ? AND collection_id = ? AND resolution_no = ?",
 			"DELETE FROM legal__resolution WHERE company_code = ? AND collection_id = ? AND resolution_no = ?",
 		} {

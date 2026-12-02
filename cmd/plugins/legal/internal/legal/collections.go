@@ -180,6 +180,8 @@ func (m *Module) setting() *crud.Entity {
 			{Key: "ai_with_drafts", Label: "Entwürfe mitgeben", Type: tBool, Listable: true,
 				Help: "Beschlüsse im Entwurf gehen mit an den KI-Dienst (als Entwurf gekennzeichnet)."},
 			{Key: "ai_with_proposals", Label: "Offene Beschlussvorschläge mitgeben", Short: "Vorschläge", Type: tBool, Listable: true},
+			{Key: "ai_with_sources", Label: "Verknüpfte Rechtsquellen mitgeben", Short: "Rechtsquellen", Type: tBool, Listable: true,
+				Help: "Rechtsquellen der mitgegebenen Beschlüsse und Vorschläge gehen mit Kernaussage, Wortlaut und Stand an den KI-Dienst."},
 		},
 		Access:      &crud.Access{Records: true, CompanyCode: "company_code"},
 		CheckRecord: checkWrite(settingObject),
@@ -187,13 +189,13 @@ func (m *Module) setting() *crud.Entity {
 }
 
 // settingOf: Einstellungen des Buchungskreises (ohne Eintrag die Vorschlagswerte).
-func (m *Module) settingOf(ctx context.Context, cc string) (request string, drafts, proposals bool, err error) {
-	row, err := m.one(ctx, "SELECT COALESCE(ai_request, ''), ai_with_drafts, ai_with_proposals FROM legal__setting WHERE company_code = ?", cc)
+func (m *Module) settingOf(ctx context.Context, cc string) (request string, drafts, proposals, sources bool, err error) {
+	row, err := m.one(ctx, "SELECT COALESCE(ai_request, ''), ai_with_drafts, ai_with_proposals, ai_with_sources FROM legal__setting WHERE company_code = ?", cc)
 	if err != nil {
-		return "", false, false, err
+		return "", false, false, false, err
 	}
 	if row == nil {
-		return aiRequestCode, true, false, nil
+		return aiRequestCode, true, false, true, nil
 	}
-	return crud.Str(row[0]), crud.AsBool(row[1]), crud.AsBool(row[2]), nil
+	return crud.Str(row[0]), crud.AsBool(row[1]), crud.AsBool(row[2]), crud.AsBool(row[3]), nil
 }

@@ -106,6 +106,9 @@ func (m *Module) process() *crud.Entity {
 			{Key: "verlauf", Title: "Verlauf", Relation: &metamodel.Relation{Object: entryObject, ForeignKey: "process_id",
 				Match: match("process_id", "process_id"), Columns: []string{"event_at", "kind", "text", "user_id"}}},
 			{Key: "dokumente", Title: "Dokumente", Documents: true},
+			// Rechtsquellen aus dem Modul Recht (seit 0.22.0), z. B. das Gesetz zu einer Frist
+			{Key: "quellen", Title: "Rechtsquellen", Collapsed: true, Relation: &metamodel.Relation{Object: "LegalSourceLink", Module: "legal",
+				ForeignKey: "process_id", Match: match("process_id", "process_id"), Columns: []string{"source_no", "reason", "as_of"}}},
 			{Key: "texte", Title: "Texte", Collapsed: true, Texts: true},
 		},
 		Actions: []crud.Action{

@@ -13,7 +13,7 @@ import (
 // Beschlussvorschläge: eine Idee systematisch aufbauen – Anlass, Ziel, Entwurf des
 // Wortlauts, Begründung, Kosten und Finanzierung, erforderliche Mehrheit, offene Punkte.
 // „Als Beschluss übernehmen …“ legt daraus einen Beschluss im Entwurf an (Gegenstand,
-// Wortlaut, Mehrheit) und setzt den Vorschlag auf den ersten Status der Art „übernommen“.
+// Wortlaut, Mehrheit, Rechtsquellen) und setzt den Vorschlag auf den ersten Status der Art „übernommen“.
 
 func (m *Module) proposal() *crud.Entity {
 	const gBuild, gPlan = "Ausarbeitung", "Planung"
@@ -55,6 +55,7 @@ func (m *Module) proposal() *crud.Entity {
 			{Key: "vorschlag", Title: "Beschlussvorschlag", Fields: []string{"collection_id", "proposal_no", "title", "status"}},
 			{Key: "ausarbeitung", Title: "Ausarbeitung", Fields: []string{"occasion", "goal", "draft_text", "reasoning", "costs", "majority", "open_points"}},
 			{Key: "planung", Title: "Planung", Fields: []string{"meeting_no", "resolution_no", "note", "changed_at", "changed_by"}},
+			sourceSection("proposal_no"),
 			{Key: "dokumente", Title: "Dokumente", Collapsed: true, Documents: true},
 		},
 		Actions: []crud.Action{
@@ -178,6 +179,9 @@ func (m *Module) adoptAction(ctx context.Context, req sdk.Request) (sdk.Response
 	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		if _, err := m.db.Exec(ctx, "UPDATE legal__resolution SET proposal_no = ? WHERE company_code = ? AND collection_id = ? AND resolution_no = ?",
 			prop["proposal_no"], cc, col, no); err != nil {
+			return err
+		}
+		if err := m.copyLinks(ctx, cc, col, prop["proposal_no"], no); err != nil {
 			return err
 		}
 		_, err := m.db.Exec(ctx, "UPDATE legal__proposal SET resolution_no = ?, status = ?, changed_at = ?, changed_by = ? WHERE company_code = ? AND collection_id = ? AND proposal_no = ?",

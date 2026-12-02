@@ -66,6 +66,12 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			Help: "„Als Beschluss übernehmen …“ setzt den ersten Status der Art „als Beschluss übernommen“."})
 	case "result":
 		fields = append(fields, crud.Field{Key: "accepted", Label: "Beschluss zustande gekommen", Short: "Angenommen", Type: tBool, Listable: true})
+	case "source_kind":
+		fields = append(fields,
+			crud.Field{Key: "is_decision", Label: "Gerichtliche Entscheidung", Short: "Entscheidung", Type: tBool, Listable: true,
+				Help: "Die Maske fragt dann nach Gericht, Datum und Aktenzeichen."},
+			crud.Field{Key: "max_text", Label: "Höchste Länge des Wortlauts (Zeichen)", Short: "Max. Zeichen", Type: tNum, Listable: true,
+				Help: "Für urheberrechtlich geschützte Texte, aus denen nur kurz zitiert wird. 0 = beliebig."})
 	}
 	fields = append(fields,
 		crud.Field{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
@@ -192,6 +198,13 @@ var catalogDefaults = map[string][]map[string]any{
 		{"code": "ABGELEHNT", "name": "abgelehnt", "accepted": false},
 		{"code": "VERTAGT", "name": "vertagt / nicht abgestimmt", "accepted": false},
 	},
+	"source_kind": {
+		{"code": "GESETZ", "name": "Gesetz / Verordnung"},
+		{"code": "URTEIL", "name": "Urteil / Gerichtsbeschluss", "is_decision": true},
+		{"code": "KOMMENTAR", "name": "Kommentar", "max_text": 500},
+		{"code": "AUFSATZ", "name": "Aufsatz / Fachbeitrag", "max_text": 500},
+		{"code": "SONSTIGES", "name": "Sonstige Quelle"},
+	},
 }
 
 // setupCatalogs legt fehlende Vorschlagswerte und die Einstellungen im Buchungskreis an
@@ -209,7 +222,7 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 			}
 			cols := []string{"company_code", "sort_order", "is_active"}
 			args := []any{cc, (i + 1) * 10, true}
-			for _, k := range []string{"code", "name", "kind", "accepted"} {
+			for _, k := range []string{"code", "name", "kind", "accepted", "is_decision", "max_text"} {
 				if v, ok := row[k]; ok {
 					cols, args = append(cols, k), append(args, v)
 				}

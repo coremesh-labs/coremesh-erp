@@ -15,7 +15,8 @@ import (
 //
 // „KI fragen …“ an der Beschlusssammlung: KI-Dienst wählen (einer der eingerichteten),
 // Frage in freiem Text. Mit der Frage gehen alle Beschlüsse dieser Sammlung an den Dienst
-// (eingetragene immer; Entwürfe und offene Beschlussvorschläge laut Einstellungen). Die
+// (eingetragene immer; Entwürfe, offene Beschlussvorschläge und verknüpfte Rechtsquellen laut
+// Einstellungen). Die
 // Anfrage läuft über das KI-Modul (Ai.run) mit der Text-Anfrage aus den Einstellungen –
 // Systemanweisung und Aufgabe sind dort pflegbar. Frage und Antwort stehen als KI-Gespräch
 // an der Sammlung; wer sie gestellt hat (bzw. wer die Sammlung pflegen darf), kann sie löschen.
@@ -28,7 +29,8 @@ const (
 	aiSeedName   = "Fragen zur Beschlusssammlung einer WEG"
 	aiSeedSystem = "Du unterstützt eine Hausverwaltung bei der Arbeit mit der Beschlusssammlung einer Wohnungseigentümergemeinschaft (deutsches Wohnungseigentumsrecht). " +
 		"Antworte auf Deutsch, sachlich und knapp. Stütze dich auf die mitgegebenen Beschlüsse und nenne die laufende Nummer und das Datum der Beschlüsse, auf die du dich beziehst. " +
-		"Erfinde keine Beschlüsse. Wenn die Beschlüsse die Frage nicht beantworten, sage das. Du ersetzt keine Rechtsberatung – weise bei rechtlichen Wertungen darauf hin."
+		"Sind Rechtsquellen mitgegeben, stütze rechtliche Aussagen auf sie und nenne die Fundstelle mit ihrem Stand. " +
+		"Erfinde keine Beschlüsse und keine Fundstellen. Wenn die Beschlüsse die Frage nicht beantworten, sage das. Du ersetzt keine Rechtsberatung – weise bei rechtlichen Wertungen darauf hin."
 	aiSeedTask = "Beantworte die Frage des Benutzers anhand der Beschlusssammlung. Die Beschlüsse stehen unten als Zusatzzeilen, die Frage unter „Eingang“."
 )
 
@@ -75,7 +77,7 @@ func (m *Module) chat() *crud.Entity {
 }
 
 // chatContext: die Beschlüsse der Sammlung als Zeilen für den KI-Dienst.
-func (m *Module) chatContext(ctx context.Context, cc, col string, drafts, proposals bool) ([]string, int, error) {
+func (m *Module) chatContext(ctx context.Context, cc, col string, drafts, proposals, sources bool) ([]string, int, error) {
 	e := m.set.Entity(resolutionObject)
 	res, err := m.db.Query(ctx, "SELECT resolution_no FROM legal__resolution WHERE company_code = ? AND collection_id = ? ORDER BY COALESCE(entry_no, 999999999), resolution_no", cc, col)
 	if err != nil {
@@ -87,6 +89,15 @@ func (m *Module) chatContext(ctx context.Context, cc, col string, drafts, propos
 	}
 	lines := []string{"Beschlusssammlung: " + name}
 	n := 0
+	src := &chatSources{m: m, cc: cc, col: col, seen: map[int64]bool{}}
+	addRefs := func(key string, no any) error {
+		if !sources {
+			return nil
+		}
+		refs, err := src.refs(ctx, key, no)
+		lines = append(lines, refs...)
+		return err
+	}
 	for _, r := range res.Rows {
 		rec, err := e.Load(ctx, crud.Record{"company_code": cc, "collection_id": col, "resolution_no": r[0]})
 		if err != nil {
@@ -108,6 +119,9 @@ func (m *Module) chatContext(ctx context.Context, cc, col string, drafts, propos
 		if note := strings.TrimSpace(crud.Str(rec["note"])); note != "" {
 			lines = append(lines, "Vermerke: "+strings.ReplaceAll(note, "\n", "; "))
 		}
+		if err := addRefs("resolution_no", r[0]); err != nil {
+			return nil, 0, err
+		}
 		n++
 	}
 	if proposals {
@@ -124,10 +138,17 @@ func (m *Module) chatContext(ctx context.Context, cc, col string, drafts, propos
 					lines = append(lines, label+": "+strings.ReplaceAll(t, "\n", " "))
 				}
 			}
+			if err := addRefs("proposal_no", r[0]); err != nil {
+				return nil, 0, err
+			}
 			n++
 		}
 	}
-	return lines, n, nil
+	more, err := src.lines(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	return append(lines, more...), n, nil
 }
 
 // askAction: LegalCollection.ask – Frage mit allen Beschlüssen der Sammlung an den KI-Dienst.
@@ -154,14 +175,14 @@ func (m *Module) askAction(ctx context.Context, req sdk.Request) (sdk.Response, 
 		return sdk.Response{}, crud.Invalid("Frage fehlt")
 	}
 	provider := trimUpper(in.Data["ask_provider"])
-	request, drafts, proposals, err := m.settingOf(ctx, cc)
+	request, drafts, proposals, sources, err := m.settingOf(ctx, cc)
 	if err != nil {
 		return sdk.Response{}, err
 	}
 	if request == "" {
 		return sdk.Response{}, crud.Invalid("In den Einstellungen des Moduls Recht fehlt die KI-Anfrage für Gespräche (Recht → Einstellungen → Einstellungen Recht)")
 	}
-	lines, n, err := m.chatContext(ctx, cc, col, drafts, proposals)
+	lines, n, err := m.chatContext(ctx, cc, col, drafts, proposals, sources)
 	if err != nil {
 		return sdk.Response{}, err
 	}

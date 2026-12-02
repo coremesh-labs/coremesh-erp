@@ -149,6 +149,7 @@
   "process.Process.options.status_kind.WAITING": "等待（提醒日期）",
   "process.Process.sections.dokumente": "文档",
   "process.Process.sections.partner": "伙伴",
+  "process.Process.sections.quellen": "法律依据",
   "process.Process.sections.schritte": "步骤",
   "process.Process.sections.teilvorgaenge": "子事项",
   "process.Process.sections.texte": "文本",

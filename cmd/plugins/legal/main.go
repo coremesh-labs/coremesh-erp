@@ -1,7 +1,8 @@
 // Command legal ist das Plugin „Recht“ (Modul legal, internal/legal): die
 // Beschlusssammlung der Wohnungseigentümergemeinschaften – Versammlungen,
 // Beschlüsse (eingetragen unveränderlich, Berichtigung mit Vermerk),
-// Beschlussvorschläge und Gespräche mit einem KI-Dienst über die Beschlüsse.
+// Beschlussvorschläge, Gespräche mit einem KI-Dienst über die Beschlüsse und
+// Rechtsquellen (Gesetze, Urteile, Kommentare).
 package main
 
 import (
@@ -11,11 +12,11 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/legal/internal/legal"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 func main() {
 	plugin.Main(module.NewPlugin(
-		module.Info{Name: "legal", Version: version, Description: "Recht: Beschlusssammlung der WEG, Beschlussvorschläge, KI-Gespräche"},
+		module.Info{Name: "legal", Version: version, Description: "Recht: Beschlusssammlung der WEG, Beschlussvorschläge, KI-Gespräche, Rechtsquellen"},
 		legal.New(),
 	))
 }

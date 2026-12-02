@@ -252,3 +252,80 @@ func TestPostWithNumber(t *testing.T) {
 		t.Fatalf("nächste Nummer: %v", out)
 	}
 }
+
+// TestSources (0.4.0): Rechtsquellen anlegen, verknüpfen, an die KI geben; Regeln der Quellenart.
+func TestSources(t *testing.T) {
+	e := setup(t)
+	e.collection()
+	law := e.create(sourceObject, map[string]any{"company_code": "1000", "kind": "gesetz", "citation": " §  23 Abs. 3 WEG ", "title": "Umlaufbeschluss",
+		"summary": "Ohne Versammlung müssen alle zustimmen.", "as_of": "2020-12-01", "court": "gehört hier nicht hin"})
+	if law["source_no"] != int64(1) || law["citation"] != "§ 23 Abs. 3 WEG" || law["court"] != nil {
+		t.Fatalf("Rechtsquelle: %v", law)
+	}
+	bad := func(what string, object string, data map[string]any) {
+		t.Helper()
+		data["company_code"] = "1000"
+		_, err := e.call(object, "create", map[string]any{"data": data})
+		expect(t, err, sdk.ErrInvalidArgument, what)
+	}
+	bad("Fundstelle doppelt", sourceObject, map[string]any{"kind": "GESETZ", "citation": "§ 23 ABS. 3 weg", "title": "x"})
+	bad("langes Zitat aus einem Kommentar", sourceObject, map[string]any{"kind": "KOMMENTAR", "citation": "Muster, WEG, § 23 Rn. 1", "title": "x", "text": strings.Repeat("ä", 501)})
+	bad("Link ohne https", sourceObject, map[string]any{"kind": "GESETZ", "citation": "§ 1 WEG", "title": "x", "url": "javascript:alert(1)"})
+	e.create(sourceObject, map[string]any{"company_code": "1000", "kind": "URTEIL", "citation": "AG Musterstadt, 1 C 1/26", "title": "Probe", "court": "AG Musterstadt", "decision_date": "2026-01-02", "file_ref": "1 C 1/26"})
+	for _, kind := range []string{"GESETZ", "URTEIL"} {
+		resp, err := e.p.Handle(e.ctx, sdk.Request{Object: sourceObject, Action: "formState", Payload: metamodel.FormStateRequest{Mode: "create", Values: map[string]string{"company_code": "1000", "kind": kind}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(resp.Payload)
+		if !strings.Contains(string(raw), fmt.Sprintf(`"court":{"visible":%v}`, kind == "URTEIL")) {
+			t.Fatalf("Maske %s: %s", kind, raw)
+		}
+	}
+	// verknüpfen: genau ein Ziel, das es gibt, nur einmal
+	e.create(proposalObject, map[string]any{"company_code": "1000", "collection_id": "WEG-BRN1", "title": "Idee", "draft_text": "Es wird beschlossen."})
+	bad("ohne Ziel", sourceLinkObject, map[string]any{"source_no": "1"})
+	bad("zwei Ziele", sourceLinkObject, map[string]any{"source_no": "1", "process_id": "V1", "collection_id": "WEG-BRN1", "proposal_no": "1"})
+	bad("Beschluss fehlt", sourceLinkObject, map[string]any{"source_no": "1", "collection_id": "WEG-BRN1", "resolution_no": "9"})
+	bad("Quelle fehlt", sourceLinkObject, map[string]any{"source_no": "9", "process_id": "V1"})
+	e.create(sourceLinkObject, map[string]any{"company_code": "1000", "source_no": "1", "collection_id": "WEG-BRN1", "proposal_no": "1", "reason": "Umlauf geplant"})
+	bad("doppelt", sourceLinkObject, map[string]any{"source_no": "1", "collection_id": "WEG-BRN1", "proposal_no": "1"})
+	e.create(sourceLinkObject, map[string]any{"company_code": "1000", "source_no": "1", "process_id": "V1"})
+	byProcess := items(e.must(sourceLinkObject, "list", map[string]any{"query": map[string]any{"company_code": "1000", "process_id": "V1"}}))
+	if len(byProcess) != 1 || byProcess[0]["target"] != "Vorgang V1" || byProcess[0]["as_of"] != "01.12.2020" {
+		t.Fatalf("am Vorgang: %v", byProcess)
+	}
+	// Übernahme als Beschluss nimmt die Quelle mit
+	e.must(proposalObject, "adopt", map[string]any{"id": "1000|WEG-BRN1|1", "data": map[string]any{"adopt_kind": "UMLAUF", "adopt_date": "2026-05-12"}})
+	q := map[string]any{"query": map[string]any{"company_code": "1000", "collection_id": "WEG-BRN1", "resolution_no": "1"}}
+	got := items(e.must(sourceLinkObject, "list", q))
+	if len(got) != 1 || got[0]["target"] != "WEG-BRN1, Beschluss Entwurf: Idee" || got[0]["reason"] != "Umlauf geplant" {
+		t.Fatalf("am Beschluss: %v", got)
+	}
+	if s := e.get(sourceObject, "1000|1"); s["links"] != int64(3) {
+		t.Fatalf("Verwendungen: %v", s["links"])
+	}
+	// KI: Verweis am Beschluss und die Quelle einmal im Wortlaut; abschaltbar
+	e.must(setupObject, "setupCompany", map[string]any{"company": "1000"})
+	ask := func() string {
+		e.must(collectionObject, "ask", map[string]any{"id": "1000|WEG-BRN1", "data": map[string]any{"ask_question": "Was gilt?"}})
+		return strings.Join(e.h.aiRuns[len(e.h.aiRuns)-1]["context"].([]string), "\n")
+	}
+	if c := ask(); !strings.Contains(c, "Rechtsquelle: § 23 Abs. 3 WEG – Umlauf geplant") || strings.Count(c, "--- RECHTSQUELLE § 23 Abs. 3 WEG") != 1 ||
+		!strings.Contains(c, "Kernaussage: Ohne Versammlung müssen alle zustimmen.") || !strings.Contains(c, "Stand des Textes: 01.12.2020") {
+		t.Fatalf("KI mit Quellen:\n%s", c)
+	}
+	e.must(settingObject, "update", map[string]any{"id": "1000", "data": map[string]any{"ai_with_sources": false}})
+	if c := ask(); strings.Contains(strings.ToUpper(c), "RECHTSQUELLE") {
+		t.Fatalf("KI ohne Quellen:\n%s", c)
+	}
+	// Entwurf löschen nimmt seine Verknüpfung mit; einzelne Verknüpfung lösen
+	e.must(resolutionObject, "remove", map[string]any{"id": "1000|WEG-BRN1|1"})
+	if n := len(items(e.must(sourceLinkObject, "list", q))); n != 0 {
+		t.Fatalf("nach dem Löschen: %d", n)
+	}
+	e.must(sourceLinkObject, "remove", map[string]any{"id": "1000|1|2"})
+	if s := e.get(sourceObject, "1000|1"); s["links"] != int64(1) {
+		t.Fatalf("nach dem Lösen: %v", s["links"])
+	}
+}
