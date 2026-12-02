@@ -12,6 +12,7 @@ import (
 //   - Beschlusssammlung (collection) je WEG; darunter Versammlungen (meeting), Beschlüsse
 //     (resolution) mit Änderungsprotokoll (resolution_change), Beschlussvorschläge (proposal)
 //     und KI-Gespräche (chat).
+//   - Rechtsquellen (source) mit Verknüpfungen (source_link) zu Beschluss, Vorschlag, Vorgang.
 //   - Einstellungen je Buchungskreis (setting): KI-Anfrage für das Gespräch.
 
 // catalogTable: ein Katalog je Buchungskreis mit Zusatzspalten.
@@ -42,6 +43,17 @@ var catalogTables = []catalogTable{
   column "accepted" {
     type    = boolean
     default = false
+  }`},
+	{Table: "source_kind", Object: "LegalSourceKind", Title: "Quellenarten", Extra: `
+  # gerichtliche Entscheidung: mit Gericht, Datum und Aktenzeichen
+  column "is_decision" {
+    type    = boolean
+    default = false
+  }
+  # höchste Zahl der Zeichen im Wortlaut (geschützte Texte); 0 = beliebig
+  column "max_text" {
+    type    = bigint
+    default = 0
   }`},
 }
 
@@ -210,6 +222,41 @@ table "legal__chat" {
   }
 }
 
+# Rechtsquelle: Gesetz, Urteil, Kommentar … (seit 0.4.0)
+table "legal__source" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "source_no"    { type = bigint }
+  column "kind"         { type = text }
+  column "citation"     { type = text }
+  column "title"        { type = text }` + dates("decision_date", "as_of", "checked_on") +
+	optional("summary", "text", "court", "file_ref", "keywords", "url", "note", "changed_at", "changed_by") + `
+  column "is_active" {
+    type    = boolean
+    default = true
+  }
+  primary_key { columns = [column.company_code, column.source_no] }
+}
+
+# Verknüpfung einer Rechtsquelle mit genau einem Ziel: Vorgang, Beschluss oder Beschlussvorschlag
+table "legal__source_link" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "source_no"    { type = bigint }
+  column "link_no"      { type = bigint }` + numbers("resolution_no", "proposal_no") + optional("collection_id", "process_id", "reason") + `
+  primary_key { columns = [column.company_code, column.source_no, column.link_no] }
+  foreign_key "legal__source_link_source" {
+    columns     = [column.company_code, column.source_no]
+    ref_columns = [table.legal__source.column.company_code, table.legal__source.column.source_no]
+  }
+  index "legal__source_link_target" {
+    columns = [column.company_code, column.collection_id, column.resolution_no]
+  }
+  index "legal__source_link_process" {
+    columns = [column.company_code, column.process_id]
+  }
+}
+
 # Einstellungen je Buchungskreis
 table "legal__setting" {
   schema = schema.main
@@ -222,6 +269,11 @@ table "legal__setting" {
   column "ai_with_proposals" {
     type    = boolean
     default = false
+  }
+  # verknüpfte Rechtsquellen im KI-Gespräch mitgeben (seit 0.4.0)
+  column "ai_with_sources" {
+    type    = boolean
+    default = true
   }
   primary_key { columns = [column.company_code] }
 }

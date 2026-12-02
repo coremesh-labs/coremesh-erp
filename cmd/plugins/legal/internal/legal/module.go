@@ -17,6 +17,8 @@
 //   - KI-Gespräch (LegalChat): Frage in freiem Text an einen der eingerichteten KI-Dienste;
 //     alle Beschlüsse der gewählten WEG gehen mit. Frage und Antwort werden protokolliert;
 //     der Benutzer kann sie löschen.
+//   - Rechtsquelle (LegalSource): Gesetze, Urteile, Kommentare mit Fundstelle, Kernaussage und
+//     Stand; verknüpft (LegalSourceLink) mit Beschlüssen, Vorschlägen und Vorgängen.
 //
 // Was ein Status bedeutet, welche Arten und Mehrheiten es gibt, steht in Katalogen je
 // Buchungskreis. Alle Daten sind je Buchungskreis sichtbar (Recht LegalCollection.read).
@@ -76,7 +78,7 @@ func New() *Module {
 }
 
 func (m *Module) entities() []*crud.Entity {
-	es := []*crud.Entity{m.collection(), m.resolution(), m.meeting(), m.proposal(), m.chat(), m.change(), m.setting()}
+	es := []*crud.Entity{m.collection(), m.resolution(), m.meeting(), m.proposal(), m.chat(), m.change(), m.source(), m.sourceLink(), m.setting()}
 	for _, e := range es {
 		m.withCatalogLabels(e)
 	}
@@ -85,7 +87,7 @@ func (m *Module) entities() []*crud.Entity {
 
 func (m *Module) Descriptor() module.Descriptor {
 	return module.Descriptor{Name: Name, Title: "Recht", Icon: "icon-book",
-		Description: "Beschlusssammlung der WEG: Versammlungen, Beschlüsse, Beschlussvorschläge und KI-Gespräche"}
+		Description: "Beschlusssammlung der WEG: Versammlungen, Beschlüsse, Beschlussvorschläge und KI-Gespräche; Rechtsquellen"}
 }
 
 func (m *Module) RegisterRoutes(r *module.Router) {
