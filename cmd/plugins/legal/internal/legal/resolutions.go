@@ -16,6 +16,8 @@ import (
 // der Sammlung und setzt den ersten Status der Art „eingetragen“. Ab dann ist der Beschluss
 // unveränderlich. Zwei Wege bleiben, beide mit Protokoll (LegalResolutionChange):
 //
+// Wer eine bestehende Sammlung übernimmt, gibt mit „Mit Nummer eintragen …“ die Nummer vor.
+//
 //   - „Berichtigen …“: falsch gespeichert – neue Werte mit Pflicht-Grund; das Protokoll hält
 //     fest, was vorher stand.
 //   - „Vermerk …“: etwas ist geschehen – z. B. angefochten, aufgehoben; Status und Vermerk.
@@ -84,6 +86,11 @@ func (m *Module) resolution() *crud.Entity {
 		{Key: "posted_by", Label: "Eingetragen von", Type: tText, ReadOnly: true, Group: gState, Lookup: crud.LookupUser},
 		{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true, Group: gState},
 		{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Group: gState, Lookup: crud.LookupUser},
+		// Eingaben von „Mit Nummer eintragen …“ (seit 0.3.0)
+		{Key: "post_entry_no", Label: "Laufende Nummer", Type: tNum, ActionOnly: true,
+			Help: "Nummer aus der bestehenden Beschlusssammlung. Sie darf in dieser Sammlung noch nicht vergeben sein; Lücken sind erlaubt und lassen sich später füllen."},
+		{Key: "post_note", Label: "Vermerk", Type: tArea, ActionOnly: true, Wide: true,
+			Help: "Z. B. woher der Eintrag stammt und wann die Verwaltung ihn eingetragen hat."},
 		// Eingaben von „Vermerk …“
 		{Key: "rem_status", Label: "Neuer Status", Type: tText, ActionOnly: true, Lookup: catalogLookup("LegalResolutionStatus"),
 			Help: "Leer = Status bleibt. Ein Entwurf-Status ist hier nicht möglich."},
@@ -127,6 +134,10 @@ func (m *Module) resolution() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "post", Label: "Eintragen", Icon: "icon-lock", Record: true,
 				Confirm: "Den Beschluss in die Beschlusssammlung eintragen? Er erhält die laufende Nummer und ist danach unveränderlich (nur noch Berichtigung und Vermerk)."},
 				Handle: m.postAction},
+			// seit 0.3.0: Übernahme einer bestehenden Sammlung mit ihren Nummern
+			{ActionConfig: metamodel.ActionConfig{Name: "postAs", Label: "Mit Nummer eintragen …", Icon: "icon-lock", Record: true,
+				Confirm: "Den Beschluss mit dieser Nummer eintragen? Er ist danach unveränderlich (nur noch Berichtigung und Vermerk).",
+				Fields:  []string{"post_entry_no", "post_note"}}, Handle: m.postAsAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "correct", Label: "Berichtigen …", Icon: "icon-edit", Record: true, FormState: true, Fields: fixNames},
 				Handle: m.correctAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "remark", Label: "Vermerk …", Icon: "icon-flag", Record: true, Fields: []string{"rem_status", "rem_note"}},
@@ -259,7 +270,7 @@ func (m *Module) decorateResolution(ctx context.Context, rec crud.Record) error 
 		rec["_hidden_actions"] = []any{"correct", "remark"}
 	} else {
 		rec["_locked"] = true
-		rec["_hidden_actions"] = []any{"post", "remove"}
+		rec["_hidden_actions"] = []any{"post", "postAs", "remove"}
 	}
 	return nil
 }
@@ -348,14 +359,32 @@ func (m *Module) postAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
 	}
-	var entry int64
+	return m.post(ctx, in.ID, "post", 0, "")
+}
+
+// postAsAction: LegalResolution.postAs – eintragen mit vorgegebener laufender Nummer
+// (Übernahme einer bestehenden Beschlusssammlung, auch mit Lücken).
+func (m *Module) postAsAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in recordInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	no := toInt(in.Data["post_entry_no"])
+	if no <= 0 {
+		return sdk.Response{}, crud.Invalid("Laufende Nummer fehlt (ganze Zahl ab 1)")
+	}
+	return m.post(ctx, in.ID, "postAs", no, strings.TrimSpace(crud.Str(in.Data["post_note"])))
+}
+
+// post trägt einen Entwurf ein; entry 0 = nächste laufende Nummer der Sammlung.
+func (m *Module) post(ctx context.Context, id, action string, entry int64, note string) (sdk.Response, error) {
 	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
-		rec, err := m.loadResolution(ctx, in.ID)
+		rec, err := m.loadResolution(ctx, id)
 		if err != nil {
 			return err
 		}
 		cc := crud.Str(rec["company_code"])
-		if err := requireWrite(ctx, resolutionObject, "post", cc); err != nil {
+		if err := requireWrite(ctx, resolutionObject, action, cc); err != nil {
 			return err
 		}
 		if !m.isDraft(ctx, rec) {
@@ -374,22 +403,28 @@ func (m *Module) postAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		if err != nil {
 			return err
 		}
-		row, err := m.one(ctx, "SELECT COALESCE(MAX(entry_no), 0) + 1 FROM legal__resolution WHERE company_code = ? AND collection_id = ?", cc, rec["collection_id"])
-		if err != nil {
+		if entry == 0 {
+			row, err := m.one(ctx, "SELECT COALESCE(MAX(entry_no), 0) + 1 FROM legal__resolution WHERE company_code = ? AND collection_id = ?", cc, rec["collection_id"])
+			if err != nil {
+				return err
+			}
+			entry = toInt(row[0])
+		} else if row, err := m.one(ctx, "SELECT title FROM legal__resolution WHERE company_code = ? AND collection_id = ? AND entry_no = ?", cc, rec["collection_id"], entry); err != nil {
 			return err
+		} else if row != nil {
+			return crud.Invalid("Laufende Nummer %d ist schon vergeben: %s", entry, crud.Str(row[0]))
 		}
-		entry = toInt(row[0])
-		if _, err := m.db.Exec(ctx, `UPDATE legal__resolution SET entry_no = ?, status = ?, posted_at = ?, posted_by = ?, changed_at = ?, changed_by = ?
+		if _, err := m.db.Exec(ctx, `UPDATE legal__resolution SET entry_no = ?, status = ?, note = ?, posted_at = ?, posted_by = ?, changed_at = ?, changed_by = ?
 			WHERE company_code = ? AND collection_id = ? AND resolution_no = ?`,
-			append([]any{entry, status, m.stamp(), nilIfEmpty(userOf(ctx)), m.stamp(), nilIfEmpty(userOf(ctx))}, resKey(rec)...)...); err != nil {
+			append([]any{entry, status, nilIfEmpty(note), m.stamp(), nilIfEmpty(userOf(ctx)), m.stamp(), nilIfEmpty(userOf(ctx))}, resKey(rec)...)...); err != nil {
 			return err
 		}
-		return m.logChange(ctx, rec, chgPost, "", "", m.summary(ctx, rec))
+		return m.logChange(ctx, rec, chgPost, note, "", m.summary(ctx, rec))
 	})
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	return sdk.Response{Payload: map[string]any{"id": in.ID, "entry_no": entry,
+	return sdk.Response{Payload: map[string]any{"id": id, "entry_no": entry,
 		"message": fmt.Sprintf("Beschluss eingetragen – laufende Nummer %d. Er ist jetzt unveränderlich.", entry)}}, nil
 }
 

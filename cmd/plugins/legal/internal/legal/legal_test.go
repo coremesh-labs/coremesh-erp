@@ -2,6 +2,7 @@ package legal
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -224,5 +225,30 @@ func TestDashboard(t *testing.T) {
 	if len(d.Tiles) != 2 || d.Tiles[0].Title != "WEG Brunnenstraße 1" || d.Tiles[0].Figures[0].Count != 1 || d.Tiles[1].Figures[0].Count != 1 ||
 		len(d.Summary) != 4 || d.Summary[3].Count != 1 {
 		t.Fatalf("Dashboard: %+v", d)
+	}
+}
+
+// TestPostWithNumber (0.3.0): Übernahme mit vorgegebener Nummer – Lücken erlaubt und später
+// zu füllen, doppelte Nummer nicht; „Eintragen“ zählt danach hinter der höchsten weiter.
+func TestPostWithNumber(t *testing.T) {
+	e := setup(t)
+	e.collection()
+	add := func(title string) string {
+		r := e.create(resolutionObject, map[string]any{"company_code": "1000", "collection_id": "WEG-BRN1", "resolution_date": "2026-06-01", "kind": "VORORT",
+			"title": title, "text": "Wortlaut " + title, "result": "ANGENOMMEN"})
+		return "1000|WEG-BRN1|" + fmt.Sprint(r["resolution_no"])
+	}
+	a, b, c := add("A"), add("B"), add("C")
+	_, err := e.call(resolutionObject, "postAs", map[string]any{"id": a, "data": map[string]any{}})
+	expect(t, err, sdk.ErrInvalidArgument, "ohne Nummer")
+	e.must(resolutionObject, "postAs", map[string]any{"id": a, "data": map[string]any{"post_entry_no": "135", "post_note": "übernommen"}})
+	if got := e.get(resolutionObject, a); got["entry_no"] != int64(135) || got["note"] != "übernommen" || got["_locked"] != true {
+		t.Fatalf("mit Nummer: %v", got)
+	}
+	_, err = e.call(resolutionObject, "postAs", map[string]any{"id": b, "data": map[string]any{"post_entry_no": 135}})
+	expect(t, err, sdk.ErrInvalidArgument, "Nummer doppelt")
+	e.must(resolutionObject, "postAs", map[string]any{"id": b, "data": map[string]any{"post_entry_no": 134}})
+	if out := e.must(resolutionObject, "post", map[string]any{"id": c}); out["entry_no"] != int64(136) {
+		t.Fatalf("nächste Nummer: %v", out)
 	}
 }
