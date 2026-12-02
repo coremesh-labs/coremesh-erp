@@ -58,7 +58,9 @@ func (m *Module) invoice() *crud.Entity {
 			{Key: "due_date", Label: "Fällig am", Type: tDate, Listable: true},
 			{Key: "currency", Label: "Währung", Type: tText, Immutable: true,
 				Lookup: &metamodel.Lookup{Object: "Currency", ValueField: "code", LabelFields: []string{"name"}}},
-			{Key: "total", Label: "Summe der Positionen", Help: "Soll, brutto", Short: "Summe", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
+			{Key: "net_total", Label: "Netto", Help: "Summe der Positionen ohne Umsatzsteuer; leer, wenn eine brutto erfasste Position kein Steuerkennzeichen hat", Type: tText, ReadOnly: true, Virtual: true},
+			{Key: "tax_total", Label: "Umsatzsteuer", Help: "Umsatzsteuer laut Rechnung, unabhängig davon, ob sie als Vorsteuer abziehbar ist", Type: tText, ReadOnly: true, Virtual: true},
+			{Key: "total", Label: "Brutto", Help: "Netto + Umsatzsteuer; muss dem Rechnungsbetrag laut Beleg entsprechen", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "invoice_amount", Label: "Rechnungsbetrag laut Beleg", Help: "Haben, brutto; Differenz → Position", Type: tText, Listable: true},
 			{Key: "tax_code", Label: "Steuerkennzeichen", Help: "Standard der Positionen", Short: "StKz", Type: tText, Lookup: lookupTaxCode},
 			{Key: "framework_contract", Label: "Vertrag", Help: "Rechnung zum Vertrag, Rahmenvertrag", Type: tText, Group: "Zuordnung",
@@ -248,13 +250,23 @@ func (m *Module) checkInvoice(ctx context.Context, rec, old crud.Record) error {
 	return nil
 }
 
-// decorateInvoice: Summe der aktiven Positionen.
+// decorateInvoice: Summe der aktiven Positionen (brutto), Netto und Umsatzsteuer.
 func (m *Module) decorateInvoice(ctx context.Context, rec crud.Record) error {
 	total, err := m.docTotal(ctx, invoiceDoc, crud.Str(rec["company_code"]), crud.Str(rec["invoice_id"]), 0)
 	if err != nil {
 		return err
 	}
 	rec["total"] = total
+	tax, known, err := m.invoiceTax(ctx, rec)
+	if err != nil {
+		return err
+	}
+	if known {
+		rec["net_total"], rec["tax_total"] = total-tax, tax
+		if err := m.decorateAmount(ctx, rec, "net_total", "tax_total"); err != nil {
+			return err
+		}
+	}
 	if dev := m.text(ctx, `SELECT SUM(stated_amount - amount) FROM procurement__invoice_item WHERE company_code = ? AND invoice_id = ? AND is_active = ?
 		AND stated_amount IS NOT NULL`, rec["company_code"], rec["invoice_id"], true); dev != "" {
 		rec["deviation"] = toInt(dev)
@@ -269,6 +281,40 @@ func (m *Module) decorateInvoice(ctx context.Context, rec crud.Record) error {
 		return m.decorateAmount(ctx, rec, "invoice_amount")
 	}
 	return nil
+}
+
+// invoiceTax (seit 0.28.0): Umsatzsteuer der Rechnung. Netto erfasst: die nachgelagerten
+// Steuerpositionen; brutto erfasst: je Steuerkennzeichen aus dem Betrag herausgerechnet –
+// nicht bekannt (false), wenn eine Position kein Steuerkennzeichen hat.
+func (m *Module) invoiceTax(ctx context.Context, rec crud.Record) (int64, bool, error) {
+	cond, condArgs := invoiceDoc.inTotal()
+	args := append([]any{rec["company_code"], rec["invoice_id"], true, pricing.EffectShare}, condArgs...)
+	from := ` FROM procurement__invoice_item WHERE company_code = ? AND invoice_id = ? AND is_active = ? AND COALESCE(dependent_effect, '') <> ?` + cond
+	if crud.AsBool(rec["net_amounts"]) {
+		res, err := m.db.Query(ctx, `SELECT COALESCE(SUM(amount), 0)`+from+` AND dependent_type IN
+			(SELECT code FROM procurement__dependent_type WHERE company_code = ? AND method = ?)`, append(args, rec["company_code"], pricing.MethodTax)...)
+		if err != nil {
+			return 0, false, err
+		}
+		return toInt(res.Rows[0][0]), true, nil
+	}
+	res, err := m.db.Query(ctx, `SELECT COALESCE(tax_code, ''), SUM(amount)`+from+` GROUP BY COALESCE(tax_code, '')`, args...)
+	if err != nil {
+		return 0, false, err
+	}
+	var tax int64
+	for _, r := range res.Rows {
+		code := crud.Str(r[0])
+		if code == "" {
+			return 0, false, nil
+		}
+		t, err := m.taxCodeOf(ctx, code)
+		if err != nil {
+			return 0, false, nil // Anzeige: ohne Hauptbuch keine Aufteilung
+		}
+		tax += grossTax(toInt(r[1]), t.Rate)
+	}
+	return tax, len(res.Rows) > 0, nil
 }
 
 // statusFilter: Status oder Komma-Liste von Status.

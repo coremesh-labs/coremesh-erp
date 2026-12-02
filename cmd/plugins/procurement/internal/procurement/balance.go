@@ -207,7 +207,12 @@ func splitTax(gross int64, t *taxInfo) int64 {
 	if t == nil || t.Kind != "INPUT" || t.Rate <= 0 {
 		return 0
 	}
-	return int64(math.Round(float64(gross) * t.Rate / (100 + t.Rate)))
+	return grossTax(gross, t.Rate)
+}
+
+// grossTax: im Bruttobetrag enthaltene Steuer, kaufmännisch gerundet.
+func grossTax(gross int64, rate float64) int64 {
+	return int64(math.Round(float64(gross) * rate / (100 + rate)))
 }
 
 // taxCache: Steuerkennzeichen beim Buchen (einmal je Code).
