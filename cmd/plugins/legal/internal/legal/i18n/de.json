@@ -381,6 +381,7 @@
   "legal.LegalSourceLink.fields.reason": "Warum wichtig",
   "legal.LegalSourceLink.fields.reason.help": "In einem Satz: Was sagt die Quelle zu diesem Fall?",
   "legal.LegalSourceLink.fields.resolution_no": "Beschluss",
+  "legal.LegalSourceLink.fields.source": "Fundstelle",
   "legal.LegalSourceLink.fields.source_no": "Rechtsquelle",
   "legal.LegalSourceLink.fields.target": "Verwendet bei",
   "legal.LegalSourceLink.groups.verknuepfen_mit_eines_davon": "Verknüpfen mit (eines davon)",

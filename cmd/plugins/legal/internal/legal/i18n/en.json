@@ -381,6 +381,7 @@
   "legal.LegalSourceLink.fields.reason": "Why it matters",
   "legal.LegalSourceLink.fields.reason.help": "In one sentence: what does the source say about this case?",
   "legal.LegalSourceLink.fields.resolution_no": "Resolution",
+  "legal.LegalSourceLink.fields.source": "Citation",
   "legal.LegalSourceLink.fields.source_no": "Legal source",
   "legal.LegalSourceLink.fields.target": "Used in",
   "legal.LegalSourceLink.groups.verknuepfen_mit_eines_davon": "Link to (one of these)",

@@ -36,7 +36,7 @@ var (
 // sourceSection: Abschnitt „Rechtsquellen“ an Beschluss und Beschlussvorschlag.
 func sourceSection(key string) metamodel.SectionDefinition {
 	return metamodel.SectionDefinition{Key: "quellen", Title: "Rechtsquellen", Relation: &metamodel.Relation{Object: sourceLinkObject,
-		ForeignKey: key, Match: match(key, key), Columns: []string{"source_no", "reason", "as_of"}}}
+		ForeignKey: key, Match: match(key, key), Columns: []string{"source", "reason", "as_of"}}}
 }
 
 func (m *Module) source() *crud.Entity {
@@ -74,7 +74,7 @@ func (m *Module) source() *crud.Entity {
 			{Key: "quelle", Title: "Rechtsquelle", Fields: []string{"kind", "citation", "title", "summary", "text", "court", "decision_date", "file_ref", "keywords", "url"}},
 			{Key: "stand", Title: "Stand", Fields: []string{"as_of", "checked_on", "note", "is_active", "changed_at", "changed_by"}},
 			{Key: "verwendung", Title: "Verwendet bei", Relation: &metamodel.Relation{Object: sourceLinkObject, ForeignKey: "source_no",
-				Match: map[string]string{"company_code": "company_code", "source_no": "source_no"}, Columns: []string{"target", "reason", "process_id"}}},
+				Match: map[string]string{"company_code": "company_code", "source_no": "source_no"}, Columns: []string{"target", "reason"}}},
 			{Key: "dokumente", Title: "Dokumente", Collapsed: true, Documents: true},
 		},
 		Access:      access(),
@@ -173,7 +173,8 @@ func (m *Module) sourceLink() *crud.Entity {
 		Filters: []string{"company_code", "source_no", "collection_id", "resolution_no", "proposal_no", "process_id"}, Search: []string{"reason"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Immutable: true, Lookup: lookupCC},
-			{Key: "source_no", Label: "Rechtsquelle", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupSource},
+			{Key: "source_no", Label: "Rechtsquelle", Type: tText, Required: true, Immutable: true, Lookup: lookupSource},
+			{Key: "source", Label: "Fundstelle", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "link_no", Label: "Nummer", Short: "Nr.", Type: tNum, ReadOnly: true},
 			{Key: "target", Label: "Verwendet bei", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "reason", Label: "Warum wichtig", Type: tArea, Listable: true, Wide: true, Help: "In einem Satz: Was sagt die Quelle zu diesem Fall?"},
@@ -262,13 +263,14 @@ func (m *Module) checkLink(ctx context.Context, rec, old crud.Record) error {
 	return nil
 }
 
-// decorateLink: Ziel in Worten und Stand der Quelle.
+// decorateLink: Fundstelle mit Thema, Ziel in Worten und Stand der Quelle.
 func (m *Module) decorateLink(ctx context.Context, rec crud.Record) error {
 	cc, col := rec["company_code"], rec["collection_id"]
-	if row, err := m.one(ctx, "SELECT as_of FROM legal__source WHERE company_code = ? AND source_no = ?", cc, rec["source_no"]); err != nil {
+	if row, err := m.one(ctx, "SELECT as_of, citation, title FROM legal__source WHERE company_code = ? AND source_no = ?", cc, rec["source_no"]); err != nil {
 		return err
 	} else if row != nil {
 		rec["as_of"] = germanDate(dateOf(row[0]))
+		rec["source"] = crud.Str(row[1]) + " – " + crud.Str(row[2])
 	}
 	switch {
 	case toInt(rec["resolution_no"]) != 0:
@@ -289,8 +291,30 @@ func (m *Module) decorateLink(ctx context.Context, rec crud.Record) error {
 		rec["target"] = fmt.Sprintf("%s, Beschlussvorschlag: %s", crud.Str(col), crud.Str(row[0]))
 	default:
 		rec["target"] = "Vorgang " + crud.Str(rec["process_id"])
+		if subject := m.processSubject(ctx, crud.Str(cc), crud.Str(rec["process_id"])); subject != "" {
+			rec["target"] = crud.Str(rec["target"]) + ": " + subject
+		}
 	}
 	return nil
+}
+
+// processSubject: Betreff des Vorgangs aus dem Modul Vorgänge; leer, wenn es fehlt oder der
+// Benutzer den Vorgang nicht sehen darf (dann bleibt es bei der Nummer).
+func (m *Module) processSubject(ctx context.Context, cc, id string) string {
+	if m.services == nil || id == "" {
+		return ""
+	}
+	resp, err := m.services.Call(ctx, "Process", "get", map[string]any{"id": cc + "|" + id})
+	if err != nil {
+		return ""
+	}
+	var out struct {
+		Subject string `json:"subject"`
+	}
+	if sdk.Decode(resp.Payload, &out) != nil {
+		return ""
+	}
+	return strings.TrimSpace(out.Subject)
 }
 
 func (m *Module) removeLinkAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {

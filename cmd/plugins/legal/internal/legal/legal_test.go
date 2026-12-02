@@ -292,7 +292,7 @@ func TestSources(t *testing.T) {
 	bad("doppelt", sourceLinkObject, map[string]any{"source_no": "1", "collection_id": "WEG-BRN1", "proposal_no": "1"})
 	e.create(sourceLinkObject, map[string]any{"company_code": "1000", "source_no": "1", "process_id": "V1"})
 	byProcess := items(e.must(sourceLinkObject, "list", map[string]any{"query": map[string]any{"company_code": "1000", "process_id": "V1"}}))
-	if len(byProcess) != 1 || byProcess[0]["target"] != "Vorgang V1" || byProcess[0]["as_of"] != "01.12.2020" {
+	if len(byProcess) != 1 || byProcess[0]["target"] != "Vorgang V1" || !strings.HasPrefix(fmt.Sprint(byProcess[0]["source"]), "§ 23") || byProcess[0]["as_of"] != "01.12.2020" {
 		t.Fatalf("am Vorgang: %v", byProcess)
 	}
 	// Übernahme als Beschluss nimmt die Quelle mit

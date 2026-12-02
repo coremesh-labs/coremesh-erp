@@ -381,6 +381,7 @@
   "legal.LegalSourceLink.fields.reason": "重要原因",
   "legal.LegalSourceLink.fields.reason.help": "用一句话说明:该依据对此事有何规定?",
   "legal.LegalSourceLink.fields.resolution_no": "决议",
+  "legal.LegalSourceLink.fields.source": "出处",
   "legal.LegalSourceLink.fields.source_no": "法律依据",
   "legal.LegalSourceLink.fields.target": "使用于",
   "legal.LegalSourceLink.groups.verknuepfen_mit_eines_davon": "关联到(任选其一)",

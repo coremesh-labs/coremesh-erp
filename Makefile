@@ -20,10 +20,10 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/ba/bank-0.13.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/bank
 	go build -o $(BIN_DIR)/plugins/dm/dms-0.41.2-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/dms
 	go build -o $(BIN_DIR)/plugins/te/template-0.19.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/template
-	go build -o $(BIN_DIR)/plugins/pr/process-0.22.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
+	go build -o $(BIN_DIR)/plugins/pr/process-0.22.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
 	go build -o $(BIN_DIR)/plugins/ex/export-0.21.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
 	go build -o $(BIN_DIR)/plugins/ma/mail-0.15.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/mail
-	go build -o $(BIN_DIR)/plugins/le/legal-0.4.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
+	go build -o $(BIN_DIR)/plugins/le/legal-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
 
 # Tectonic (LaTeX → PDF) zum Einbetten in das Plugin template laden (mit Wiederholungen).
 tectonic:
