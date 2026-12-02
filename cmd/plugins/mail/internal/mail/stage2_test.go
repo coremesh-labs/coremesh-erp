@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -131,6 +132,24 @@ func TestSendReplyAndRecognize(t *testing.T) {
 		t.Errorf("Hinweis fehlt: %s", pv["html"])
 	}
 	id := "2000|" + d["out_id"].(string)
+	// Ansicht in Detail und Liste (0.15.0): Entwurf, nach dem Senden die gesendete Fassung
+	view := func() string {
+		c := w.must(outgoingObject, metamodel.ContentAction, map[string]any{"id": id})
+		b, err := base64.StdEncoding.DecodeString(c["content"].(string))
+		if err != nil || c["content_type"] != "text/html" || c["page"] != true {
+			t.Fatalf("Ansicht: %v %v", c, err)
+		}
+		return string(b)
+	}
+	checkView := func() {
+		t.Helper()
+		for _, want := range []string{"Sehr geehrte Frau Schwerdtlein,", "<strong>10. November</strong>", "Hausverwaltung Faust", "Ablesung Wohnung 3", "mephisto@example.org"} {
+			if v := view(); !strings.Contains(v, want) {
+				t.Errorf("Ansicht ohne %q: %s", want, v)
+			}
+		}
+	}
+	checkView()
 	if d["out_id"] != "PA-2026-0001" || d["status"] != "DRAFT" {
 		t.Fatalf("Entwurf: %v", d)
 	}
@@ -141,6 +160,10 @@ func TestSendReplyAndRecognize(t *testing.T) {
 	sent := smtpSrv.Sent()
 	if len(sent) != 1 {
 		t.Fatalf("gesendet: %d", len(sent))
+	}
+	checkView()
+	if v := view(); !strings.Contains(v, "Gesendet</td>") || strings.Contains(v, "nachgebaut") {
+		t.Errorf("gesendete Fassung: %s", v)
 	}
 	pm, err := mailbox.Parse(sent[0].Raw, mailbox.Options{})
 	if err != nil {
