@@ -19,8 +19,8 @@ import (
 // Wirtschaftsplan, seit 0.23.0), seit 0.26.0 das oberste Objekt eines Objekts aus dem
 // Plugin asset (Bestandteil → Person). Ohne Objekt: Verzeichnis object_dir_fallback.
 
-// property ist das Objekt eines Dokuments.
-type property struct{ Key, Name string }
+// property ist das Objekt eines Dokuments; Object: Gebäude bzw. Wirtschaftseinheit (sonst leer).
+type property struct{ Key, Name, Object string }
 
 // propertyOf: Objekt des Dokuments aus seinen Bezügen (nil = keins).
 func (m *Module) propertyOf(ctx context.Context, d *docRow) *property {
@@ -76,7 +76,7 @@ func (m *Module) propertyFrom(ctx context.Context, cc, object, key string, depth
 		if rec == nil {
 			return nil
 		}
-		return &property{Key: shortKey(key, cc), Name: crud.Str(rec["designation"])}
+		return &property{Key: shortKey(key, cc), Name: crud.Str(rec["designation"]), Object: object}
 	case "Asset":
 		return m.assetRoot(ctx, cc, key, "")
 	case "RentObject":

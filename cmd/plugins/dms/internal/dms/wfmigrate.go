@@ -473,13 +473,57 @@ func (m *Module) migrateFormat14(ctx context.Context) error {
 // noch die Vorbelegung (SupplierInvoice.contractDraft) – am Dokument kann auch der
 // Mietvertrag des Vorgangs stehen, der nicht zur Rechnung gehört.
 func (m *Module) migrateFormat15(ctx context.Context) error {
-	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		if _, err := m.db.Exec(ctx, `DELETE FROM dms__step_mapping WHERE workflow = ? AND step IN ('120', '150') AND role = ?
 			AND field = 'invoice.framework_contract' AND value = '{refid.Contract}'
 			AND EXISTS (SELECT 1 FROM dms__workflow w WHERE w.code = ? AND w.format = 14)`, erpWorkflow, mapDefault, erpWorkflow); err != nil {
 			return err
 		}
-		_, err := m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 14`, wfFormat)
+		_, err := m.db.Exec(ctx, `UPDATE dms__workflow SET format = 15 WHERE format = 14`)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return m.migrateFormat16(ctx)
+}
+
+// migrateFormat16 (0.42.0): Die Beschaffung prüft das Ergebnis der KI zur Eingangsrechnung
+// (ERP 120 und 150), und nach 142 bzw. 150 übernimmt 155 die Ablage aus der Rechnung – wo
+// 155 frei ist und die Optionen noch auf 160 führen.
+func (m *Module) migrateFormat16(ctx context.Context) error {
+	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		res, err := m.db.Query(ctx, `SELECT 1 FROM dms__workflow WHERE code = ? AND format = 15`, erpWorkflow)
+		if err != nil {
+			return err
+		}
+		if len(res.Rows) > 0 {
+			for _, step := range []string{"120", "150"} {
+				if _, err := m.db.Exec(ctx, `INSERT INTO dms__step_mapping (workflow, step, line_no, role, field, value, is_active)
+					SELECT workflow, step, MAX(line_no) + 10, ?, ?, ?, ? FROM dms__step_mapping WHERE workflow = ? AND step = ?
+					AND EXISTS (SELECT 1 FROM dms__step_mapping p WHERE p.workflow = ? AND p.step = ? AND p.role = ? AND p.field = ?)
+					AND NOT EXISTS (SELECT 1 FROM dms__step_mapping p WHERE p.workflow = ? AND p.step = ? AND p.role = ? AND p.field = ?)
+					GROUP BY workflow, step`, invoiceRefine.role, invoiceRefine.field, invoiceRefine.value, true, erpWorkflow, step,
+					erpWorkflow, step, mapRequest, invoiceRefine.field, erpWorkflow, step, invoiceRefine.role, invoiceRefine.field); err != nil {
+					return err
+				}
+			}
+			res, err := m.db.Query(ctx, `SELECT (SELECT COUNT(*) FROM dms__step WHERE workflow = ? AND step = '155'),
+				(SELECT COUNT(*) FROM dms__step WHERE workflow = ? AND step = '160')`, erpWorkflow, erpWorkflow)
+			if err != nil {
+				return err
+			}
+			if toInt(res.Rows[0][0]) == 0 && toInt(res.Rows[0][1]) == 1 {
+				if err := m.insertSteps(ctx, erpWorkflow, []wfStep{takeoverInvoiceStep()}); err != nil {
+					return err
+				}
+				if _, err := m.db.Exec(ctx, `UPDATE dms__step_option SET next_step = '155' WHERE workflow = ? AND next_step = '160'
+					AND (step = '142' AND outcome = ? OR step = '150' AND outcome = ?)`, erpWorkflow, oSelected, oCreated); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 15`, wfFormat)
 		return err
 	})
 }

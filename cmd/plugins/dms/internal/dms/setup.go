@@ -307,6 +307,7 @@ func erpSteps() []wfStep {
 				wfMap{role: mapDefault, field: "conditions.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "plan.company_code", value: "{company_code}"},
 				wfMap{role: mapDefault, field: "plan.contract_id", value: "{refid.Contract}"},
 				wfMap{role: mapPrefill, field: "SupplierInvoice", value: "SupplierInvoice.contractDraft"},
+				invoiceRefine,
 				wfMap{role: mapDefault, field: "quote.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "quote.supplier_id", value: "{doc.partner_id}"}).
 			o(wfOpt{oCreated, "130", ""}),
 		progStep("130", "Daten übernehmen", kAction, "action_object", docObject, "action_name", "takeover", "changes_data", false).
@@ -334,9 +335,11 @@ func erpSteps() []wfStep {
 			m(wfMap{role: mapRequest, field: "SupplierInvoice", value: aiSupplierInvoice},
 				wfMap{role: mapRequestPrefill, field: "SupplierInvoice", value: aiInvoiceHead},
 				wfMap{role: mapPrefill, field: "SupplierInvoice", value: "SupplierInvoice.contractDraft"},
+				invoiceRefine,
 				wfMap{role: mapDefault, field: "invoice.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "invoice.supplier_id", value: "{doc.partner_id}"},
 				wfMap{role: mapDefault, field: "items.company_code", value: "{company_code}"}).
-			o(wfOpt{oCreated, "160", ""}, wfOpt{oSkipped, "160", "Ohne Rechnung weiter"}),
+			o(wfOpt{oCreated, "155", ""}, wfOpt{oSkipped, "160", "Ohne Rechnung weiter"}),
+		takeoverInvoiceStep(),
 		userStep("160", "Ablage wählen", kSelect, qAccount, "target", "file_account", "if_set", ifSetAsk, "source_kind", srcTree).o(wfOpt{oSelected, "170", ""}),
 		userStep("170", "Dokumentdatum", kInput, qDate, "target", "doc_date", "if_set", ifSetSkip, "input_type", inDate).o(wfOpt{oEntered, "180", ""}),
 		userStep("180", "Dokumentname bestätigen", kInput, [3]string{"Dokumentname bestätigen", "Confirm the document name", "确认文档名称"},
@@ -401,6 +404,16 @@ const (
 	invoiceStatusDesc = "nur Rechnungen, die nicht storniert oder verworfen sind"
 )
 
+// invoiceRefine (0.42.0): Die Beschaffung prüft das Ergebnis der KI (Objekt, Steuerkennzeichen).
+var invoiceRefine = wfMap{role: mapRefine, field: "SupplierInvoice", value: "SupplierInvoice.refineDraft"}
+
+// takeoverInvoiceStep (0.42.0): Auch bei einer erst nach „Daten übernehmen“ (130) gewählten
+// oder angelegten Rechnung (142, 150) kommt die Ablage aus ihr.
+func takeoverInvoiceStep() wfStep {
+	return progStep("155", "Daten der Rechnung übernehmen", kAction, "action_object", docObject, "action_name", "takeover", "changes_data", false).
+		o(wfOpt{oSuccess, "160", ""}, wfOpt{oFailed, "160", ""})
+}
+
 func existingInvoiceStep() wfStep {
 	return userStep("142", "Vorhandene Rechnung wählen", kSelect, invoiceQuestion,
 		"target", "ref", "target_object", "SupplierInvoice", "source_kind", srcObject, "source_object", "SupplierInvoice", "value_field", "id",
@@ -411,7 +424,7 @@ func existingInvoiceStep() wfStep {
 		m(wfMap{role: mapFilter, field: "company_code", value: "{company_code}"},
 			wfMap{role: mapFilter, field: "supplier_id", value: "{doc.partner_id}", desc: "nur Rechnungen des Partners"},
 			wfMap{role: mapFilter, field: "status", value: invoiceStatuses, desc: invoiceStatusDesc}).
-		o(wfOpt{oSelected, "160", "Rechnung zuordnen"}, wfOpt{oSkipped, "145", "Neue Rechnung anlegen"})
+		o(wfOpt{oSelected, "155", "Rechnung zuordnen"}, wfOpt{oSkipped, "145", "Neue Rechnung anlegen"})
 }
 
 // builtinWorkflows: mitgelieferte Workflows (Schlüssel → Bezeichnung, Beschreibung, Schritte).

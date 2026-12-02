@@ -234,6 +234,10 @@ table "dms__category_object" {
   column "file_account_field" {
     type = text` + opt + `
   }
+  # seit 0.42.0: die Ablage aus dem Objekt geht der Ablage mit Ordner je Bezug (z. B. Vorgang) vor
+  column "account_first" {
+    type = boolean` + opt + `
+  }
   column "can_create" {
     type    = boolean
     default = true
@@ -1458,7 +1462,7 @@ var (
 			"can_create", true, "sort_order", 10),
 		row("category", "INVOICE", "object", "SupplierInvoice", "label", "Eingangsrechnung", "partner_field", "supplier_id", "date_field", "invoice_date",
 			"title_field", "supplier_reference", "account_object", "SupplierInvoiceItem", "account_link", "invoice_id", "account_field", "account_number",
-			"cost_category_field", "cost_category", "allocable_field", "allocable",
+			"cost_category_field", "cost_category", "allocable_field", "allocable", "account_first", true,
 			"can_create", true, "sort_order", 10),
 		row("category", "OBJECT", "object", "Building", "label", "Gebäude", "title_field", "designation", "can_create", true, "sort_order", 10),
 		// seit 0.19.0: Angebote und Aufträge (Ablagefindung über Kostenart bzw. Sachkonto der Positionen)

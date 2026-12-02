@@ -386,3 +386,35 @@ func TestConfigurableRules(t *testing.T) {
 		t.Fatalf("restart_keep: %v %v", d["title"], d["note"])
 	}
 }
+
+// TestRefineAIResult (0.42.0): Das Fachmodul prüft das Ergebnis der KI – mit dem Objekt des
+// Dokuments; ohne Zuordnung bleibt das Ergebnis.
+func TestRefineAIResult(t *testing.T) {
+	e := setup(t)
+	e.company()
+	e.create(workflowObject, map[string]any{"code": "RFW", "name": "Rechnung"})
+	e.create(stepObject, map[string]any{"workflow": "RFW", "step": "20", "name": "Rechnung", "kind": kForm, "target": "ref"})
+	e.create(mappingObject, map[string]any{"workflow": "RFW", "step": "20", "role": mapRequest, "field": "SupplierInvoice", "value": "SUPPLIER_INVOICE"})
+	e.create(inboxObject, map[string]any{"company_code": "2000", "code": "rfw", "name": "R", "path": e.in, "workflow": "RFW"})
+	id := e.must(inboxObject, "upload", map[string]any{"id": "2000|RFW", "data": map[string]any{
+		"file": base64.StdEncoding.EncodeToString(pdf("rfw")), "file_name": "r.pdf"}})["id"]
+	d, err := e.m.loadDoc(e.ctx, fmt.Sprint(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.insertRef(e.ctx, d, "Contract", "2000|WH-2026-0001"); err != nil {
+		t.Fatal(err)
+	}
+	result := map[string]any{"invoice": map[string]any{"tax_code": "V19"}}
+	s, _ := e.m.loadStep(e.ctx, "RFW", "20")
+	if r, _ := e.m.aiRefine(e.ctx, d, s, "SupplierInvoice", result); r != nil {
+		t.Fatalf("ohne Zuordnung: %v", r)
+	}
+	e.create(mappingObject, map[string]any{"workflow": "RFW", "step": "20", "role": mapRefine, "field": "SupplierInvoice", "value": "SupplierInvoice.refineDraft"})
+	s, _ = e.m.loadStep(e.ctx, "RFW", "20")
+	r, note := e.m.aiRefine(e.ctx, d, s, "SupplierInvoice", result)
+	inv, _ := r["invoice"].(map[string]any)
+	if inv["tax_code"] != "VA19" || inv["object_type"] != "Building" || inv["object_id"] != "ROBro1" || note != "V19 → VA19" {
+		t.Fatalf("geprüft: %v %q", r, note)
+	}
+}

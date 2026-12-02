@@ -769,3 +769,54 @@ func TestCashExpenseFlow(t *testing.T) {
 		t.Fatalf("Vorgabe Art an die KI: %s", defaults)
 	}
 }
+
+// TestInvoiceAccountBeforeProcess (0.42.0): Die Ablage der Rechnung (Sachkonto) geht der
+// vorläufigen des Vorgangs vor; ohne Treffer, bei selbst gewählter Ablage oder ohne
+// „Geht der Ablage des Vorgangs vor“ bleibt die vorhandene.
+func TestInvoiceAccountBeforeProcess(t *testing.T) {
+	e := setup(t)
+	e.company()
+	e.create(accountObject, map[string]any{"plan": "IMMO", "number": "V", "name": "Vorgänge"})
+	e.create(accountObject, map[string]any{"plan": "IMMO", "number": "V.0", "name": "In Bearbeitung", "folder_object": "Process", "folder_field": "short_name"})
+	e.must(companyObject, "activateAccounts", map[string]any{"id": "2000"})
+	e.must(accountCCObject, "update", map[string]any{"id": "2000|4.2.0", "data": map[string]any{"gl_accounts": "645001"}})
+	e.create(inboxObject, map[string]any{"company_code": "2000", "code": "x", "name": "X", "path": e.in})
+	e.h.invoices = append(e.h.invoices, map[string]any{"id": "2000|ER-9", "invoice_id": "ER-9", "supplier_id": "P3"})
+	run := func(tag, account, chosen string, first bool) string {
+		t.Helper()
+		if _, err := e.h.db.Exec(`UPDATE dms__category_object SET account_first = ? WHERE object = 'SupplierInvoice'`, first); err != nil {
+			t.Fatal(err)
+		}
+		e.h.items = []map[string]any{{"invoice_id": "ER-9", "account_number": account}}
+		id := e.must(inboxObject, "upload", map[string]any{"id": "2000|X", "data": map[string]any{
+			"file": base64.StdEncoding.EncodeToString(pdf(tag)), "file_name": tag + ".pdf"}})["id"].(string)
+		e.must(docObject, "update", map[string]any{"id": id, "data": map[string]any{"doc_type": "INVOICE", "doc_date": "2026-11-16"}})
+		e.must(docObject, "addRef", map[string]any{"id": id, "data": map[string]any{"ref_object": "Process", "ref_key": "2000|EE-2026-0001"}})
+		e.must(docObject, "addRef", map[string]any{"id": id, "data": map[string]any{"ref_object": "SupplierInvoice", "ref_key": "2000|ER-9"}})
+		if chosen != "" {
+			e.must(docObject, "update", map[string]any{"id": id, "data": map[string]any{"file_account": chosen}})
+		}
+		d, err := e.m.loadDoc(e.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.m.takeover(e.ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(e.one(`SELECT file_account FROM dms__document WHERE id = ?`, id))
+	}
+	for _, c := range []struct {
+		tag, account, chosen string
+		first                bool
+		want                 string
+	}{
+		{"konto", "645001", "", true, "4.2.0"},
+		{"ohne", "9999", "", true, "V.0"},
+		{"gewaehlt", "645001", "3.0.1", true, "3.0.1"},
+		{"aus", "645001", "", false, "V.0"},
+	} {
+		if got := run(c.tag, c.account, c.chosen, c.first); got != c.want {
+			t.Errorf("%s: %s statt %s", c.tag, got, c.want)
+		}
+	}
+}

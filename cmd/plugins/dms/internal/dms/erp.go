@@ -21,12 +21,13 @@ type dtObject struct {
 	AccountObject, AccountLink, AccountField                            string
 	CostCategoryField, AllocableField, FileAccountField                 string
 	CanCreate                                                           bool
+	AccountFirst                                                        bool // Ablage geht der mit Ordner je Bezug vor (seit 0.42.0)
 }
 
 // categoryObjects: kaufmännische Objects einer Dokumentkategorie.
 func (m *Module) categoryObjects(ctx context.Context, category string) ([]dtObject, error) {
 	res, err := m.db.Query(ctx, `SELECT object, label, list_action, filters, partner_field, date_field, title_field, account_object, account_link,
-		account_field, can_create, cost_category_field, allocable_field, file_account_field FROM dms__category_object WHERE category = ? AND is_active = ? ORDER BY sort_order, object`, category, true)
+		account_field, can_create, cost_category_field, allocable_field, file_account_field, account_first FROM dms__category_object WHERE category = ? AND is_active = ? ORDER BY sort_order, object`, category, true)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +36,7 @@ func (m *Module) categoryObjects(ctx context.Context, category string) ([]dtObje
 		s := func(i int) string { return crud.Str(r[i]) }
 		out = append(out, dtObject{Object: s(0), Label: s(1), Action: firstOf(s(2), "list"), Filters: s(3), PartnerField: s(4), DateField: s(5),
 			TitleField: s(6), AccountObject: s(7), AccountLink: s(8), AccountField: s(9), CanCreate: crud.AsBool(r[10]),
-			CostCategoryField: s(11), AllocableField: s(12), FileAccountField: s(13)})
+			CostCategoryField: s(11), AllocableField: s(12), FileAccountField: s(13), AccountFirst: crud.AsBool(r[14])})
 	}
 	return out, nil
 }
@@ -117,11 +118,13 @@ func (m *Module) takeover(ctx context.Context, d *docRow) (string, error) {
 		set["title"] = v
 		notes = append(notes, "Titel")
 	}
+	// seit 0.42.0: die Ablage mit Ordner je Bezug (Vorgang) ist nur vorläufig, wo der Katalog es sagt
+	open := d.Account == "" || o.AccountFirst && m.isFolderAccount(ctx, d, refs)
 	// seit 0.20.0: am Objekt gewählte Ablage (z. B. am Angebot) vor der Ablagefindung
-	if v := crud.Str(rec[o.FileAccountField]); o.FileAccountField != "" && v != "" && d.Account == "" {
+	if v := crud.Str(rec[o.FileAccountField]); o.FileAccountField != "" && v != "" && open {
 		set["file_account"] = v
 		notes = append(notes, "Ablage "+v+" (am "+o.Label+" gewählt)")
-	} else if o.AccountObject != "" && d.Account == "" {
+	} else if o.AccountObject != "" && open {
 		folder, why, err := m.folderFromObject(ctx, d.CC, o, rec)
 		switch {
 		case err != nil:
@@ -148,6 +151,16 @@ func (m *Module) takeover(ctx context.Context, d *docRow) (string, error) {
 		return "nichts zu übernehmen", nil
 	}
 	return strings.Join(notes, ", "), nil
+}
+
+// isFolderAccount: Die Ablage des Dokuments kommt von einem Bezug mit eigener Ablage (folderOnRef).
+func (m *Module) isFolderAccount(ctx context.Context, d *docRow, refs []refRow) bool {
+	for _, r := range refs {
+		if d.Account != "" && d.Account == m.folderAccount(ctx, d.CC, r.Object) {
+			return true
+		}
+	}
+	return false
 }
 
 // folderFromObject: Ablage über die Positionen des Objekts – je Position die genaueste

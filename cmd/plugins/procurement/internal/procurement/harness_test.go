@@ -188,6 +188,11 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"code": "RT", "name": "Rechnung nach Vorlage"}}, nil
 	case "ContractObject.list":
 		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"contract_id": "RV-1", "object_type": "Building", "object_id": "LpzBrn1", "is_main": true}}}}, nil
+	case "TaxCode.list":
+		return sdk.Response{Payload: map[string]any{"items": []any{
+			map[string]any{"code": "V19", "kind": "INPUT", "rate": "19", "is_active": true}, map[string]any{"code": "V7", "kind": "INPUT", "rate": "7", "is_active": true},
+			map[string]any{"code": "VN19", "kind": "NONDEDUCTIBLE", "rate": "19", "is_active": true}, map[string]any{"code": "VA19", "kind": "PARTIAL", "rate": "19", "is_active": true},
+			map[string]any{"code": "VA7", "kind": "PARTIAL", "rate": "7", "is_active": false}}}}, nil
 	case "TaxCode.get":
 		switch p["id"] {
 		case "V19":
