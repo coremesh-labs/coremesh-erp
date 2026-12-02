@@ -501,7 +501,7 @@ func (m *Module) reportToProcess(ctx context.Context, cc, id, pid string, only i
 		return n, err
 	}
 	if only > 0 { // später nachgereicht: ohne Zutun im Vorgang
-		if err := m.markReaction(ctx, cc, pid, "Meldung aus der App ("+firstNonEmpty(author, "Teilnehmer")+")", false); err != nil {
+		if err := m.markReaction(ctx, cc, pid, "Meldung aus der App ("+firstNonEmpty(author, "Teilnehmer")+")", m.stamp(), false); err != nil {
 			return n, err
 		}
 	}

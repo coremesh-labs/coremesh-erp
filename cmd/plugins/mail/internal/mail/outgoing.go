@@ -455,10 +455,13 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 			entry += "\n\nIm DMS: " + docName
 		}
 		if _, err := m.services.Call(ctx, "Process", "mailEntry", map[string]any{"company_code": o.CC, "object_id": o.Process, "kind": b.EntryKind,
-			"text": entry, "author": firstNonEmpty(b.SenderName, out.From.Email), "ref": "mailout:" + o.ID, "event_at": eventAt(now), "document_id": docID}); err != nil {
+			"text": entry, "author": firstNonEmpty(b.SenderName, out.From.Email), "ref": "mailout:" + o.ID, "event_at": eventAt(now), "document_id": docID, "own": true}); err != nil {
 			problems = append(problems, "Vorgang "+o.Process+": "+err.Error())
 		} else {
 			done = append(done, "Verlauf im Vorgang "+o.Process)
+			if err := m.ackProcess(ctx, o.CC, o.Process); err != nil { // beantwortet
+				m.log.Warn("Zur Kenntnis", "process", o.Process, "error", err)
+			}
 		}
 	}
 	if len(problems) > 0 {

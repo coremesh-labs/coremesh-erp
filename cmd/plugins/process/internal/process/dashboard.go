@@ -13,7 +13,7 @@ import (
 // Dashboard (seit 0.18.0): Status der Vorgänge für die Startseite und die Übersicht
 // des Moduls. Gezählt werden nicht abgeschlossene Vorgänge der Buchungskreise, die der
 // Benutzer lesen darf – nach der Art des Status (offen, wartet), fällig (nächste Frist
-// heute oder früher) und mit neuer Reaktion. Die Übersicht hat eine Kachel je Vorgangsart.
+// heute oder früher) und mit neuem Eingang. Die Übersicht hat eine Kachel je Vorgangsart.
 //
 // Die Zahlen führen in die Vorgangsliste: Filter status_kind (Art des Status) und due.
 
@@ -30,7 +30,7 @@ var dashboardTexts = map[string]string{
 	Name + ".dashboard.open":     "offen",
 	Name + ".dashboard.waiting":  "wartet",
 	Name + ".dashboard.due":      "fällig",
-	Name + ".dashboard.reaction": "neue Reaktion",
+	Name + ".dashboard.reaction": "neuer Eingang",
 	// seit 0.19.0: Meldungen aus der App (Anliegen der Teilnehmer)
 	Name + ".dashboard.reports":          "Meldungen aus der App",
 	Name + ".dashboard.report_new":       "neu – noch kein Vorgang",
@@ -129,11 +129,13 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 			}
 			return out
 		}
+		news := dashFigure("reaction", c.reacted, metamodel.ToneAttention, q("reaction_new", "true", "status_kind", kindOpen+","+kindWaiting))
+		news.First = typ == "" // auf den Kacheln der Personen ganz vorn
 		return []metamodel.DashboardFigure{
+			news,
 			dashFigure("open", c.open, "", q("status_kind", kindOpen)),
 			dashFigure("waiting", c.waiting, "", q("status_kind", kindWaiting)),
 			dashFigure("due", c.due, metamodel.ToneDanger, q("due", dueNow)),
-			dashFigure("reaction", c.reacted, metamodel.ToneAttention, q("reaction_new", "true", "status_kind", kindOpen+","+kindWaiting)),
 		}
 	}
 	out := metamodel.DashboardResponse{Summary: figures(total, "")}

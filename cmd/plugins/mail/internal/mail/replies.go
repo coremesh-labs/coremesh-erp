@@ -11,7 +11,8 @@ import (
 // Antworten selbst ablegen (seit 0.10.0): eine empfangene Mail, die auf eine Mail
 // mit Vorgang antwortet (In-Reply-To = gesendete Mail aus dem Postausgang oder eine
 // schon zum Vorgang abgelegte Mail), geht beim Abruf zum selben Vorgang
-// (und Vertrag). Abschaltbar am Postfach (no_reply_file).
+// (und Vertrag). Abschaltbar am Postfach (no_reply_file). Lesebestätigungen sind keine
+// Antworten (seit 0.16.0) – die ordnet scanMDN der gesendeten Mail zu.
 
 // fileReplies: offene Antworten eines Postfachs ablegen; Anzahl abgelegt.
 func (m *Module) fileReplies(ctx context.Context, b *box) (int, error) {
@@ -19,7 +20,9 @@ func (m *Module) fileReplies(ctx context.Context, b *box) (int, error) {
 		return 0, nil
 	}
 	res, err := m.db.Query(ctx, `SELECT msg_id, in_reply_to FROM mail__message WHERE company_code = ? AND mailbox = ? AND parent_id IS NULL
-		AND direction = ? AND in_reply_to IS NOT NULL AND COALESCE(plan_action, '') = ''`, b.CC, b.Code, dirIn)
+		AND direction = ? AND in_reply_to IS NOT NULL AND COALESCE(plan_action, '') = ''
+		AND NOT EXISTS (SELECT 1 FROM mail__part p WHERE p.company_code = mail__message.company_code AND p.msg_id = mail__message.msg_id AND p.content_type = ?)`,
+		b.CC, b.Code, dirIn, ctMDN)
 	if err != nil {
 		return 0, err
 	}

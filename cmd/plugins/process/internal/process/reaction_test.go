@@ -38,4 +38,32 @@ func TestReaction(t *testing.T) {
 	if p := e.get("SM-2026-0001"); p["reaction_new"] == true {
 		t.Fatal("nach eigenem Eintrag noch neu")
 	}
+	// eigene Mail danach beantwortet den Eingang; eine ältere nicht, und ältere Eingänge markieren nicht mehr
+	mail := func(ref, at string, extra map[string]any) {
+		d := map[string]any{"company_code": "1000", "object_id": "SM-2026-0002", "kind": "MAIL_INTERN", "text": "E-Mail", "ref": ref, "event_at": at}
+		for k, v := range extra {
+			d[k] = v
+		}
+		e.must(processObject, "mailEntry", d)
+	}
+	isNew := func(want bool, what string) {
+		t.Helper()
+		if p := e.get("SM-2026-0002"); (p["news"] == newsNew) != want {
+			t.Fatalf("%s: %v", what, p["news"])
+		}
+	}
+	in, own := map[string]any{"reaction": "E-Mail von Wagner"}, map[string]any{"own": true}
+	mail("mail:k1:", "2026-11-05T10:00:00Z", in)
+	isNew(true, "Eingang")
+	if l := items(e.must(processObject, "list", map[string]any{"query": map[string]any{"company_code": "1000"}})); l[0]["process_id"] != "SM-2026-0002" {
+		t.Fatalf("neuer Eingang nicht oben: %v", l[0]["process_id"])
+	}
+	mail("mail:k2:", "2026-11-04T10:00:00Z", own)
+	isNew(true, "ältere eigene Mail")
+	mail("mailout:k3", "2026-11-06T10:00:00Z", own)
+	isNew(false, "beantwortet")
+	mail("mail:k4:", "2026-11-05T12:00:00Z", in)
+	isNew(false, "älter als die Antwort")
+	mail("mail:k5:", "2026-11-07T10:00:00Z", nil)
+	isNew(false, "ohne Marke (z. B. Lesebestätigung)")
 }

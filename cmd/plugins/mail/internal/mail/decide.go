@@ -227,9 +227,13 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	done = append(done, "Mail im DMS ("+docName+")")
 	// 2. Verlauf im Vorgang
 	if process != "" {
+		reaction := crud.Str(d[reactionKey])
+		if reaction == "" && (a == actAssign || a == actDiary) && crud.Str(d[quietKey]) == "" {
+			reaction = m.manualReaction(b, row)
+		}
 		resp, err := m.services.Call(ctx, "Process", "mailEntry", map[string]any{"company_code": cc, "object_id": process, "kind": b.EntryKind,
 			"text": entryText(row, pm) + "\n\nIm DMS: " + docName, "author": firstNonEmpty(row.SenderName, row.SenderEmail), "ref": "mail:" + row.Seen + ":" + row.Path,
-			"event_at": eventAt(row.Date), "document_id": docID, "reaction": crud.Str(d[reactionKey])})
+			"event_at": eventAt(row.Date), "document_id": docID, "reaction": reaction, "own": row.Dir == dirOut})
 		if err != nil {
 			return "", fmt.Errorf("Verlauf im Vorgang %s: %w", process, err)
 		}
