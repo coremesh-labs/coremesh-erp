@@ -134,7 +134,7 @@ func (m *Module) document() *crud.Entity {
 			{Key: "wf_search", Label: "Suchen", Help: "Lädt die Auswahl neu – auch eben Angelegtes", Type: tText, ActionOnly: true, Trigger: true},
 			{Key: "wf_choice", Label: "Auswahl", Type: tSel, ActionOnly: true, Trigger: true},
 			{Key: "wf_choices", Label: "Auswahl (mehrere)", Type: tSel, Multiple: true, ActionOnly: true}, // seit 0.40.0
-			{Key: "wf_text", Label: "Eingabe", Type: tText, ActionOnly: true, Wide: true}, // seit 0.16.3: z. B. Dokumentname
+			{Key: "wf_text", Label: "Eingabe", Type: tText, ActionOnly: true, Wide: true},                 // seit 0.16.3: z. B. Dokumentname
 			{Key: "wf_date", Label: "Datum", Type: tDate, ActionOnly: true},
 			{Key: "ai_choice", Label: "Was soll entstehen?", Type: tSel, ActionOnly: true, Required: true, Trigger: true},
 			{Key: "contract_items", Label: "Positionen aus dem Vertrag übernehmen", Type: tBool, ActionOnly: true, Trigger: true},
@@ -1127,10 +1127,12 @@ func (m *Module) renameAction(ctx context.Context, req sdk.Request) (sdk.Respons
 	if dt, err := m.docTypeOf(ctx, d.DocType); err == nil {
 		refs, _ := m.activeRefs(ctx, d.ID)
 		for _, r := range refs {
-			m.detachRef(ctx, r)
+			// Erst den Verweis am Bezug leeren, dann am Ziel entfernen: Das Event
+			// Documents.detach beendet sonst den Bezug, der gerade erneuert wird.
 			if _, err := m.db.Exec(ctx, `UPDATE dms__document_ref SET doc_ref_id = NULL WHERE document_id = ? AND line_no = ?`, d.ID, r.Line); err != nil {
 				return sdk.Response{}, err
 			}
+			m.detachRef(ctx, r)
 			r.DocRefID = ""
 			if err := m.attachRef(ctx, d, dt, r); err != nil {
 				m.log.WarnContext(ctx, "Verweis nicht erneuert", "object", r.Object, "key", r.Key, "err", err.Error())

@@ -59,3 +59,25 @@ func TestOrphanRetention(t *testing.T) {
 		t.Fatalf("Status: %v", d["status"])
 	}
 }
+
+// TestRenameKeepsRefs (0.41.2): Das Event des entfernten Verweises trifft schon
+// während des Umlegens ein – die Bezüge bleiben trotzdem bestehen.
+func TestRenameKeepsRefs(t *testing.T) {
+	e := setup(t)
+	e.company()
+	id := e.fileDoc("3.0.1", "NOTICE", "2026-02-01", "JournalDraft", "D2")
+	e.h.onDetach = func(refID string) {
+		if _, err := e.p.Handle(e.ctx, sdk.Request{Object: searchEventObject, Action: events.CallbackAction, Payload: map[string]any{
+			"event": events.Event{Object: "Documents", Action: "detach", EntityID: refID}}}); err != nil {
+			t.Error(err)
+		}
+	}
+	e.must(docObject, "rename", map[string]any{"id": id, "data": map[string]any{"rename_account": "4.2.0"}})
+	if len(e.h.detached) == 0 {
+		t.Fatal("alter Verweis nicht entfernt")
+	}
+	var n int
+	if err := e.h.db.QueryRow(`SELECT COUNT(*) FROM dms__document_ref WHERE document_id = ? AND is_active = 1 AND doc_ref_id IS NOT NULL`, id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("Bezug nach dem Umlegen: %d %v", n, err)
+	}
+}
