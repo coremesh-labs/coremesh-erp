@@ -34,7 +34,7 @@ func (m *Module) process() *crud.Entity {
 	return &crud.Entity{
 		Object: processObject, Title: "Vorgänge", Icon: "icon-inbox", Table: "process__process", Section: "Vorgänge",
 		Keys: []string{"company_code", "process_id"}, TitleField: "subject",
-		Order:      "reaction_new DESC, next_due IS NULL, next_due, process_id",
+		Order:      "reaction_new DESC, CASE WHEN reaction_new THEN reaction_at END DESC, next_due IS NULL, next_due, process_id",
 		Filters:    []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id", "reaction_new", "status_kind", "due"},
 		FilterCtx:  map[string]func(context.Context, any) (string, []any, error){"view": m.viewFilter, "due": m.dueFilter},
 		FilterExpr: map[string]func(any) (string, []any){"status_kind": statusKindFilter},
