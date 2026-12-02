@@ -123,12 +123,15 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "Contract.get":
 		switch p["id"] {
 		case "1000|MV-1":
-			return sdk.Response{Payload: map[string]any{"contract_id": "MV-1"}}, nil
+			return sdk.Response{Payload: map[string]any{"contract_id": "MV-1", "contract_type": "MV", "partner_id": "M1"}}, nil
 		case "1000|RV-1":
 			return sdk.Response{Payload: map[string]any{"contract_id": "RV-1", "contract_type": "RV", "partner_id": "HW1", "currency": "EUR"}}, nil
 		}
 		return sdk.Response{}, sdk.ErrNotFound
 	case "ContractType.get":
+		if p["id"] == "1000|MV" {
+			return sdk.Response{Payload: map[string]any{"code": "MV", "direction": "RECEIVABLE"}}, nil
+		}
 		if p["id"] == "1000|RV" {
 			return sdk.Response{Payload: map[string]any{"code": "RV", "template_invoices": true, "default_tax_code": "VN19"}}, nil
 		}
