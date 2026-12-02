@@ -187,6 +187,12 @@ func (m *Module) aiPrefillWith(ctx context.Context, d *docRow, s *stepDef, withF
 			st.Message += " (gespeicherte Antwort)"
 		}
 	}
+	if res, note := m.aiRefine(ctx, d, s, object, st.Result); res != nil {
+		st.Result = res
+		if note != "" {
+			st.Message += " – " + note
+		}
+	}
 	if pre, note := m.aiPrefillFrom(ctx, d, s, object, mode); pre != nil {
 		st.Result = mergePrefill(pre, st.Result, aiWins(s.AIWins))
 		st.Message += " – " + note
@@ -650,6 +656,38 @@ func (m *Module) aiPrefillFrom(ctx context.Context, d *docRow, s *stepDef, objec
 			return out.Result, "Kopf vorbelegt aus Vertrag " + strings.TrimPrefix(contract, d.CC+"|")
 		}
 		return out.Result, "vorbelegt aus Vertrag " + strings.TrimPrefix(contract, d.CC+"|")
+	}
+	return nil, ""
+}
+
+// aiRefine (seit 0.42.0): Das Fachmodul prüft und ergänzt das Ergebnis der KI (Zuordnung
+// „Ergebnis der KI prüfen“): Object.Action {company_code, object_type, object_id, date,
+// result} → {result, message}; object_* ist das Objekt des Dokuments aus seinen Bezügen.
+func (m *Module) aiRefine(ctx context.Context, d *docRow, s *stepDef, object string, result map[string]any) (map[string]any, string) {
+	if len(result) == 0 {
+		return nil, ""
+	}
+	for _, p := range s.mappings(mapRefine, m.categoryOf(ctx, d)) {
+		obj, action, ok := strings.Cut(strings.TrimSpace(p.Value), ".")
+		if p.Field != object || !ok {
+			continue
+		}
+		in := map[string]any{"company_code": d.CC, "date": firstOf(d.DocDate, today()), "result": result}
+		if prop := m.propertyOf(ctx, d); prop != nil {
+			in["object_type"], in["object_id"] = prop.Object, prop.Key
+		}
+		resp, err := m.services.Call(ctx, obj, action, in)
+		if err != nil {
+			return result, "Ergebnis der KI nicht geprüft: " + err.Error()
+		}
+		var out struct {
+			Result  map[string]any `json:"result"`
+			Message string         `json:"message"`
+		}
+		if sdk.Decode(resp.Payload, &out) != nil || out.Result == nil {
+			return result, ""
+		}
+		return out.Result, out.Message
 	}
 	return nil, ""
 }

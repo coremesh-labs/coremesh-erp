@@ -57,9 +57,10 @@ func (m *Module) invoiceType() *crud.Entity {
 		{Key: "service_period_required", Label: "Leistungszeitraum Pflicht bei umlagefähigen Kostenarten (Nebenkostenabrechnung)", Type: tBool},
 		{Key: "auto_balance", Label: "Soll und Haben ausgleichen", Help: "Position → Rechnungsbetrag, Rechnungsbetrag → Differenzposition", Short: "Ausgleich", Type: tBool, Listable: true},
 		{Key: "tax_tolerance", Label: "Rundungsdifferenz der Umsatzsteuer bis", Help: "Betrag, z. B. 0,05; gleicht die Steuerzeile aus", Type: tText},
+		{Key: "tax_by_object", Label: "Vorsteuer nach Vermietung des Objekts", Help: "Liest die KI ein Steuerkennzeichen mit voll abziehbarer Vorsteuer, wird das mit aufzuteilender Vorsteuer zum gleichen Satz vorgeschlagen: abziehbar ist dann nur der Anteil der steuerpflichtig vermieteten Mietobjekte", Short: "VSt nach Objekt", Type: tBool},
 		{Key: "transfer_purpose", Label: "Verwendungszweck der Überweisung", Help: "{reference} Rechnungsnr., {customer} Kundennr., {project} Projektnr., {payment} Zahlungsnr., {date} Datum, {invoice} eigene Nr.; [Text] entfällt, wenn ein Platzhalter darin leer ist; leer = [{payment} ]Rechnung {reference}[ Kunde {customer}][ Projekt {project}] vom {date}", Short: "Verwendungszweck", Type: tText},
 	}, reminderTypeFields()...)...), func(_ context.Context, rec crud.Record) error {
-		defaults(rec, map[string]any{"auto_post": false, "service_period_required": false, "auto_balance": true, "tax_tolerance": "0.05"})
+		defaults(rec, map[string]any{"auto_post": false, "service_period_required": false, "auto_balance": true, "tax_by_object": true, "tax_tolerance": "0.05"})
 		tol := strings.ReplaceAll(strings.TrimSpace(crud.Str(rec["tax_tolerance"])), ",", ".")
 		if v, err := pricing.ParseDecimal(tol); err != nil || v.Sign() < 0 {
 			return crud.Invalid("Rundungsdifferenz der Umsatzsteuer: Betrag ≥ 0, z. B. 0,05")
@@ -144,12 +145,13 @@ func (m *Module) costCategoryName(ctx context.Context, cc, code string) string {
 type typeRow struct {
 	Code, Name, DocumentType, CreditDocumentType, SupplierRole, RangeKey string
 	AutoPost, ServicePeriodRequired, AutoBalance                         bool
+	TaxByObject                                                          bool   // Vorschlag: aufzuteilende statt abziehbarer Vorsteuer
 	TaxTolerance                                                         string // Rundungsdifferenz der Steuerzeile (Dezimaltext)
 }
 
 func (m *Module) invoiceTypeOf(ctx context.Context, cc, code string) (*typeRow, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, document_type, credit_document_type, supplier_role, range_key, auto_post,
-		service_period_required, auto_balance, COALESCE(tax_tolerance, '0') FROM procurement__invoice_type WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
+		service_period_required, auto_balance, COALESCE(tax_tolerance, '0'), tax_by_object FROM procurement__invoice_type WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +161,7 @@ func (m *Module) invoiceTypeOf(ctx context.Context, cc, code string) (*typeRow, 
 	r := res.Rows[0]
 	return &typeRow{Code: crud.Str(r[0]), Name: crud.Str(r[1]), DocumentType: crud.Str(r[2]), CreditDocumentType: crud.Str(r[3]),
 		SupplierRole: crud.Str(r[4]), RangeKey: crud.Str(r[5]), AutoPost: crud.AsBool(r[6]),
-		ServicePeriodRequired: crud.AsBool(r[7]), AutoBalance: crud.AsBool(r[8]), TaxTolerance: crud.Str(r[9])}, nil
+		ServicePeriodRequired: crud.AsBool(r[7]), AutoBalance: crud.AsBool(r[8]), TaxTolerance: crud.Str(r[9]), TaxByObject: crud.AsBool(r[10])}, nil
 }
 
 // glAccount: Sachkonto im Buchungskreis (Hauptbuch), nicht gesperrt – Nummer mit Kontenplan-Präfix.

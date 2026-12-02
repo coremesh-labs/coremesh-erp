@@ -37,6 +37,11 @@ table "procurement__invoice_type" {
     type    = text
     default = "0.05"
   }
+  # seit 0.27.0: abziehbare Vorsteuer aus der KI → „aufzuteilen“ (Anteil nach Vermietung des Objekts)
+  column "tax_by_object" {
+    type    = boolean
+    default = true
+  }
   column "service_period_required" {
     type    = boolean
     default = false

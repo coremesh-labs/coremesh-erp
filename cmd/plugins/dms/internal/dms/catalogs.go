@@ -257,6 +257,8 @@ func (m *Module) docTypeObj() *crud.Entity {
 			{Key: "cost_category_field", Label: "Feld mit der Kostenart", Help: "Z. B. cost_category", Type: tText, Group: "Ablage über Sachkonto"},
 			{Key: "allocable_field", Label: "Feld „umlagefähig“", Help: "Z. B. allocable", Type: tText, Group: "Ablage über Sachkonto"},
 			{Key: "file_account_field", Label: "Feld des Objekts mit der dort gewählten Ablage", Help: "Geht der Ablagefindung vor, z. B. file_account", Type: tText, Group: "Ablage über Sachkonto"},
+			{Key: "account_first", Label: "Geht der Ablage des Vorgangs vor", Help: "Sonst bleibt ein Dokument mit Vorgang in der Ablage mit Ordner je Vorgang, bis eine andere gewählt wird",
+				Type: tBool, Group: "Ablage über Sachkonto"},
 			{Key: "can_create", Label: "Im Workflow neu anlegen (Link)", Short: "Anlegen", Type: tBool, Listable: true},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
@@ -265,7 +267,7 @@ func (m *Module) docTypeObj() *crud.Entity {
 			for _, k := range []string{"object", "label", "list_action", "filters", "partner_field", "title_field", "account_object", "account_link", "account_field", "cost_category_field", "allocable_field", "file_account_field"} {
 				rec[k] = strings.TrimSpace(crud.Str(rec[k]))
 			}
-			defaults(rec, map[string]any{"list_action": "list", "can_create": false, "sort_order": int64(0)})
+			defaults(rec, map[string]any{"list_action": "list", "can_create": false, "account_first": false, "sort_order": int64(0)})
 			if (rec["account_object"] == "") != (rec["account_field"] == "") || (rec["account_object"] != "" && rec["account_link"] == "") {
 				return crud.Invalid("Sachkonto: Object, Verbindungsfeld und Feld zusammen angeben (oder keins)")
 			}

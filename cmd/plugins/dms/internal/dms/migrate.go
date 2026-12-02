@@ -82,6 +82,10 @@ func (m *Module) Migrate(ctx context.Context) error {
 		WHERE object IN ('PurchaseQuote', 'PurchaseOrder') AND file_account_field IS NULL`); err != nil {
 		return err
 	}
+	// 0.42.0: Ablage der Eingangsrechnung (Sachkonto) geht der des Vorgangs vor.
+	if _, err := m.db.Exec(ctx, `UPDATE dms__category_object SET account_first = ? WHERE object = 'SupplierInvoice' AND account_first IS NULL`, true); err != nil {
+		return err
+	}
 	// 0.13.2: Eingangsverzeichnis beim Eingang – bei übergebenen Dokumenten das
 	// aus dem Dateinamen (…_step_over_from_<Eingang>), sonst das jetzige.
 	// 0.30.1: von Hand abgelegte Dokumente mit noch wartendem Workflow – Workflow beendet.

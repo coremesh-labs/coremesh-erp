@@ -86,6 +86,7 @@ const (
 	mapRequest        = "REQUEST"         // Maske: Object = KI-Anfrage
 	mapRequestPrefill = "REQUEST_PREFILL" // Maske: Object = KI-Anfrage, wenn die Positionen aus der Vorbelegung kommen
 	mapPrefill        = "PREFILL"         // Maske: Object = Object.Action der Vorbelegung (z. B. SupplierInvoice.contractDraft)
+	mapRefine         = "REFINE"          // Maske: Object = Object.Action, die das Ergebnis der KI prüft (z. B. SupplierInvoice.refineDraft)
 	mapDefault        = "DEFAULT"         // Maske: Feld (gruppe.feld) = Vorgabe
 	mapHint           = "HINT"            // Maske: Feld = Wert aus dem Dokument (nur leere Felder)
 )
@@ -162,6 +163,7 @@ var (
 		{Value: mapRequest, Label: "Maske: KI-Anfrage je Object"},
 		{Value: mapRequestPrefill, Label: "Maske: KI-Anfrage bei Positionen aus der Vorbelegung"},
 		{Value: mapPrefill, Label: "Maske: Vorbelegung (Object.Action)"},
+		{Value: mapRefine, Label: "Maske: Ergebnis der KI prüfen (Object.Action)"},
 		{Value: mapDefault, Label: "Maske: Vorgabe"},
 		{Value: mapHint, Label: "Maske: Wert aus dem Dokument (leere Felder)"},
 	}

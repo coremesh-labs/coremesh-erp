@@ -21,7 +21,10 @@ import (
 //     sonst Rechnungs-, sonst Buchungsdatum); der abziehbare Teil geht auf das
 //     Steuerkonto des Kennzeichens, der Rest wie nicht abziehbare Vorsteuer.
 
-const taxPartial = "PARTIAL"
+const (
+	taxInput   = "INPUT"
+	taxPartial = "PARTIAL"
+)
 
 type quotaInfo struct {
 	rate       *big.Rat
