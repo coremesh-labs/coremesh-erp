@@ -55,6 +55,9 @@ func TestComposeQR(t *testing.T) {
 	if !strings.Contains(strings.ReplaceAll(string(raw), "=\r\n", ""), "cid:qr1@coremesh") {
 		t.Fatal("HTML ohne cid-Verweis")
 	}
+	if v := mailbox.HTMLView(raw); !strings.Contains(v, "data:image/png;base64,") || strings.Contains(v, "cid:") {
+		t.Fatalf("Ansicht der gesendeten Mail: %s", v)
+	}
 	// Vorschau mit data:-Bild
 	pv := w.must(outgoingObject, "mdPreview", map[string]any{"values": map[string]any{"out_id": r["out_id"], "body": "Hallo"}})
 	if !strings.Contains(pv["html"].(string), "data:image/png;base64,") {
