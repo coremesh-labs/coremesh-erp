@@ -28,13 +28,14 @@ type testHost struct {
 	mu           sync.Mutex
 	attached     []docservice.AttachRequest
 	detached     []string
-	invoices     []map[string]any // SupplierInvoice.list
-	items        []map[string]any // SupplierInvoiceItem.list
-	postings     []map[string]any // ContractPosting.list
-	self         *module.Plugin   // das Plugin selbst (Aufrufe eigener Objects)
-	aiCalls      []sdk.Request    // Aufrufe des Moduls ai
-	fromTemplate []map[string]any // SupplierInvoice.fromTemplate
-	cashPosts    []map[string]any // CashExpense.post (seit 0.31.0)
+	onDetach     func(refID string) // Event Documents.detach trifft sofort ein
+	invoices     []map[string]any   // SupplierInvoice.list
+	items        []map[string]any   // SupplierInvoiceItem.list
+	postings     []map[string]any   // ContractPosting.list
+	self         *module.Plugin     // das Plugin selbst (Aufrufe eigener Objects)
+	aiCalls      []sdk.Request      // Aufrufe des Moduls ai
+	fromTemplate []map[string]any   // SupplierInvoice.fromTemplate
+	cashPosts    []map[string]any   // CashExpense.post (seit 0.31.0)
 	cashFail     bool
 	cashStatus   string
 	aiText       string           // Antwort einer Text-Anfrage (Ai.run ohne Struktur)
@@ -376,6 +377,9 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 		return sdk.Response{Payload: docservice.Document{ID: fmt.Sprintf("R%d", len(h.attached))}}, nil
 	case "Documents.detach":
 		h.detached = append(h.detached, fmt.Sprint(p["id"]))
+		if h.onDetach != nil {
+			h.onDetach(fmt.Sprint(p["id"]))
+		}
 		return sdk.Response{Payload: map[string]any{}}, nil
 	}
 	if req.Action == "list" && testObjects[req.Object] != nil {
