@@ -58,6 +58,11 @@ func TestReaction(t *testing.T) {
 	if l := items(e.must(processObject, "list", map[string]any{"query": map[string]any{"company_code": "1000"}})); l[0]["process_id"] != "SM-2026-0002" {
 		t.Fatalf("neuer Eingang nicht oben: %v", l[0]["process_id"])
 	}
+	e.must(processObject, "mailEntry", map[string]any{"company_code": "1000", "object_id": "SM-2026-0001", "kind": "MAIL_INTERN", "text": "E-Mail",
+		"ref": "mail:r3:", "event_at": "2026-11-06T10:00:00Z", "reaction": "E-Mail von Valentin"})
+	if l := items(e.must(processObject, "list", map[string]any{"query": map[string]any{"company_code": "1000"}})); l[0]["process_id"] != "SM-2026-0001" || l[1]["process_id"] != "SM-2026-0002" {
+		t.Fatalf("neuester Eingang nicht oben: %v", l[0]["process_id"])
+	}
 	mail("mail:k2:", "2026-11-04T10:00:00Z", own)
 	isNew(true, "ältere eigene Mail")
 	mail("mailout:k3", "2026-11-06T10:00:00Z", own)
