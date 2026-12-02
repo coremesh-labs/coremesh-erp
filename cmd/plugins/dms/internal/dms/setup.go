@@ -305,7 +305,7 @@ func erpSteps() []wfStep {
 				wfMap{role: mapDefault, field: "items.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "contract.company_code", value: "{company_code}"},
 				wfMap{role: mapDefault, field: "contract.contract_type", value: "{var.contract_type}"}, wfMap{role: mapDefault, field: "contract.partner_id", value: "{doc.partner_id}"},
 				wfMap{role: mapDefault, field: "conditions.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "plan.company_code", value: "{company_code}"},
-				wfMap{role: mapDefault, field: "plan.contract_id", value: "{refid.Contract}"}, wfMap{role: mapDefault, field: "invoice.framework_contract", value: "{refid.Contract}"},
+				wfMap{role: mapDefault, field: "plan.contract_id", value: "{refid.Contract}"},
 				wfMap{role: mapPrefill, field: "SupplierInvoice", value: "SupplierInvoice.contractDraft"},
 				wfMap{role: mapDefault, field: "quote.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "quote.supplier_id", value: "{doc.partner_id}"}).
 			o(wfOpt{oCreated, "130", ""}),
@@ -335,7 +335,7 @@ func erpSteps() []wfStep {
 				wfMap{role: mapRequestPrefill, field: "SupplierInvoice", value: aiInvoiceHead},
 				wfMap{role: mapPrefill, field: "SupplierInvoice", value: "SupplierInvoice.contractDraft"},
 				wfMap{role: mapDefault, field: "invoice.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "invoice.supplier_id", value: "{doc.partner_id}"},
-				wfMap{role: mapDefault, field: "invoice.framework_contract", value: "{refid.Contract}"}, wfMap{role: mapDefault, field: "items.company_code", value: "{company_code}"}).
+				wfMap{role: mapDefault, field: "items.company_code", value: "{company_code}"}).
 			o(wfOpt{oCreated, "160", ""}, wfOpt{oSkipped, "160", "Ohne Rechnung weiter"}),
 		userStep("160", "Ablage wählen", kSelect, qAccount, "target", "file_account", "if_set", ifSetAsk, "source_kind", srcTree).o(wfOpt{oSelected, "170", ""}),
 		userStep("170", "Dokumentdatum", kInput, qDate, "target", "doc_date", "if_set", ifSetSkip, "input_type", inDate).o(wfOpt{oEntered, "180", ""}),

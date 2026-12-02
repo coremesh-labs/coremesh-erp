@@ -202,6 +202,9 @@ func (m *Module) checkInvoiceContract(ctx context.Context, cc string, rec crud.R
 	return nil
 }
 
+// contractReceivable: Richtung der Vertragsart (ContractType.direction) „Forderung“.
+const contractReceivable = "RECEIVABLE"
+
 // contractDraftAction: Entwurf einer Eingangsrechnung zum Vertrag (nichts wird
 // gespeichert) – Kopf mit Vertrag, Lieferant, Objekt und Steuerkennzeichen der
 // Vertragsart, je Kondition (am Stichtag gültig) eine Position mit Text, Sachkonto,
@@ -223,12 +226,17 @@ func (m *Module) contractDraftAction(ctx context.Context, req sdk.Request) (sdk.
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	if head == nil {
+		return sdk.Response{Payload: map[string]any{"result": nil}}, nil
+	}
 	return sdk.Response{Payload: map[string]any{"result": map[string]any{"invoice": head, "items": items}}}, nil
 }
 
 // contractDraft: Kopf und Positionen zum Vertrag (Vertragsmodul, ContractCondition.positions):
 // je am Datum gültiger Kondition eine Position mit Menge, Einheit, Einzelpreis,
 // Gesamtpreis; die nachgelagerten Konditionen als Arten des Kopfs (dependent_types).
+// Verträge mit Forderungen (Richtung der Vertragsart, z. B. Miete) haben keine
+// Eingangsrechnungen: kein Entwurf (head nil, seit 0.26.2).
 func (m *Module) contractDraft(ctx context.Context, cc, contract, date string) (map[string]any, []any, error) {
 	cc = strings.TrimSpace(cc)
 	contract = strings.TrimPrefix(strings.TrimSpace(contract), cc+"|")
@@ -253,6 +261,9 @@ func (m *Module) contractDraft(ctx context.Context, cc, contract, date string) (
 		return nil, nil, crud.Invalid("Vertrag %s gibt es nicht", contract)
 	}
 	ct := get("ContractType", cc+"|"+crud.Str(c["contract_type"]))
+	if crud.Str(ct["direction"]) == contractReceivable {
+		return nil, nil, nil
+	}
 	objType, objID := m.contractObject(ctx, cc, contract, "")
 	defTax := crud.Str(ct["default_tax_code"])
 	pos, err := m.contractPositions(ctx, cc, contract, date)
@@ -360,7 +371,7 @@ func (m *Module) takeConditionsAction(ctx context.Context, req sdk.Request) (sdk
 		return sdk.Response{}, err
 	}
 	if len(items) == 0 {
-		return sdk.Response{}, crud.Invalid("Vertrag %s hat am %s keine gültigen Konditionen", crud.Str(head["framework_contract"]), firstNonEmpty(in.Data.Date, inv.InvoiceDate))
+		return sdk.Response{}, crud.Invalid("Vertrag %s hat am %s keine gültigen Konditionen für eine Eingangsrechnung", strings.TrimPrefix(contract, inv.CompanyCode+"|"), firstNonEmpty(in.Data.Date, inv.InvoiceDate))
 	}
 	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		deps := crud.Str(head["dependent_types"])

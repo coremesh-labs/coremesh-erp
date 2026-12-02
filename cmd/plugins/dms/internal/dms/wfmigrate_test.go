@@ -428,10 +428,38 @@ func TestMigrateFormat14(t *testing.T) {
 		`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '100'`:                            qErpObject[0],
 		`SELECT label FROM dms__step_option WHERE workflow = 'ERP' AND step = '100' AND outcome = 'CREATE'`: lblNewObject,
 		`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '120'`:                            "Eigene Frage?",
-		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 14`:                                             "0",
+		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 15`:                                             "0",
 	} {
 		if v := e.one(q); fmt.Sprint(v) != want {
 			t.Fatalf("%s: %v", q, v)
 		}
+	}
+}
+
+// TestMigrateFormat15: der Vertrag am Dokument ist keine feste Vorgabe der Rechnung mehr;
+// die Vorgabe des Wirtschaftsplans bleibt.
+func TestMigrateFormat15(t *testing.T) {
+	e := setup(t)
+	e.company()
+	const count = `SELECT COUNT(*) FROM dms__step_mapping WHERE workflow = 'ERP' AND value = '{refid.Contract}' AND role = 'DEFAULT'`
+	if v := e.one(count); fmt.Sprint(v) != "1" {
+		t.Fatalf("neu angelegt: %v", v)
+	}
+	for _, s := range []string{
+		`UPDATE dms__workflow SET format = 14`,
+		`UPDATE dms__step_mapping SET field = 'invoice.framework_contract', value = '{refid.Contract}' WHERE workflow = 'ERP' AND step = '150' AND role = 'DEFAULT' AND field = 'invoice.supplier_id'`,
+	} {
+		if _, err := e.h.db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.m.migrateWorkflows(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.one(count + ` AND field = 'plan.contract_id'`); fmt.Sprint(v) != "1" || fmt.Sprint(e.one(count)) != "1" {
+		t.Fatalf("Vorgaben: %v %v", v, e.one(count))
+	}
+	if v := e.one(`SELECT COUNT(*) FROM dms__workflow WHERE format <> ?`, wfFormat); fmt.Sprint(v) != "0" {
+		t.Fatalf("Form: %v", v)
 	}
 }

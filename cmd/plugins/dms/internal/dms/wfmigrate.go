@@ -426,7 +426,7 @@ func (m *Module) migrateFormat13(ctx context.Context) error {
 // noch die mitgelieferten sind; eigene bleiben.
 func (m *Module) migrateFormat14(ctx context.Context) error {
 	const oldQ, oldEN, oldZH = "Zu welchem Vorgang gehört es?", "Which business object does it belong to?", "属于哪个业务对象？"
-	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		for _, t := range []struct {
 			workflow, step, oldName, name string
 			old, question                 [3]string
@@ -460,7 +460,26 @@ func (m *Module) migrateFormat14(ctx context.Context) error {
 				}
 			}
 		}
-		_, err := m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 13`, wfFormat)
+		_, err := m.db.Exec(ctx, `UPDATE dms__workflow SET format = 14 WHERE format = 13`)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return m.migrateFormat15(ctx)
+}
+
+// migrateFormat15 (0.41.4): Den Vertrag der Eingangsrechnung (ERP 120 und 150) setzt nur
+// noch die Vorbelegung (SupplierInvoice.contractDraft) – am Dokument kann auch der
+// Mietvertrag des Vorgangs stehen, der nicht zur Rechnung gehört.
+func (m *Module) migrateFormat15(ctx context.Context) error {
+	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		if _, err := m.db.Exec(ctx, `DELETE FROM dms__step_mapping WHERE workflow = ? AND step IN ('120', '150') AND role = ?
+			AND field = 'invoice.framework_contract' AND value = '{refid.Contract}'
+			AND EXISTS (SELECT 1 FROM dms__workflow w WHERE w.code = ? AND w.format = 14)`, erpWorkflow, mapDefault, erpWorkflow); err != nil {
+			return err
+		}
+		_, err := m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 14`, wfFormat)
 		return err
 	})
 }

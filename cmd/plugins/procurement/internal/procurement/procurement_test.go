@@ -406,6 +406,10 @@ func TestContractDraft(t *testing.T) {
 	if _, err := e.call(invoiceObject, "contractDraft", map[string]any{"company_code": "1000", "contract_id": "XX"}); err == nil {
 		t.Error("unbekannter Vertrag")
 	}
+	// Mietvertrag (Forderung): keine Vorbelegung einer Eingangsrechnung
+	if out := e.must(invoiceObject, "contractDraft", map[string]any{"company_code": "1000", "contract_id": "MV-1"}); out["result"] != nil {
+		t.Errorf("Mietvertrag: %v", out)
+	}
 }
 
 // TestInvoiceContractPosting: der Vertrag der Rechnung (Rahmenvertrag) steht an

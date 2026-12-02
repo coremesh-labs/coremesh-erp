@@ -341,7 +341,10 @@ func (m *Module) documentFormState(ctx context.Context, req metamodel.FormStateR
 	}
 	if cl := m.createLinks(ctx, d, s); len(cl) > 0 {
 		st.Links = cl
-		st.Message += " – fehlt der Eintrag: im neuen Fenster anlegen, dann „Liste aktualisieren“ bzw. die Suche"
+		// mit Knopf zum Anlegen (Option CREATE) sagt die Frage selbst, wie es weitergeht
+		if s.option(oCreate) == nil {
+			st.Message += " – fehlt der Eintrag: im neuen Fenster anlegen, dann „Liste aktualisieren“ bzw. die Suche"
+		}
 	}
 	st.Links = append(st.Links, m.openLinks(ctx, d, s)...)
 	yes := true
