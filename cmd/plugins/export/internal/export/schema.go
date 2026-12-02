@@ -271,7 +271,9 @@ table "export__participant" {
   column "status"         { type = text }
   column "created_at"     { type = text }` +
 	optional("partner_id", "user_id", "email", "target", "start_id", "uid", "user_key", "user_public", "created_by", "setup_at", "setup_by",
-		"locked_at", "start_hash", "start_at", "note", "log", "app_context") + intCols("key_no", "start_version") + `
+		"locked_at", "start_hash", "start_at", "note", "log", "app_context",
+		// seit 0.22.0: Stand für Module (zuletzt veröffentlicht) und deren Push-Meldungen
+		"module_state", "push_ids", "push_pending") + intCols("key_no", "start_version") + `
   primary_key { columns = [column.company_code, column.participant_id] }
 }
 
@@ -297,7 +299,7 @@ table "export__message_type" {
   schema = schema.main
   column "company_code" { type = text }
   column "code"         { type = text }
-  column "name"         { type = text }` + optional("handler", "ref_kind", "note", "follow_up") +
+  column "name"         { type = text }` + optional("handler", "ref_kind", "note", "follow_up", "status_call") +
 	// seit 0.14.0: von der App selbst (ohne Modul), z. B. PUSH_ABO
 	boolCol("from_app", false) + catalogTail + `
 table "export__message" {

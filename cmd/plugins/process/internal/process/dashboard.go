@@ -35,6 +35,7 @@ var dashboardTexts = map[string]string{
 	Name + ".dashboard.reports":          "Meldungen aus der App",
 	Name + ".dashboard.report_new":       "neu – noch kein Vorgang",
 	Name + ".dashboard.report_assigned":  "im Vorgang",
+	Name + ".dashboard.report_done":      "erledigt",
 	Name + ".dashboard.report_discarded": "verworfen",
 	Name + ".dashboard.sum_report_new":   "Meldungen aus der App neu",
 }
@@ -179,7 +180,7 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	}
 	out.Tiles = append(out.Tiles, metamodel.DashboardTile{Key: "_reports", Title: dashboardTexts[Name+".dashboard.reports"], TitleKey: Name + ".dashboard.reports",
 		Icon: "icon-message-circle", Object: reportObject,
-		Figures: []metamodel.DashboardFigure{rf("report_new", reportNew, metamodel.ToneAttention), rf("report_assigned", reportAssigned, ""), rf("report_discarded", reportDiscarded, "")}})
+		Figures: []metamodel.DashboardFigure{rf("report_new", reportNew, metamodel.ToneAttention), rf("report_assigned", reportAssigned, ""), rf("report_done", reportDone, ""), rf("report_discarded", reportDiscarded, "")}})
 	out.Summary = append(out.Summary, rf("sum_report_new", reportNew, metamodel.ToneAttention))
 	return sdk.Response{Payload: out}, nil
 }

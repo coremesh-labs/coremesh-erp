@@ -60,6 +60,7 @@ type pushMsg struct {
 	ID    string `json:"id"`
 	Titel string `json:"titel"`
 	Text  string `json:"text"`
+	Modul string `json:"modul,omitempty"` // seit 0.22.0: bei Meldungen am Teilnehmer
 }
 
 // vapidKey: Schlüssel der Ablage (bei Bedarf erzeugt); nil ohne Hauptschlüssel.
@@ -321,27 +322,11 @@ func (m *Module) sendPushes(ctx context.Context, t *storeTgt) (int, error) {
 			if err != nil {
 				return sent, err
 			}
-			for _, d := range devs.Rows {
-				var sub pushSub
-				if json.Unmarshal([]byte(crud.Str(d[2])), &sub) != nil || sub.Endpoint == "" {
-					continue
-				}
-				for _, p := range pending {
-					payload, _ := json.Marshal(map[string]any{"titel": p.Titel, "text": p.Text, "modul": modul, "id": p.ID})
-					err := sendPush(ctx, k, subject, sub, payload, m.now())
-					if errors.Is(err, errPushGone) {
-						_, _ = m.db.Exec(ctx, "UPDATE export__device SET push_sub = NULL, push_at = NULL WHERE company_code = ? AND participant_id = ? AND device_no = ?",
-							t.cc, crud.Str(d[0]), toInt(d[1]))
-						notes = append(notes, fmt.Sprintf("%s Gerät %d: Push-Anmeldung erloschen", crud.Str(d[0]), toInt(d[1])))
-						break
-					}
-					if err != nil {
-						notes = append(notes, fmt.Sprintf("%s Gerät %d: %v", crud.Str(d[0]), toInt(d[1]), err))
-						continue
-					}
-					sent++
-				}
+			for i := range pending {
+				pending[i].Modul = modul
 			}
+			n, nn := m.pushDevices(ctx, t, k, subject, devs.Rows, pending)
+			sent, notes = sent+n, nn
 		}
 		line := fmt.Sprintf("%s Push: %d Meldung(en)", m.stamp(), len(pending))
 		if len(notes) > 0 {
@@ -353,6 +338,35 @@ func (m *Module) sendPushes(ctx context.Context, t *storeTgt) (int, error) {
 		}
 	}
 	return sent, nil
+}
+
+// pushDevices: Meldungen an die Geräte (Teilnehmer, Nr., Anmeldung); erloschene Anmeldungen
+// werden gelöscht. Liefert die Zahl der gesendeten und Bemerkungen für das Protokoll.
+func (m *Module) pushDevices(ctx context.Context, t *storeTgt, k *ecdsa.PrivateKey, subject string, devs [][]any, msgs []pushMsg) (int, []string) {
+	sent := 0
+	var notes []string
+	for _, d := range devs {
+		var sub pushSub
+		if json.Unmarshal([]byte(crud.Str(d[2])), &sub) != nil || sub.Endpoint == "" {
+			continue
+		}
+		for _, p := range msgs {
+			payload, _ := json.Marshal(map[string]any{"titel": p.Titel, "text": p.Text, "modul": p.Modul, "id": p.ID})
+			err := sendPush(ctx, k, subject, sub, payload, m.now())
+			if errors.Is(err, errPushGone) {
+				_, _ = m.db.Exec(ctx, "UPDATE export__device SET push_sub = NULL, push_at = NULL WHERE company_code = ? AND participant_id = ? AND device_no = ?",
+					t.cc, crud.Str(d[0]), toInt(d[1]))
+				notes = append(notes, fmt.Sprintf("%s Gerät %d: Push-Anmeldung erloschen", crud.Str(d[0]), toInt(d[1])))
+				break
+			}
+			if err != nil {
+				notes = append(notes, fmt.Sprintf("%s Gerät %d: %v", crud.Str(d[0]), toInt(d[1]), err))
+				continue
+			}
+			sent++
+		}
+	}
+	return sent, notes
 }
 
 // pushSubscribeAction: ExportDevice.pushSubscribe – Nachricht PUSH_ABO aus der App

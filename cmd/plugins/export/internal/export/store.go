@@ -579,6 +579,8 @@ type startJSON struct {
 	Hinweise   []any            `json:"hinweise"`
 	// seit 0.10.0: das Gerät (Nr., Bezeichnung) und sein Signaturschlüssel für den Rückkanal
 	Geraet map[string]any `json:"geraet,omitempty"`
+	// seit 0.22.0: Stand für Module ohne Dataset: Modul → Nachrichtenart → Antwort des Fachmoduls
+	Stand moduleState `json:"stand,omitempty"`
 }
 
 // publish: Zugriffe nach Rollen und Freigaben bestimmen, entzogene Berechtigungen mit
@@ -888,6 +890,16 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 				noModule++
 			}
 		}
+		// seit 0.22.0: Stand der Nachrichten (z. B. Meldungen) für die Module des Teilnehmers
+		var objects []string
+		for _, id := range ids {
+			if o := dss[dsIdx[id]].object; o != "" && p.mods[p.want[id].module] {
+				objects = append(objects, o)
+			}
+		}
+		if st.Stand, err = m.moduleStateOf(ctx, cc, p.id, mods, p.mods, objects); err != nil {
+			return "", err
+		}
 		// je Gerät dieselbe Startdatei, mit dessen Schlüssel, Signaturschlüssel und eigener Fassung
 		for _, d := range active {
 			sign, err := m.deviceSigner(ctx, cc, p.id, p.uid, d)
@@ -929,6 +941,11 @@ func (m *Module) publishOpts(ctx context.Context, cc, code, rekey string) (strin
 		m.log.Warn("Push nicht gesendet", "target", cc+"|"+code, "error", err)
 	} else if n > 0 {
 		msg += fmt.Sprintf(", %d Push-Meldungen gesendet", n)
+	}
+	if n, err := m.sendStatePushes(ctx, t); err != nil {
+		m.log.Warn("Push zum Stand nicht gesendet", "target", cc+"|"+code, "error", err)
+	} else if n > 0 {
+		msg += fmt.Sprintf(", %d Push-Meldungen zum Stand gesendet", n)
 	}
 	if listNew {
 		msg += fmt.Sprintf(", Modulliste neu (%d Module)", len(mods))
