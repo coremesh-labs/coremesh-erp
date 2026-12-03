@@ -135,7 +135,9 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "template", Label: "Vorlage", Help: "Code|Sprache, Verwendung LETTER; leer = erste der Verwendung", Short: "Vorlage", Type: tText},
 			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Leer = nicht ablegen", Short: "Dokumentart", Type: tText, Listable: true, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
 			crud.Field{Key: "subject", Label: "Betreff", Help: "Platzhalter wie im Text", Short: "Betreff", Type: tText, Required: true},
-			crud.Field{Key: "body", Label: "Text – Platzhalter: {datum} Ablesedatum, {staende} Zähler und Stände (je Zeile), {kundennummer}, {vertrag}, {objekt} Verbrauchsstelle", Short: "Text", Type: tArea, Required: true, Wide: true})
+			crud.Field{Key: "body", Label: "Text – Platzhalter: {datum} Ablesedatum, {staende} Zähler und Stände (je Zeile), {kundennummer}, {vertrag}, {objekt} Verbrauchsstelle", Short: "Text", Type: tArea, Required: true, Wide: true},
+			crud.Field{Key: "channel", Label: "Versandweg", Help: "Vorschlag der Aktion „Ablesemitteilung …“; leer = Brief", Type: tSel, Listable: true, Options: noticeChannels},
+			crud.Field{Key: "mail_body", Label: "Text der Mail", Help: "{text} = Text der Mitteilung; Verweise wie {{ANREDE}} löst der Postausgang auf. Leer = nur der Text.", Short: "Mailtext", Type: tArea, Wide: true})
 	}
 	fields = append(fields,
 		crud.Field{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
@@ -491,9 +493,9 @@ var catalogDefaults = map[string][]map[string]any{
 	},
 	"notice_type": {
 		{"code": "SUPPLIER", "name": "Zählerstandsmitteilung an den Lieferanten", "link_role": "SUPPLIER", "number_type": "METER", "doc_type": "LETTER",
-			"subject": "Zählerstandsmitteilung zum {datum} – Kundennummer {kundennummer}", "body": noticeBody},
+			"subject": "Zählerstandsmitteilung zum {datum} – Kundennummer {kundennummer}", "body": noticeBody, "channel": channelMail, "mail_body": noticeMailBody},
 		{"code": "GRID", "name": "Zählerstandsmitteilung an den Netzbetreiber", "link_role": "GRID", "number_type": "METER", "doc_type": "LETTER",
-			"subject": "Zählerstandsmitteilung zum {datum} – {kundennummer}", "body": noticeBody},
+			"subject": "Zählerstandsmitteilung zum {datum} – {kundennummer}", "body": noticeBody, "channel": channelMail, "mail_body": noticeMailBody},
 	},
 }
 
@@ -501,11 +503,14 @@ var catalogDefaults = map[string][]map[string]any{
 const noticeBody = "für die Verbrauchsstelle {objekt} teilen wir Ihnen die Zählerstände vom {datum} mit:\n\n{staende}\n\n" +
 	"Bitte legen Sie diese Stände Ihrer Abrechnung zugrunde und bestätigen Sie uns den Eingang."
 
+// noticeMailBody: Vorschlag für den Rahmen der Mail (Absender steht in der Signatur des Postfachs).
+const noticeMailBody = "{{ANREDE}}\n\n{text}\n\nMit freundlichen Grüßen"
+
 // catalogColumns: Zusatzspalten der Vorschlagswerte.
 var catalogColumns = []string{"code", "name", "id_prefix", "is_meter", "is_default", "is_rejected", "source_object", "decimals", "symbol", "unit", "billing_unit",
 	"calibration_years", "register_code", "replace_role", "service_object", "company_scoped", "value_field", "label_fields",
 	"tenant_contract_types", "object_types", "is_exclusive", "is_user", "show_in_where", "skip_notice",
-	"is_contained", "is_seasonal", "per_room", "build_level", "replace_by_us", "object_classes", "interval_months", "lead_days", "is_legal", "process_type", "partner_field", "reference_field", "link_role", "number_type", "template", "doc_type", "subject", "body",
+	"is_contained", "is_seasonal", "per_room", "build_level", "replace_by_us", "object_classes", "interval_months", "lead_days", "is_legal", "process_type", "partner_field", "reference_field", "link_role", "number_type", "template", "doc_type", "subject", "body", "channel", "mail_body",
 	"layout", "separator", "header_rows", "col_number", "col_register", "col_date", "col_value", "date_format", "decimal_comma", "value_kind", "reading_type", "reader", "in_app", "contract_role", "contract_types"}
 
 // setupCatalogs legt fehlende Vorschlagswerte im Buchungskreis an.

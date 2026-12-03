@@ -216,7 +216,9 @@ table "mail__outgoing" {
 	// seit 0.7.0: gesendete Mail (gzip, base64) und Lesebestätigung per Mail (MDN)
 	"raw_gz", "mdn_at", "mdn_by", "mdn_note", "mdn_msg",
 	// seit 0.9.0: QR-Codes unter dem Text (JSON)
-	"qr_codes") + optNum("open_count") + `
+	"qr_codes",
+	// seit 0.18.0: Rückmeldung an das anlegende Modul (Object, Daten als JSON)
+	"origin_object", "origin_data") + optNum("open_count") + `
   primary_key { columns = [column.company_code, column.out_id] }
   index "mail__outgoing_track" {
     columns = [column.company_code, column.track_id]

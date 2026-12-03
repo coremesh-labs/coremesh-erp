@@ -321,6 +321,11 @@ sie in der Praxis nie zusammenfallen (alle Wohnungs-Stromzähler hängen im Kell
   Zählwerk; am Tauschtag Endstand alt und Anfangsstand neu. Ohne „Endgültig“ eine Vorschau,
   mit „Endgültig“ wird der Brief im DMS abgelegt (Bezüge Messpunkte und Vertrag) und an den
   Ablesungen „gemeldet an“, „gemeldet am“ und das Dokument vermerkt.
+  Seit 0.11.0 auch **per Mail** (Versandweg an der Mitteilungsart oder in der Aktion, auch für
+  mehrere Messpunkte): ein Entwurf je Vertrag im Postausgang an die Mailadresse des Partners,
+  Rahmen im Feld „Text der Mail“ (`{text}`, `{{ANREDE}}`). Gemeldet gilt der Stand erst nach dem
+  Senden; der Postausgang ruft dazu `<Object>.mailResult` des anlegenden Moduls (mail 0.18.0,
+  `origin` in `MailOutgoing.compose`), ebenso beim Verwerfen.
 - **Verbrauch und Auffälligkeiten** (seit 0.3.0, Aktion am Messpunkt): Verbrauch je Zählwerk
   und Kalenderjahr über Zählertausch hinweg (ein Stand gilt am Ende des Ablesetags, Zeiträume
   tagesgenau verteilt), je Tag und gegenüber dem Vorjahr; bei Unterzählern (Beziehungsart

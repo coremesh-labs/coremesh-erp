@@ -63,7 +63,7 @@ func TestNoticeAndConsumption(t *testing.T) {
 	read("ZA0004", "2025-12-31", "HISTORIC", 8524.1)
 
 	// Vorschau: ein Brief für beide Messpunkte des Vertrags, nichts vermerkt
-	r := e.must("MeterPoint", "notice", map[string]any{"id": "1000|MP0001", "data": map[string]any{"nt_date": "2025-12-31"}})
+	r := e.must("MeterPoint", "notice", map[string]any{"id": "1000|MP0001", "data": map[string]any{"nt_channel": "LETTER", "nt_date": "2025-12-31"}})
 	if !strings.HasPrefix(str(r["message"]), "Vorschau") || len(e.h.rendered) != 1 || len(e.h.stored) != 0 {
 		t.Fatalf("Vorschau: %v", r)
 	}
@@ -81,13 +81,13 @@ func TestNoticeAndConsumption(t *testing.T) {
 		t.Fatalf("Empfänger: %v", rc)
 	}
 	// Tauschtag: Endstand alt und Anfangsstand neu mit Ableseart
-	e.must("MeterPoint", "notice", map[string]any{"id": "1000|MP0001", "data": map[string]any{"nt_date": "2025-10-08"}})
+	e.must("MeterPoint", "notice", map[string]any{"id": "1000|MP0001", "data": map[string]any{"nt_channel": "LETTER", "nt_date": "2025-10-08"}})
 	text = str(e.h.rendered[1]["data"].(map[string]any)["text"])
 	if !strings.Contains(text, "Zähler 19298716: 3.096,000 m³ (Ausbau)") || !strings.Contains(text, "Zähler 11152994: 1,000 m³ (Einbau)") {
 		t.Fatalf("Tauschtag:\n%s", text)
 	}
 	// Endgültig: im DMS mit Bezügen, an den Ablesungen vermerkt
-	r = e.must("MeterPoint", "notice", map[string]any{"id": "1000|MP0002", "data": map[string]any{"nt_date": "2025-12-31", "nt_final": true}})
+	r = e.must("MeterPoint", "notice", map[string]any{"id": "1000|MP0002", "data": map[string]any{"nt_channel": "LETTER", "nt_date": "2025-12-31", "nt_final": true}})
 	if len(e.h.stored) != 1 || e.h.stored[0]["doc_type"] != "LETTER" || len(e.h.stored[0]["refs"].([]any)) != 3 {
 		t.Fatalf("DMS: %v", e.h.stored)
 	}
@@ -95,9 +95,43 @@ func TestNoticeAndConsumption(t *testing.T) {
 	if got["reported_to"] != "Stadtwerke Walpurgis, 231000264298" || got["report_document"] != "1000-SV-0001" || str(got["reported_on"]) == "" {
 		t.Fatalf("vermerkt: %v", got)
 	}
-	_, err := e.call("MeterPoint", "notice", map[string]any{"id": "1000|MP0003", "data": map[string]any{"nt_date": "2025-12-31"}})
+	_, err := e.call("MeterPoint", "notice", map[string]any{"id": "1000|MP0003", "data": map[string]any{"nt_channel": "LETTER", "nt_date": "2025-12-31"}})
 	if err == nil || !strings.Contains(err.Error(), "keine Verknüpfung") {
 		t.Fatalf("ohne Lieferant: %v", err)
+	}
+
+	// Mail (Vorschlag der Mitteilungsart): ein Entwurf je Vertrag, gemeldet erst nach dem Senden
+	mail := func(point string) map[string]any {
+		return e.must("MeterPoint", "notice", map[string]any{"id": "1000|" + point, "data": map[string]any{"nt_date": "2024-12-31"}})
+	}
+	r = mail("MP0002")
+	if len(e.h.mails) != 1 || r["out_id"] != "PA-1" {
+		t.Fatalf("Mail: %v %v", r, e.h.mails)
+	}
+	if b := str(e.h.mails[0]["body"]); !strings.HasPrefix(b, "{{ANREDE}}\n\nfür die") || !strings.Contains(b, "Zähler 1ITR0054902739: 10.512") || !strings.HasSuffix(b, "Mit freundlichen Grüßen") {
+		t.Fatalf("Mailtext:\n%s", b)
+	}
+	if e.h.mails[0]["contract_id"] == "" || e.h.mails[0]["send"] != nil {
+		t.Fatalf("Entwurf: %v", e.h.mails[0])
+	}
+	if r = mail("MP0002"); len(e.h.mails) != 1 || !strings.Contains(str(r["message"]), "liegt schon") {
+		t.Fatalf("zweiter Entwurf: %v", r)
+	}
+	const key = "1000|ZA0003|1|2024-12-31|HISTORIC"
+	if got := e.must("MeterReading", "get", map[string]any{"id": key}); str(got["reported_on"]) != "" || got["report_mail"] != "PA-1" {
+		t.Fatalf("vorgemerkt: %v", got)
+	}
+	result := func(id, what string) {
+		e.must("MeterReading", "mailResult", map[string]any{"company_code": "1000", "out_id": id, "result": what, "document_name": "1000-SV-0002", "data": e.h.mails[0]["origin"].(map[string]any)["data"]})
+	}
+	result("PA-1", "DISCARDED")
+	if got := e.must("MeterReading", "get", map[string]any{"id": key}); str(got["report_mail"]) != "" {
+		t.Fatalf("verworfen: %v", got)
+	}
+	mail("MP0002")
+	result("PA-2", "SENT")
+	if got := e.must("MeterReading", "get", map[string]any{"id": key}); got["reported_to"] != "Stadtwerke Walpurgis, 231000264298" || str(got["reported_on"]) == "" || got["report_document"] != "1000-SV-0002" {
+		t.Fatalf("gesendet: %v", got)
 	}
 
 	// Verbrauch: Wasser über den Tausch hinweg, 2025 auffällig

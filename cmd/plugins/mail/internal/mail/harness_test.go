@@ -27,6 +27,7 @@ type testHost struct {
 	rules     map[string][]sdk.GrantRule
 	missing   map[string]bool // Objects ohne Modul (Private Edition)
 	// Protokoll
+	results                                  []map[string]any // MeterReading.mailResult
 	stored, uploaded, refs, entries, created []map[string]any
 	needAccount                              bool              // seit 0.7.0: DMS findet ohne Angabe keine Ablage
 	notes                                    map[string]string // seit 0.7.0: DmsDocument.update (Notiz)
@@ -169,6 +170,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "DmsDocumentRef.create":
 		h.refs = append(h.refs, data)
 		return sdk.Response{Payload: data}, nil
+	case "MeterReading.mailResult":
+		h.results = append(h.results, p)
+		return sdk.Response{Payload: map[string]any{}}, nil
 	case "Process.mailEntry":
 		h.entries = append(h.entries, p)
 		return sdk.Response{Payload: map[string]any{"entry_no": len(h.entries), "message": "Vorgang " + fmt.Sprint(p["object_id"]) + ": Mail im Verlauf"}}, nil

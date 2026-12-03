@@ -104,7 +104,7 @@ func qrHTML(doc string, qrs []qrItem, inline bool) (string, []mailbox.File, erro
 //
 //	{company_code, mailbox (leer = erstes Postfach mit Versand), partner_id, recipients (leer =
 //	 Mailadresse des Partners), subject, body (Markdown, Verweise wie {{ANREDE}}), process_id,
-//	 contract_id, qr: [{text, caption}], send} → {id, out_id, status, message}
+//	 contract_id, qr: [{text, caption}], origin: {object, data}, send} → {id, out_id, status, message}
 func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in struct {
 		CC         string   `json:"company_code"`
@@ -118,6 +118,7 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		Process    string   `json:"process_id"`
 		Contract   string   `json:"contract_id"`
 		QR         []qrItem `json:"qr"`
+		Origin     *origin  `json:"origin"` // seit 0.18.0: Rückmeldung beim Senden bzw. Verwerfen
 		Send       bool     `json:"send"`
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
@@ -213,6 +214,12 @@ func (m *Module) composeAction(ctx context.Context, req sdk.Request) (sdk.Respon
 	if len(qrs) > 0 {
 		b, _ := json.Marshal(qrs)
 		if _, err := m.db.Exec(ctx, "UPDATE mail__outgoing SET qr_codes = ? WHERE company_code = ? AND out_id = ?", string(b), cc, rec.OutID); err != nil {
+			return sdk.Response{}, err
+		}
+	}
+	if in.Origin != nil && in.Origin.Object != "" {
+		b, _ := json.Marshal(in.Origin.Data)
+		if _, err := m.db.Exec(ctx, "UPDATE mail__outgoing SET origin_object = ?, origin_data = ? WHERE company_code = ? AND out_id = ?", in.Origin.Object, string(b), cc, rec.OutID); err != nil {
 			return sdk.Response{}, err
 		}
 	}

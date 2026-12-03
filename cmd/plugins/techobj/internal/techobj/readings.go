@@ -72,6 +72,7 @@ func (m *Module) reading() *crud.Entity {
 			{Key: "reported_to", Label: "Gemeldet an", Help: "Versorger, Kunden-/Vertragskontonummer", Short: "Gemeldet an", Type: tText},
 			{Key: "reported_on", Label: "Gemeldet am", Type: tDate, Listable: true},
 			{Key: "report_document", Label: "Mitteilung im DMS", Short: "Mitteilung", Type: tText, ReadOnly: true},
+			{Key: "report_mail", Label: "Mitteilung im Postausgang", Help: "„Gemeldet am“ steht erst nach dem Senden", Short: "Mail", Type: tText, ReadOnly: true},
 			{Key: "status", Label: "Status", Type: tText, Listable: true, Lookup: catalogLookup("TechReadingStatus")},
 			{Key: "note", Label: "Bemerkung", Type: tArea},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
@@ -88,7 +89,7 @@ func (m *Module) reading() *crud.Entity {
 		},
 		Access: access(),
 		// seit 0.9.0: Modul „Ablesen“ der App (Nachrichtenart ABLESUNG im Export)
-		Routes:      map[string]module.HandlerFunc{"appRound": m.appRoundAction, "appReading": m.appReadingAction, "appFollowUp": m.appFollowUpAction},
+		Routes:      map[string]module.HandlerFunc{"appRound": m.appRoundAction, "appReading": m.appReadingAction, "appFollowUp": m.appFollowUpAction, "mailResult": m.mailResultAction},
 		CheckRecord: checkWrite("MeterReading"),
 		Validate:    m.checkReading,
 		Decorate:    m.decorateReading,

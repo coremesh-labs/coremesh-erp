@@ -464,6 +464,9 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 			}
 		}
 	}
+	if err := m.notifyOrigin(ctx, o.CC, o.ID, originSent, docName); err != nil {
+		problems = append(problems, "Rückmeldung: "+err.Error())
+	}
 	if len(problems) > 0 {
 		upd["error"] = "gesendet; " + strings.Join(problems, "; ")
 	}
@@ -530,6 +533,9 @@ func (m *Module) discardOutgoingAction(ctx context.Context, req sdk.Request) (sd
 	}
 	if o.Status == outSent {
 		return sdk.Response{}, crud.Invalid("Mail %s ist gesendet und bleibt erhalten", o.ID)
+	}
+	if err := m.notifyOrigin(ctx, o.CC, o.ID, originDiscarded, ""); err != nil {
+		m.log.Warn("Rückmeldung zum verworfenen Entwurf", "out", o.ID, "error", err)
 	}
 	if _, err := m.db.Exec(ctx, "DELETE FROM mail__outgoing WHERE company_code = ? AND out_id = ? AND status <> ?", o.CC, o.ID, outSent); err != nil {
 		return sdk.Response{}, err

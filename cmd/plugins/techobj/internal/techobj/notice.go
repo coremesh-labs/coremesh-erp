@@ -1,6 +1,7 @@
 package techobj
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -23,6 +24,7 @@ import (
 // des Tages je Zählwerk – am Tauschtag Endstand des alten und Anfangsstand des
 // neuen Geräts. „Endgültig“ legt den Brief im DMS ab und vermerkt die Meldung
 // an den Ablesungen (gemeldet an, gemeldet am, Dokument).
+// Seit 0.11.0 auch als Mail (noticemail.go).
 
 const usageLetter = "LETTER"
 
@@ -59,20 +61,21 @@ func (m *Module) checkNoticeType(ctx context.Context, rec crud.Record) error {
 var noticeFields = []crud.Field{
 	{Key: "nt_type", Label: "Mitteilungsart", Help: "Leer = erste", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechNoticeType")},
 	{Key: "nt_date", Label: "Ablesedatum", Help: "Leer = letzte Ablesung", Type: tDate, ActionOnly: true},
-	{Key: "nt_final", Label: "Endgültig: im DMS ablegen und an den Ablesungen vermerken", Help: "Sonst nur Vorschau", Type: tBool, ActionOnly: true},
+	{Key: "nt_channel", Label: "Versandweg", Help: "Leer = laut Mitteilungsart. „Mail“ legt einen Entwurf in den Postausgang; nach dem Senden steht „Gemeldet am“ an den Ablesungen.", Type: tSel, ActionOnly: true, Options: noticeChannels},
+	{Key: "nt_final", Label: "Brief endgültig: im DMS ablegen und an den Ablesungen vermerken", Help: "Sonst nur Vorschau; gilt nicht für Mails", Type: tBool, ActionOnly: true},
 }
 
 func (m *Module) noticeAction() crud.Action {
-	return crud.Action{ActionConfig: metamodel.ActionConfig{Name: "notice", Label: "Ablesemitteilung …", Icon: "icon-mail", Record: true,
-		Fields: []string{"nt_type", "nt_date", "nt_final"}}, Handle: m.notice}
+	return crud.Action{ActionConfig: metamodel.ActionConfig{Name: "notice", Label: "Ablesemitteilung …", Icon: "icon-mail", Record: true, Bulk: true,
+		Fields: []string{"nt_type", "nt_date", "nt_channel", "nt_final"}}, Handle: m.notice}
 }
 
 type noticeType struct {
-	code, name, role, roleName, numberType, template, docType, subject, body string
+	code, name, role, roleName, numberType, template, docType, subject, body, channel, mailBody string
 }
 
 func (m *Module) loadNoticeType(ctx context.Context, cc, code string) (*noticeType, error) {
-	q := `SELECT n.code, n.name, n.link_role, COALESCE(r.name, n.link_role), COALESCE(n.number_type, ''), COALESCE(n.template, ''), COALESCE(n.doc_type, ''), n.subject, n.body
+	q := `SELECT n.code, n.name, n.link_role, COALESCE(r.name, n.link_role), COALESCE(n.number_type, ''), COALESCE(n.template, ''), COALESCE(n.doc_type, ''), n.subject, n.body, COALESCE(n.channel, ''), COALESCE(n.mail_body, '')
 		FROM techobj__notice_type n LEFT JOIN techobj__link_role r ON r.company_code = n.company_code AND r.code = n.link_role
 		WHERE n.company_code = ? AND n.is_active = ?`
 	args := []any{cc, true}
@@ -92,7 +95,7 @@ func (m *Module) loadNoticeType(ctx context.Context, cc, code string) (*noticeTy
 	}
 	r := res.Rows[0]
 	return &noticeType{code: crud.Str(r[0]), name: crud.Str(r[1]), role: crud.Str(r[2]), roleName: crud.Str(r[3]), numberType: crud.Str(r[4]),
-		template: crud.Str(r[5]), docType: crud.Str(r[6]), subject: crud.Str(r[7]), body: crud.Str(r[8])}, nil
+		template: crud.Str(r[5]), docType: crud.Str(r[6]), subject: crud.Str(r[7]), body: crud.Str(r[8]), channel: crud.Str(r[9]), mailBody: crud.Str(r[10])}, nil
 }
 
 // noticeReading: ein Stand im Brief.
@@ -110,9 +113,10 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 	var in struct {
 		ID   string `json:"id"`
 		Data struct {
-			Type  string `json:"nt_type"`
-			Date  string `json:"nt_date"`
-			Final any    `json:"nt_final"`
+			Type    string `json:"nt_type"`
+			Date    string `json:"nt_date"`
+			Channel string `json:"nt_channel"`
+			Final   any    `json:"nt_final"`
 		} `json:"data"`
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
@@ -122,7 +126,12 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 	if !ok {
 		return sdk.Response{}, crud.Invalid("Messpunkt: id <BuKr>|<Messpunkt>")
 	}
-	final := crud.AsBool(in.Data.Final)
+	nt, err := m.loadNoticeType(ctx, cc, trimUpper(in.Data.Type))
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	byMail := cmp.Or(trimUpper(in.Data.Channel), nt.channel) == channelMail
+	final := crud.AsBool(in.Data.Final) || byMail
 	action := "read"
 	if final {
 		action = "update"
@@ -136,10 +145,6 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 		} else if !ok {
 			return sdk.Response{}, fmt.Errorf("%w: keine Berechtigung im Buchungskreis %s", sdk.ErrPermissionDenied, cc)
 		}
-	}
-	nt, err := m.loadNoticeType(ctx, cc, trimUpper(in.Data.Type))
-	if err != nil {
-		return sdk.Response{}, err
 	}
 	day := ""
 	if strings.TrimSpace(in.Data.Date) != "" {
@@ -216,6 +221,20 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 		return noticePlaceholderRe.ReplaceAllStringFunc(s, func(p string) string { return values[p[1:len(p)-1]] })
 	}
 	subject, body := fill(nt.subject), fill(nt.body)
+	name := crud.Str(recipient["name"])
+	reported := strings.TrimSpace(name)
+	if reference != "" {
+		reported += ", " + reference
+	}
+	if byMail {
+		contractID := ""
+		if svc, err := m.one(ctx, "SELECT service_object FROM techobj__link_object WHERE company_code = ? AND code = ?", cc, objType); err != nil {
+			return sdk.Response{}, err
+		} else if svc == contractService {
+			contractID = objID
+		}
+		return m.noticeMail(ctx, mailNotice{cc: cc, day: day, partner: partnerID, contract: contractID, subject: subject, body: noticeMailText(nt.mailBody, body), reported: reported, points: points, skipped: skipped})
+	}
 	company := reportapi.Company(ctx, m.services, cc)
 	sender := map[string]any{"name": crud.Str(company["name"])}
 	if p, ok := company["partner"].(map[string]any); ok {
@@ -237,7 +256,6 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 	if !strings.Contains(tmpl, "|") {
 		tmpl += "|de"
 	}
-	name := crud.Str(recipient["name"])
 	out, err := reportapi.Render(ctx, m.services, cc, tmpl, nt.name+" "+germanDate(day)+" an "+name, data)
 	if err != nil {
 		return sdk.Response{}, err
@@ -273,10 +291,6 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 		}
 		_ = sdk.Decode(resp.Payload, &d)
 		docName = d.Name
-	}
-	reported := strings.TrimSpace(name)
-	if reference != "" {
-		reported += ", " + reference
 	}
 	for _, p := range points {
 		for _, r := range p.readings {
