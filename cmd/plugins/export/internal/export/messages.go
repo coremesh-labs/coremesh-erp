@@ -94,6 +94,9 @@ var msgTypeDefaults = []map[string]any{
 	// seit 0.19.0: Modul „Melden“ – Anliegen mit Kennung (GUID), Texte, Bilder, PDFs
 	{"code": "MELDUNG", "name": "Meldung aus der App (Anliegen)", "handler": "ProcessReport.appReport", "follow_up": "ProcessReport.appFollowUp",
 		"status_call": "ProcessReport.appStatus"},
+	// seit 0.23.0: Modul „Ablesen“ – Zählerstände mit Fotos; der Stand ist die Zählerliste des Rundgangs
+	{"code": "ABLESUNG", "name": "Zählerablesung aus der App", "handler": "MeterReading.appReading", "follow_up": "MeterReading.appFollowUp",
+		"status_call": "MeterReading.appRound"},
 }
 
 func (m *Module) messageType() *crud.Entity {

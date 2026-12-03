@@ -9,6 +9,7 @@ import (
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 // --- Ablesungen ------------------------------------------------------------------------
@@ -85,7 +86,9 @@ func (m *Module) reading() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "dokumente", Title: "Foto / Beleg", Documents: true},
 		},
-		Access:      access(),
+		Access: access(),
+		// seit 0.9.0: Modul „Ablesen“ der App (Nachrichtenart ABLESUNG im Export)
+		Routes:      map[string]module.HandlerFunc{"appRound": m.appRoundAction, "appReading": m.appReadingAction, "appFollowUp": m.appFollowUpAction},
 		CheckRecord: checkWrite("MeterReading"),
 		Validate:    m.checkReading,
 		Decorate:    m.decorateReading,

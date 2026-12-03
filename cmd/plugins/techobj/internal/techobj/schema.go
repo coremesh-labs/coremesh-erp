@@ -61,6 +61,11 @@ var catalogTables = []catalogTable{
   column "replace_by_us" {
     type    = boolean
     default = false
+  }
+  # im Rundgang der App: diese Zähler lesen wir selbst ab
+  column "in_app" {
+    type    = boolean
+    default = false
   }`},
 	{Table: "plant_type", Object: "TechPlantType", Title: "Anlagenarten", Extra: `
   # Ebene beim Aufbau aus den Immobilien: BUILDING (Gebäude), RENTOBJ (Mietobjekt), ROOM (Raum)
@@ -150,6 +155,16 @@ var catalogTables = []catalogTable{
   column "skip_notice" {
     type    = boolean
     default = false
+  }
+  # in der App wählbar
+  column "in_app" {
+    type    = boolean
+    default = false
+  }
+  # Dokumentart im DMS für Fotos aus der App (leer = ohne Foto)
+  column "photo_doc_type" {
+    type = text
+    null = true
   }`},
 	{Table: "link_object", Object: "TechLinkObject", Title: "Verknüpfbare Objekte", Extra: `
   # Object des anderen Moduls (Dienst), z. B. RentObject, Contract, BusinessPartner

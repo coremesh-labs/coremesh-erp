@@ -58,7 +58,10 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 		fields = append(fields, crud.Field{Key: "source_object", Label: "Object dieses Moduls", Help: "MeterPoint, TechLocation, TechObject", Short: "Object", Type: tText, Required: true, Listable: true})
 	case "reading_type":
 		fields = append(fields, crud.Field{Key: "replace_role", Label: "Vorschlag beim Zählertausch", Short: "Tausch", Type: tSel, Listable: true, Options: replaceRoleOptions},
-			crud.Field{Key: "skip_notice", Label: "Ohne Ablesemitteilung", Help: "Stand vom Versorger, nachgetragen oder geschätzt", Short: "ohne Mitteilung", Type: tBool, Listable: true})
+			crud.Field{Key: "skip_notice", Label: "Ohne Ablesemitteilung", Help: "Stand vom Versorger, nachgetragen oder geschätzt", Short: "ohne Mitteilung", Type: tBool, Listable: true},
+			crud.Field{Key: "in_app", Label: "In der App wählbar", Help: "Modul „Ablesen“ der App CoreMesh Connect; die erste nach Reihenfolge ist vorgewählt.", Short: "App", Type: tBool, Listable: true},
+			crud.Field{Key: "photo_doc_type", Label: "Dokumentart für Fotos", Short: "Fotos", Type: tText, Listable: true, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}},
+				Help: "Damit legt die App Fotos vom Zähler im DMS ab, verknüpft mit Ablesung und Messpunkt. Die Dokumentart braucht eine Ablage. Leer = die App bietet kein Foto an."})
 	case "unit":
 		fields = append(fields, crud.Field{Key: "symbol", Label: "Kurzzeichen hinter Zahlen", Help: "Z. B. Einh., m³, kWh; leer = Bezeichnung", Short: "Zeichen", Type: tText, Listable: true},
 			crud.Field{Key: "decimals", Label: "Nachkommastellen", Short: "Stellen", Type: tNum, Listable: true})
@@ -76,7 +79,8 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "replace_must_years", Label: "Tausch Pflicht nach Jahren", Help: "Leer = Eichfrist", Short: "Tausch Pflicht", Type: tNum, Listable: true, Group: "Tausch"},
 			crud.Field{Key: "replace_critical_years", Label: "Untragbar nach Jahren (sofort tauschen)", Short: "untragbar", Type: tNum, Listable: true, Group: "Tausch"})
 	case "ownership":
-		fields = append(fields, crud.Field{Key: "replace_by_us", Label: "Tausch durch uns", Help: "Tauschgrenzen der Zählerart gelten", Short: "Tausch durch uns", Type: tBool, Listable: true})
+		fields = append(fields, crud.Field{Key: "replace_by_us", Label: "Tausch durch uns", Help: "Tauschgrenzen der Zählerart gelten", Short: "Tausch durch uns", Type: tBool, Listable: true},
+			crud.Field{Key: "in_app", Label: "Im Rundgang der App", Help: "Diese Zähler lesen wir selbst ab: Sie stehen im Modul „Ablesen“ der App CoreMesh Connect.", Short: "App", Type: tBool, Listable: true})
 	case "plant_type":
 		fields = append(fields, crud.Field{Key: "build_level", Label: "Ebene beim Aufbau aus den Immobilien", Short: "Ebene", Type: tSel, Listable: true, Options: buildLevelOptions})
 	case "link_object":
@@ -195,6 +199,9 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 					}
 				}
 				rec["object_types"] = nilIfEmpty(strings.Join(types, ","))
+			case "reading_type":
+				rec["photo_doc_type"] = nilIfEmpty(trimUpper(rec["photo_doc_type"]))
+				return m.ensureDmsObjects(ctx, crud.Str(rec["photo_doc_type"]))
 			case "import_profile":
 				return m.checkImportProfile(ctx, rec)
 			case "notice_type":
@@ -380,8 +387,8 @@ var catalogDefaults = map[string][]map[string]any{
 		{"code": "POINT", "name": "Messpunkte", "id_prefix": "MP"}, {"code": "PLANT", "name": "Anlagen", "id_prefix": "AN"},
 	},
 	"ownership": {
-		{"code": "EIGEN", "name": "eigenes Gerät", "replace_by_us": true},
-		{"code": "VERSORGER", "name": "Versorger / Messstellenbetreiber"},
+		{"code": "EIGEN", "name": "eigenes Gerät", "replace_by_us": true, "in_app": true},
+		{"code": "VERSORGER", "name": "Versorger / Messstellenbetreiber", "in_app": true},
 		{"code": "MESSDIENST", "name": "Messdienst (Miet- oder Servicegerät)"},
 	},
 	"plant_type": {
@@ -429,9 +436,9 @@ var catalogDefaults = map[string][]map[string]any{
 		{"code": "SUM", "name": "Summe (rechnerischer Messpunkt)"},
 	},
 	"reading_type": {
-		{"code": "PERIODIC", "name": "turnusmäßige Ablesung"}, {"code": "INTERIM", "name": "Zwischenablesung"},
-		{"code": "HANDOVER", "name": "Übergabe (Ein-/Auszug)"}, {"code": "INSTALL", "name": "Einbau", "replace_role": "INSTALL"},
-		{"code": "REMOVE", "name": "Ausbau", "replace_role": "REMOVE"}, {"code": "SUPPLIER", "name": "Versorgerwechsel"},
+		{"code": "PERIODIC", "name": "turnusmäßige Ablesung", "in_app": true}, {"code": "INTERIM", "name": "Zwischenablesung", "in_app": true},
+		{"code": "HANDOVER", "name": "Übergabe (Ein-/Auszug)", "in_app": true}, {"code": "INSTALL", "name": "Einbau", "replace_role": "INSTALL"},
+		{"code": "REMOVE", "name": "Ausbau", "replace_role": "REMOVE"}, {"code": "SUPPLIER", "name": "Versorgerwechsel", "in_app": true},
 		{"code": "ESTIMATE", "name": "Schätzung", "skip_notice": true}, {"code": "PROVIDER", "name": "Ablesung durch Versorger / Messdienst", "skip_notice": true},
 		{"code": "HISTORIC", "name": "historisch nachgetragen", "skip_notice": true},
 		{"code": "MONTHLY", "name": "Monatswert (fernablesbar)", "skip_notice": true},
@@ -492,7 +499,7 @@ var catalogColumns = []string{"code", "name", "id_prefix", "is_meter", "is_defau
 	"calibration_years", "register_code", "replace_role", "service_object", "company_scoped", "value_field", "label_fields",
 	"tenant_contract_types", "object_types", "is_exclusive", "is_user", "show_in_where", "skip_notice",
 	"is_contained", "is_seasonal", "per_room", "build_level", "replace_by_us", "object_classes", "interval_months", "lead_days", "is_legal", "process_type", "partner_field", "reference_field", "link_role", "number_type", "template", "doc_type", "subject", "body",
-	"layout", "separator", "header_rows", "col_number", "col_register", "col_date", "col_value", "date_format", "decimal_comma", "value_kind", "reading_type", "reader"}
+	"layout", "separator", "header_rows", "col_number", "col_register", "col_date", "col_value", "date_format", "decimal_comma", "value_kind", "reading_type", "reader", "in_app"}
 
 // setupCatalogs legt fehlende Vorschlagswerte im Buchungskreis an.
 func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
