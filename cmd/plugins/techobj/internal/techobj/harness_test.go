@@ -107,7 +107,7 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			return sdk.Response{}, sdk.ErrNotFound
 		}
 		return sdk.Response{Payload: o}, nil
-	case "RentObject.list", "Room.list":
+	case "RentObject.list", "Room.list", "Contract.list":
 		q, _ := p["query"].(map[string]any)
 		var out []any
 		for _, o := range h.lists[req.Object] {

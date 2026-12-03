@@ -80,7 +80,9 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "replace_critical_years", Label: "Untragbar nach Jahren (sofort tauschen)", Short: "untragbar", Type: tNum, Listable: true, Group: "Tausch"})
 	case "ownership":
 		fields = append(fields, crud.Field{Key: "replace_by_us", Label: "Tausch durch uns", Help: "Tauschgrenzen der Zählerart gelten", Short: "Tausch durch uns", Type: tBool, Listable: true},
-			crud.Field{Key: "in_app", Label: "Im Rundgang der App", Help: "Diese Zähler lesen wir selbst ab: Sie stehen im Modul „Ablesen“ der App CoreMesh Connect.", Short: "App", Type: tBool, Listable: true})
+			crud.Field{Key: "in_app", Label: "Im Rundgang der App", Help: "Diese Zähler lesen wir selbst ab: Sie stehen im Modul „Ablesen“ der App CoreMesh Connect.", Short: "App", Type: tBool, Listable: true},
+			crud.Field{Key: "contract_role", Label: "Braucht Vertrag in der Rolle", Help: "Fehlt er an einem Messpunkt oder endet er, steht das unter „Fälligkeiten und Auffälligkeiten …“. Leer = kein Vertrag nötig.",
+				Short: "Vertrag", Type: tText, Listable: true, Lookup: catalogLookup("TechLinkRole")})
 	case "plant_type":
 		fields = append(fields, crud.Field{Key: "build_level", Label: "Ebene beim Aufbau aus den Immobilien", Short: "Ebene", Type: tSel, Listable: true, Options: buildLevelOptions})
 	case "link_object":
@@ -91,10 +93,11 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "label_fields", Label: "Bezeichnungsfelder", Help: "Durch Komma, z. B. designation oder name1, name2", Short: "Bezeichnung", Type: tText},
 			crud.Field{Key: "tenant_contract_types", Label: "Vertragsarten des Nutzers", Help: "Z. B. MV, GM, SP; zeigt den Mieter", Short: "Nutzerverträge", Type: tText},
 			crud.Field{Key: "partner_field", Label: "Feld mit dem Geschäftspartner", Help: "Empfänger der Ablesemitteilung, z. B. partner_id; beim Partner id", Short: "Partnerfeld", Type: tText},
-			crud.Field{Key: "reference_field", Label: "Feld mit der Kunden-/Vertragsnummer beim Partner", Help: "Z. B. external_number", Short: "Nummernfeld", Type: tText})
+			crud.Field{Key: "reference_field", Label: "Feld mit der Kunden-/Vertragsnummer beim Partner", Help: "Mehrere durch Komma, das erste gefüllte gilt, z. B. customer_number, external_number", Short: "Nummernfeld", Type: tText})
 	case "link_role":
 		fields = append(fields,
 			crud.Field{Key: "object_types", Label: "Erlaubte Objekte", Help: "Schlüssel, durch Komma; leer = alle", Short: "Objekte", Type: tText, Listable: true},
+			crud.Field{Key: "contract_types", Label: "Vertragsarten zur Auswahl", Help: "Schlüssel, durch Komma, z. B. VE; leer = alle", Short: "Vertragsarten", Type: tText, Listable: true},
 			crud.Field{Key: "is_exclusive", Label: "Exklusiv", Help: "Ein Objekt je Stichtag", Short: "Exklusiv", Type: tBool, Listable: true},
 			crud.Field{Key: "is_user", Label: "Nutzer", Help: "„misst für“: am Messpunkt, im Rundgang", Short: "Nutzer", Type: tBool, Listable: true},
 			crud.Field{Key: "show_in_where", Label: "In „Wo ist der Zähler?“ zeigen", Short: "Wo-Anzeige", Type: tBool, Listable: true})
@@ -199,6 +202,10 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 					}
 				}
 				rec["object_types"] = nilIfEmpty(strings.Join(types, ","))
+				rec["contract_types"] = nilIfEmpty(strings.Join(splitCodes(crud.Str(rec["contract_types"])), ","))
+			case "ownership":
+				rec["contract_role"] = nilIfEmpty(trimUpper(rec["contract_role"]))
+				return m.requireCatalog(ctx, "link_role", "Rolle", cc, rec["contract_role"])
 			case "reading_type":
 				rec["photo_doc_type"] = nilIfEmpty(trimUpper(rec["photo_doc_type"]))
 				return m.ensureDmsObjects(ctx, crud.Str(rec["photo_doc_type"]))
@@ -388,7 +395,7 @@ var catalogDefaults = map[string][]map[string]any{
 	},
 	"ownership": {
 		{"code": "EIGEN", "name": "eigenes Gerät", "replace_by_us": true, "in_app": true},
-		{"code": "VERSORGER", "name": "Versorger / Messstellenbetreiber", "in_app": true},
+		{"code": "VERSORGER", "name": "Versorger / Messstellenbetreiber", "in_app": true, "contract_role": "SUPPLIER"},
 		{"code": "MESSDIENST", "name": "Messdienst (Miet- oder Servicegerät)"},
 	},
 	"plant_type": {
@@ -450,14 +457,14 @@ var catalogDefaults = map[string][]map[string]any{
 		{"code": "ENTITY", "name": "Wirtschaftseinheit", "service_object": "BusinessEntity", "company_scoped": true, "value_field": "entity_id", "label_fields": "designation"},
 		{"code": "ASSET", "name": "Objekt (Wohnung, Haus, Auto …)", "service_object": "Asset", "company_scoped": true, "value_field": "asset_id", "label_fields": "designation"},
 		{"code": "CONTRACT", "name": "Vertrag", "service_object": "Contract", "company_scoped": true, "value_field": "contract_id", "label_fields": "designation",
-			"partner_field": "partner_id", "reference_field": "external_number"},
+			"partner_field": "partner_id", "reference_field": "customer_number,external_number"},
 		{"code": "PARTNER", "name": "Geschäftspartner", "service_object": "BusinessPartner", "company_scoped": false, "value_field": "id", "label_fields": "name1,name2",
 			"partner_field": "id"},
 	},
 	"link_role": {
 		{"code": "SITE", "name": "Standort (gehört zu)", "object_types": "RENTOBJ,BUILDING,ENTITY,ASSET"},
 		{"code": "MEASURES", "name": "misst für (Nutzer)", "object_types": "RENTOBJ,BUILDING,ENTITY,ASSET,CONTRACT", "is_user": true, "show_in_where": true},
-		{"code": "SUPPLIER", "name": "Lieferant (Liefervertrag)", "object_types": "CONTRACT", "is_exclusive": true, "show_in_where": true},
+		{"code": "SUPPLIER", "name": "Lieferant (Liefervertrag)", "object_types": "CONTRACT", "contract_types": "VE", "is_exclusive": true, "show_in_where": true},
 		{"code": "GRID", "name": "Netzbetreiber / Messstellenbetreiber", "object_types": "PARTNER,CONTRACT", "is_exclusive": true, "show_in_where": true},
 		{"code": "PROVIDER", "name": "Messdienst (Abrechnung, Gerätemiete)", "object_types": "CONTRACT,PARTNER", "show_in_where": true},
 		{"code": "WEG", "name": "WEG / Verwaltung (Meldung)", "object_types": "CONTRACT,PARTNER"},
@@ -499,7 +506,7 @@ var catalogColumns = []string{"code", "name", "id_prefix", "is_meter", "is_defau
 	"calibration_years", "register_code", "replace_role", "service_object", "company_scoped", "value_field", "label_fields",
 	"tenant_contract_types", "object_types", "is_exclusive", "is_user", "show_in_where", "skip_notice",
 	"is_contained", "is_seasonal", "per_room", "build_level", "replace_by_us", "object_classes", "interval_months", "lead_days", "is_legal", "process_type", "partner_field", "reference_field", "link_role", "number_type", "template", "doc_type", "subject", "body",
-	"layout", "separator", "header_rows", "col_number", "col_register", "col_date", "col_value", "date_format", "decimal_comma", "value_kind", "reading_type", "reader", "in_app"}
+	"layout", "separator", "header_rows", "col_number", "col_register", "col_date", "col_value", "date_format", "decimal_comma", "value_kind", "reading_type", "reader", "in_app", "contract_role", "contract_types"}
 
 // setupCatalogs legt fehlende Vorschlagswerte im Buchungskreis an.
 func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
@@ -541,6 +548,12 @@ func (m *Module) setupCatalogs(ctx context.Context, cc string) (int, error) {
 			}
 			if ok {
 				if explicit {
+					if c.Table == "link_object" && crud.Str(row["code"]) == "CONTRACT" { // bis 0.9.x stand nur die Vertragsnummer als Vorschlag
+						if _, err := m.db.Exec(ctx, "UPDATE techobj__link_object SET reference_field = ? WHERE company_code = ? AND code = ? AND reference_field = ?",
+							row["reference_field"], cc, row["code"], "external_number"); err != nil {
+							return 0, err
+						}
+					}
 					k, err := m.fillDefaults(ctx, c.Table, cc, row, fresh)
 					if err != nil {
 						return 0, err

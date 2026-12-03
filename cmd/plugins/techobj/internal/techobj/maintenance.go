@@ -377,6 +377,11 @@ func (m *Module) overview(ctx context.Context, req sdk.Request) (sdk.Response, e
 			add(day, "Messpunkt", id+" "+name, "kein Gerät eingebaut")
 			continue
 		}
+		if on, text, err := m.contractGap(ctx, cc, id, day, until); err != nil {
+			return sdk.Response{}, err
+		} else if text != "" {
+			add(on, "Vertrag", id+" "+name, text)
+		}
 		last := date(firstOr(m.one(ctx, "SELECT MAX(read_on) FROM techobj__reading WHERE company_code = ? AND point_id = ?", cc, id)))
 		if every > 0 {
 			if last == "" {

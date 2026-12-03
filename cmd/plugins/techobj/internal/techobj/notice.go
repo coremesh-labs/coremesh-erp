@@ -174,10 +174,7 @@ func (m *Module) notice(ctx context.Context, req sdk.Request) (sdk.Response, err
 	if partnerField == "" || partnerID == "" {
 		return sdk.Response{}, crud.Invalid("%s %s: kein Empfänger – Feld mit dem Geschäftspartner unter Einstellungen → Verknüpfbare Objekte (%s) eintragen", objName, objID, objType)
 	}
-	reference := ""
-	if refField != "" {
-		reference = strings.TrimSpace(crud.Str(target[refField]))
-	}
+	reference := referenceOf(target, refField)
 	recipient := reportapi.Partner(ctx, m.services, partnerID)
 	if recipient == nil {
 		return sdk.Response{}, crud.Invalid("Geschäftspartner %s nicht lesbar", partnerID)

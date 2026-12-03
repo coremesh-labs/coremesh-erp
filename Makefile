@@ -11,10 +11,10 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/le/ledger-0.42.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ledger
 	go build -o $(BIN_DIR)/plugins/re/realestate-0.8.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/realestate
 	go build -o $(BIN_DIR)/plugins/as/asset-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/asset
-	go build -o $(BIN_DIR)/plugins/te/techobj-0.9.4-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/techobj
+	go build -o $(BIN_DIR)/plugins/te/techobj-0.10.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/techobj
 	go build -o $(BIN_DIR)/plugins/he/heatcost-0.3.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/heatcost
 	go build -o $(BIN_DIR)/plugins/in/inspection-0.2.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/inspection
-	go build -o $(BIN_DIR)/plugins/co/contract-0.58.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
+	go build -o $(BIN_DIR)/plugins/co/contract-0.59.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
 	go build -o $(BIN_DIR)/plugins/pr/procurement-0.28.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/procurement
 	go build -o $(BIN_DIR)/plugins/op/opcost-0.8.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/opcost
 	go build -o $(BIN_DIR)/plugins/ba/bank-0.13.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/bank

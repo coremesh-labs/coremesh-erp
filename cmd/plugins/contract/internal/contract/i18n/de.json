@@ -157,6 +157,8 @@
   "contract.Contract.sections.personen": "Personen",
   "contract.Contract.sections.sollstellungen": "Sollstellungen",
   "contract.Contract.sections.sondertilgungen": "Sondertilgungen",
+  "contract.Contract.sections.staende": "Zählerstände",
+  "contract.Contract.sections.technik": "Zähler und technische Objekte",
   "contract.Contract.sections.texte": "Texte",
   "contract.Contract.sections.vertragsklauseln": "Vertragsklauseln",
   "contract.Contract.sections.vorgaenger": "Vorgängerverträge",
