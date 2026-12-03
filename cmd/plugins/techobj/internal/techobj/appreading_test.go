@@ -59,7 +59,7 @@ func TestAppReading(t *testing.T) {
 		t.Fatalf("Zählwerk: %v", reg)
 	}
 
-	foto := []any{map[string]any{"name": "z.jpg", "typ": "image/jpeg", "inhalt": "QUJD"}}
+	foto := []any{map[string]any{"name": "z.jpg", "typ": "image/jpeg", "inhalt": "QUJD", "aufgenommen": "2025-12-31T10:14"}}
 	send := func(eq, day, art string, v float64, fotos []any) (map[string]any, error) {
 		return e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "ref": "m1",
 			"data": map[string]any{"datum": day, "zeit": "10:15", "art": art, "staende": []any{map[string]any{"zaehlwerk": "1", "stand": v}}, "fotos": fotos}})
@@ -83,6 +83,9 @@ func TestAppReading(t *testing.T) {
 	r, err := send("ZA0001", "2025-12-31", "PERIODIC", 1700, foto)
 	if err != nil || !strings.Contains(str(r["message"]), "schon erfasst") || len(e.h.stored) != 1 {
 		t.Fatalf("Wiederholung: %v %v", r, err)
+	}
+	if n := e.h.stored[0]["note"]; n != "Foto aus der App von Wagner, aufgenommen am 31.12.2025 10:14 (laut Gerät)" {
+		t.Fatalf("Nachweis: %v", n)
 	}
 	refs := e.h.stored[0]["refs"].([]any)
 	if len(refs) != 2 || refs[0].(map[string]any)["key"] != cc+"|ZA0001|1|2025-12-31|PERIODIC" || refs[1].(map[string]any)["key"] != cc+"|MP0001" {
