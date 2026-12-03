@@ -38,6 +38,7 @@ type testHost struct {
 	// im DMS angemeldete Objects; dmsDown: Ablage schlägt fehl
 	dmsObjects []map[string]any
 	dmsDown    bool
+	mails      []map[string]any // MailOutgoing.compose
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -161,6 +162,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		}
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": "D1", "name": "1000-SV-0001"}}, nil
+	case "MailOutgoing.compose":
+		h.mails = append(h.mails, p)
+		return sdk.Response{Payload: map[string]any{"out_id": fmt.Sprintf("PA-%d", len(h.mails))}}, nil
 	case "Process.create":
 		d, _ := p["data"].(map[string]any)
 		h.processes = append(h.processes, d)

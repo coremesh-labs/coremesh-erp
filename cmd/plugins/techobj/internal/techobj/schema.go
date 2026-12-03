@@ -325,7 +325,16 @@ var catalogTables = []catalogTable{
     null = true
   }
   column "subject" { type = text }
-  column "body"    { type = text }`},
+  column "body"    { type = text }
+  # seit 0.11.0: Versandweg (LETTER, MAIL; leer = Brief) und Rahmen der Mail um den Text
+  column "channel" {
+    type = text
+    null = true
+  }
+  column "mail_body" {
+    type = text
+    null = true
+  }`},
 }
 
 func catalogHCL() string {
@@ -658,7 +667,7 @@ table "techobj__reading" {
   column "read_on"       { type = date }
   column "reading_type"  { type = text }
   column "value"         { type = double }` +
-	optional("read_time", "point_id", "reader", "source", "reported_to", "note", "status", "changed_at", "changed_by", "reported_on", "report_document") + optNum("billed_value") + `
+	optional("read_time", "point_id", "reader", "source", "reported_to", "note", "status", "changed_at", "changed_by", "reported_on", "report_document", "report_mail") + optNum("billed_value") + `
   primary_key { columns = [column.company_code, column.equipment_id, column.register_code, column.read_on, column.reading_type] }
   index "techobj__reading_point" {
     columns = [column.company_code, column.point_id, column.read_on]

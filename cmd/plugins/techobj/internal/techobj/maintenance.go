@@ -408,7 +408,13 @@ func (m *Module) overview(ctx context.Context, req sdk.Request) (sdk.Response, e
 					return sdk.Response{}, err
 				}
 				if toInt(open) > 0 {
-					add(last, "Mitteilung", id+" "+name, "Stand vom "+germanDate(last)+" noch nicht gemeldet – „Ablesemitteilung …“")
+					text := "Stand vom " + germanDate(last) + " noch nicht gemeldet – „Ablesemitteilung …“"
+					if out, err := m.one(ctx, "SELECT MAX(COALESCE(report_mail, '')) FROM techobj__reading WHERE company_code = ? AND point_id = ? AND read_on = ? AND reported_on IS NULL", cc, id, last); err != nil {
+						return sdk.Response{}, err
+					} else if out != "" {
+						text = "Stand vom " + germanDate(last) + ": Mail " + out + " liegt im Postausgang – noch senden"
+					}
+					add(last, "Mitteilung", id+" "+name, text)
 					break
 				}
 			}
