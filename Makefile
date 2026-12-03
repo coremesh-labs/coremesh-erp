@@ -11,7 +11,7 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/le/ledger-0.42.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ledger
 	go build -o $(BIN_DIR)/plugins/re/realestate-0.8.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/realestate
 	go build -o $(BIN_DIR)/plugins/as/asset-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/asset
-	go build -o $(BIN_DIR)/plugins/te/techobj-0.8.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/techobj
+	go build -o $(BIN_DIR)/plugins/te/techobj-0.9.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/techobj
 	go build -o $(BIN_DIR)/plugins/he/heatcost-0.3.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/heatcost
 	go build -o $(BIN_DIR)/plugins/in/inspection-0.2.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/inspection
 	go build -o $(BIN_DIR)/plugins/co/contract-0.58.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/contract
@@ -21,7 +21,7 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/dm/dms-0.42.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/dms
 	go build -o $(BIN_DIR)/plugins/te/template-0.19.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/template
 	go build -o $(BIN_DIR)/plugins/pr/process-0.24.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/process
-	go build -o $(BIN_DIR)/plugins/ex/export-0.22.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
+	go build -o $(BIN_DIR)/plugins/ex/export-0.23.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/export
 	go build -o $(BIN_DIR)/plugins/ma/mail-0.17.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/mail
 	go build -o $(BIN_DIR)/plugins/le/legal-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
 
@@ -34,7 +34,7 @@ tectonic:
 PWA_DIR ?= ../coremesh-pwa
 pwa-bundle:
 	$(PWA_DIR)/scripts/build.sh
-	cp $(PWA_DIR)/build/app.zip $(PWA_DIR)/build/explorer.zip $(PWA_DIR)/build/vorgang.zip $(PWA_DIR)/build/mieter.zip $(PWA_DIR)/build/aushang.zip $(PWA_DIR)/build/melden.zip cmd/plugins/export/internal/export/bundled/
+	cp $(PWA_DIR)/build/app.zip $(PWA_DIR)/build/explorer.zip $(PWA_DIR)/build/vorgang.zip $(PWA_DIR)/build/mieter.zip $(PWA_DIR)/build/aushang.zip $(PWA_DIR)/build/melden.zip $(PWA_DIR)/build/ablesen.zip cmd/plugins/export/internal/export/bundled/
 
 test:
 	go vet ./... && go test ./...

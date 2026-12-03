@@ -35,6 +35,9 @@ type testHost struct {
 	rendered  []map[string]any
 	stored    []map[string]any
 	processes []map[string]any
+	// im DMS angemeldete Objects; dmsDown: Ablage schlägt fehl
+	dmsObjects []map[string]any
+	dmsDown    bool
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -137,7 +140,20 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"status": "DONE", "file_name": "Brief.pdf", "content_type": "application/pdf", "content": "JVBERg=="}}, nil
 	case "CompanyCode.get":
 		return sdk.Response{Payload: map[string]any{"description": "Faust Verwaltung", "partner_id": "BP3"}}, nil
+	case "DmsDocType.get":
+		if p["id"] != "METER_PHOTO" {
+			return sdk.Response{}, sdk.ErrNotFound
+		}
+		return sdk.Response{Payload: map[string]any{"code": p["id"], "category": "OBJECT"}}, nil
+	case "DmsCategoryObject.list":
+		return sdk.Response{Payload: map[string]any{"items": []any{}}}, nil
+	case "DmsCategoryObject.create":
+		h.dmsObjects = append(h.dmsObjects, p["data"].(map[string]any))
+		return sdk.Response{Payload: map[string]any{}}, nil
 	case "DmsDocument.store":
+		if h.dmsDown {
+			return sdk.Response{}, sdk.ErrUnavailable
+		}
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": "D1", "name": "1000-SV-0001"}}, nil
 	case "Process.create":
