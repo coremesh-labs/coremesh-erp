@@ -13,17 +13,23 @@ import (
 )
 
 // Regeln des Posteingangs (seit 0.3.0, Konzept 4, Katalog MailRule): Merkmal (Absender,
-// Domain, Betreff enthält, Newsletter) → Ergebnis (relevant, irrelevant, irrelevant und
+// Domain, seit 0.17.0 Empfänger, Betreff enthält, Newsletter) → Ergebnis (relevant, irrelevant, irrelevant und
 // löschen). Die erste passende Regel in der Reihenfolge gilt, vor dem Partner. Regeln
 // mit „irrelevant“ wirken beim Abruf: Die Mail kommt nicht in die Liste und steht nur
 // im Gedächtnis (mit der Regel); „löschen“ merkt sie zusätzlich zum Löschen vor – wenn
 // das Postfach Löschen erlaubt. „Immer so“ an einer Mail legt eine Regel an.
+//
+// Empfänger (seit 0.17.0): genaue Adresse in An oder Kopie, auch mit Zusatz
+// (name+rechnung@…) – so sortiert eine eigene Adresse je Zweck vor. „relevant“ kann dazu ein
+// Verfahren für die Anhänge setzen (handling, z. B. der Workflow für Rechnungen); es geht
+// den Mustern der Verfahren vor.
 
 const ruleObject = "MailRule"
 
 const (
 	critSender     = "SENDER"
 	critDomain     = "DOMAIN"
+	critRecipient  = "RECIPIENT"
 	critSubject    = "SUBJECT"
 	critNewsletter = "NEWSLETTER"
 
@@ -35,6 +41,7 @@ const (
 var critOptions = []metamodel.Option{
 	{Value: critSender, Label: "Absender (Mailadresse)"},
 	{Value: critDomain, Label: "Domain des Absenders (z. B. newsletter.example.org)"},
+	{Value: critRecipient, Label: "Empfänger (Mailadresse in An oder Kopie)"},
 	{Value: critSubject, Label: "Betreff enthält"},
 	{Value: critNewsletter, Label: "Newsletter (Abmeldelink in der Mail)"},
 }
@@ -58,9 +65,11 @@ func (m *Module) rule() *crud.Entity {
 			{Key: "code", Label: "Schlüssel", Help: "Leer = automatisch", Short: "Schlüssel", Type: tText, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Help: "Leer = aus Merkmal und Wert", Short: "Bezeichnung", Type: tText, Listable: true},
 			{Key: "criterion", Label: "Merkmal", Type: tSel, Required: true, Listable: true, Options: critOptions, Trigger: true},
-			{Key: "value", Label: "Wert", Help: "Mailadresse, Domain bzw. Text im Betreff – je nach Merkmal", Short: "Wert", Type: tText, Listable: true,
-				RequiredIf: &metamodel.Condition{Field: "criterion", Values: []string{critSender, critDomain, critSubject}}},
+			{Key: "value", Label: "Wert", Help: "Mailadresse, Domain bzw. Text im Betreff – je nach Merkmal. Empfänger: genaue Adresse, auch mit Zusatz, z. B. name+rechnung@example.org", Short: "Wert", Type: tText, Listable: true,
+				RequiredIf: &metamodel.Condition{Field: "criterion", Values: []string{critSender, critDomain, critRecipient, critSubject}}},
 			{Key: "result", Label: "Ergebnis", Type: tSel, Required: true, Listable: true, Options: resultOptions},
+			{Key: "handling", Label: "Verfahren für Anhänge", Help: "Wird an den Anhängen passender Mails vorgemerkt, z. B. der Workflow für Rechnungen; geht dem Vorschlag nach Dateinamen vor. Leer = Vorschlag nach Dateinamen",
+				Short: "Anhänge", Type: tText, Listable: true, Lookup: lookupHandling, ShowIf: &metamodel.Condition{Field: "result", Values: []string{resRelevant}}},
 			{Key: "mailbox", Label: "Nur Postfach", Help: "Leer = alle", Short: "Postfach", Type: tText, Lookup: lookupMailbox},
 			{Key: "folder_role", Label: "Nur Ordner", Help: "Leer = Posteingang und Gesendet", Short: "Ordner", Type: tSel, Options: roleOptions},
 			{Key: "sort_order", Label: "Reihenfolge", Help: "Die erste passende Regel gilt", Short: "Reihenfolge", Type: tNum, Listable: true},
@@ -102,10 +111,10 @@ func (m *Module) checkRule(ctx context.Context, rec, old crud.Record) error {
 	rec["criterion"], rec["result"] = trimUpper(rec["criterion"]), trimUpper(rec["result"])
 	v := strings.TrimSpace(crud.Str(rec["value"]))
 	switch rec["criterion"] {
-	case critSender:
+	case critSender, critRecipient:
 		v = strings.ToLower(v)
 		if l, err := mailbox.ParseAddresses(v); err != nil || len(l) != 1 {
-			return crud.Invalid("Absender: genau eine Mailadresse")
+			return crud.Invalid("%s: genau eine Mailadresse", map[any]string{critSender: "Absender", critRecipient: "Empfänger"}[rec["criterion"]])
 		} else {
 			v = l[0].Email
 		}
@@ -127,6 +136,20 @@ func (m *Module) checkRule(ctx context.Context, rec, old crud.Record) error {
 	if rec["result"] != resRelevant && rec["result"] != resIrrelevant && rec["result"] != resDelete {
 		return crud.Invalid("Ergebnis %q gibt es nicht", crud.Str(rec["result"]))
 	}
+	h := crud.Str(trimUpper(rec["handling"]))
+	if rec["result"] != resRelevant {
+		h = "" // aussortierte Mails haben keine Anhänge in der Liste
+	}
+	if h != "" {
+		by, _, err := m.handlings(ctx, cc)
+		if err != nil {
+			return err
+		}
+		if by[h] == nil {
+			return crud.Invalid("Verfahren %s gibt es im Buchungskreis %s nicht (Verfahren für Anhänge)", h, cc)
+		}
+	}
+	rec["handling"] = nilIfEmpty(h)
 	rec["mailbox"], rec["folder_role"] = nilIfEmpty(trimUpper(rec["mailbox"])), nilIfEmpty(trimUpper(rec["folder_role"]))
 	if old == nil {
 		code := trimUpper(rec["code"])
@@ -180,18 +203,19 @@ func (m *Module) newRuleCode(ctx context.Context, cc string) string {
 // mailRule: eine aktive Regel.
 type mailRule struct {
 	Code, Name, Criterion, Value, Result, Mailbox, Role string
+	Handling                                            string // seit 0.17.0: Verfahren für die Anhänge (nur relevant)
 }
 
 // rules: aktive Regeln des Buchungskreises in der Reihenfolge.
 func (m *Module) rules(ctx context.Context, cc string) ([]mailRule, error) {
-	res, err := m.db.Query(ctx, `SELECT code, name, criterion, COALESCE(value, ''), result, COALESCE(mailbox, ''), COALESCE(folder_role, '')
+	res, err := m.db.Query(ctx, `SELECT code, name, criterion, COALESCE(value, ''), result, COALESCE(mailbox, ''), COALESCE(folder_role, ''), COALESCE(handling, '')
 		FROM mail__rule WHERE company_code = ? AND is_active = ? AND proposal IS NULL ORDER BY sort_order, code`, cc, true)
 	if err != nil {
 		return nil, err
 	}
 	var out []mailRule
 	for _, r := range res.Rows {
-		out = append(out, mailRule{crud.Str(r[0]), crud.Str(r[1]), crud.Str(r[2]), crud.Str(r[3]), crud.Str(r[4]), crud.Str(r[5]), crud.Str(r[6])})
+		out = append(out, mailRule{crud.Str(r[0]), crud.Str(r[1]), crud.Str(r[2]), crud.Str(r[3]), crud.Str(r[4]), crud.Str(r[5]), crud.Str(r[6]), crud.Str(r[7])})
 	}
 	return out, nil
 }
@@ -217,6 +241,12 @@ func matchRule(rules []mailRule, mbox, role string, pm *mailbox.Mail) *mailRule 
 			for _, a := range addrs {
 				_, d, _ := strings.Cut(strings.ToLower(a.Email), "@")
 				ok = ok || d == r.Value || strings.HasSuffix(d, "."+r.Value)
+			}
+		case critRecipient:
+			for _, l := range [][]mailbox.Address{pm.To, pm.Cc} {
+				for _, a := range l {
+					ok = ok || strings.EqualFold(a.Email, r.Value)
+				}
 			}
 		case critSubject:
 			ok = r.Value != "" && strings.Contains(strings.ToLower(pm.Subject), strings.ToLower(r.Value))
@@ -305,13 +335,35 @@ func (m *Module) ruleDecide(ctx context.Context, row *msgRow, r mailRule) error 
 	defer m.ruleHit(ctx, row.CC, r.Code)
 	if r.Result == resRelevant {
 		_, err := m.db.Exec(ctx, "UPDATE mail__message SET status = ?, reason = ? WHERE company_code = ? AND msg_id = ?", stRelevant, "Regel "+r.Name, row.CC, row.ID)
-		return err
+		if err != nil {
+			return err
+		}
+		return m.ruleHandling(ctx, row.CC, row.ID, r)
 	}
 	upd := map[string]any{"decision": decIrrelevant, "reason": "Regel " + r.Name}
 	if r.Result == resDelete {
 		upd["delete_status"], upd["delete_reason"] = delMarked, "Regel "+r.Name
 	}
 	return m.closeSeen(ctx, row, upd)
+}
+
+// ruleHandling: Verfahren der Regel an den Anhängen vormerken, die ins DMS sollen (ohne
+// eingebettete Bilder und abgewählte Anhänge). Ein inzwischen beendetes Verfahren bleibt weg.
+func (m *Module) ruleHandling(ctx context.Context, cc, msgID string, r mailRule) error {
+	if r.Handling == "" {
+		return nil
+	}
+	by, _, err := m.handlings(ctx, cc)
+	if err != nil {
+		return err
+	}
+	h := by[r.Handling]
+	if h == nil {
+		return nil
+	}
+	_, err = m.db.Exec(ctx, "UPDATE mail__part SET handling = ?, take = ? WHERE company_code = ? AND msg_id = ? AND inline = ? AND take = ?",
+		h.Code, h.Kind != hdSkip, cc, msgID, false, true)
+	return err
 }
 
 // alwaysAction (MailMessage „Immer so …“): Regel aus der Mail – Absender bzw. Domain →

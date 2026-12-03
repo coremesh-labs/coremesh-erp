@@ -423,6 +423,11 @@ func (m *Module) addMail(ctx context.Context, b *box, f mailbox.Folder, validity
 		if err := m.insertMessage(ctx, b, f, seenID, outer, "", "", dir, pm, partners, extra); err != nil {
 			return err
 		}
+		if ruleHit != nil {
+			if err := m.ruleHandling(ctx, b.CC, outer, *ruleHit); err != nil {
+				return err
+			}
+		}
 		return m.insertForwarded(ctx, b, f, seenID, outer, "", pm, partners)
 	})
 }
