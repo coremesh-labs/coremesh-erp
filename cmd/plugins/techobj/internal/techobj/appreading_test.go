@@ -119,6 +119,62 @@ func TestAppReading(t *testing.T) {
 	if s := reg["staende"].([]any)[0].(map[string]any); s["am"] != "2025-12-31" || s["stand"] != 1710.0 {
 		t.Fatalf("neuester Stand: %v", reg)
 	}
+
+	// Zähler vom Versorger getauscht: neues Gerät wie das alte, Endstand unbekannt, Foto am neuen Stand
+	swap := func(eq, day, number, on string, v float64, ende, anfang, fotos []any) (map[string]any, error) {
+		return e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "ref": "m9",
+			"data": map[string]any{"datum": day, "zeit": "10:15", "art": "PERIODIC", "staende": []any{map[string]any{"zaehlwerk": "1", "stand": v}}, "fotos": fotos,
+				"tausch": map[string]any{"nummer": number, "datum": on, "ende": ende, "anfang": anfang}}})
+	}
+	st1 := func(v float64) []any { return []any{map[string]any{"zaehlwerk": "1", "stand": v}} }
+	_, err = swap("ZA0001", "2026-03-10", "1 faust-0815", "2026-03-01", 5, nil, nil, nil)
+	expect(t, err, sdk.ErrInvalidArgument, "Nummer des alten Geräts")
+	_, err = swap("ZA0001", "2026-03-10", "2MEPHISTO", "2025-06-01", 5, nil, nil, nil)
+	expect(t, err, sdk.ErrInvalidArgument, "Tausch vor der letzten Ablesung")
+	_, err = swap("ZA0001", "2026-03-10", "2MEPHISTO", "2026-03-11", 5, nil, nil, nil)
+	expect(t, err, sdk.ErrInvalidArgument, "Tausch nach der Ablesung")
+	_, err = swap("ZA0001", "2026-03-10", "2MEPHISTO", "2026-03-01", 5, st1(1600), nil, nil)
+	expect(t, err, sdk.ErrInvalidArgument, "Endstand fällt")
+	e.h.dmsDown = true
+	if _, err = swap("ZA0001", "2026-03-10", "2MEPHISTO", "2026-03-01", 12.5, nil, st1(1), foto); err == nil || errors.Is(err, sdk.ErrInvalidArgument) {
+		t.Fatalf("DMS nicht da: %v", err)
+	}
+	e.h.dmsDown = false
+	e.h.stored = nil
+	if r, err = swap("ZA0001", "2026-03-10", "2MEPHISTO", "2026-03-01", 12.5, nil, st1(1), foto); err != nil || !strings.Contains(str(r["message"]), "schon getauscht") {
+		t.Fatalf("Wiederholung des Tauschs: %v %v", r, err)
+	}
+	if refs = e.h.stored[0]["refs"].([]any); refs[0].(map[string]any)["key"] != cc+"|ZA0004|1|2026-03-10|PERIODIC" || refs[1].(map[string]any)["key"] != cc+"|MP0001" {
+		t.Fatalf("Bezüge nach dem Tausch: %v", refs)
+	}
+	neu := e.must("TechObject", "get", map[string]any{"id": cc + "|ZA0004"})
+	if neu["type_id"] != "GT0001" || neu["ownership"] != "VERSORGER" || !strings.Contains(str(neu["numbers"]), "2MEPHISTO") {
+		t.Fatalf("neues Gerät: %v", neu)
+	}
+	if got = e.must(readingObject, "get", map[string]any{"id": cc + "|ZA0004|1|2026-03-01|INSTALL"}); toFloat(got["value"]) != 1 || got["reader"] != "Wagner" {
+		t.Fatalf("Anfangsstand: %v", got)
+	}
+	_, err = e.call(readingObject, "get", map[string]any{"id": cc + "|ZA0001|1|2026-03-01|REMOVE"})
+	expect(t, err, sdk.ErrNotFound, "Endstand unbekannt")
+	_, err = send("ZA0001", "2026-03-11", "INTERIM", 1800, nil)
+	expect(t, err, sdk.ErrInvalidArgument, "Ablesung am ausgebauten Zähler")
+	_, err = swap("ZA0001", "2026-03-10", "3HELENA", "2026-03-01", 5, nil, nil, nil)
+	expect(t, err, sdk.ErrInvalidArgument, "schon gegen einen anderen getauscht")
+	if f = e.must(readingObject, "appFollowUp", map[string]any{"company_code": cc, "object_id": "ZA0001"}); !strings.Contains(str(f["text"]), "getauscht gegen ZA0004") {
+		t.Fatalf("Verbleib: %v", f)
+	}
+	p = round()["gebaeude"].([]any)[0].(map[string]any)["punkte"].([]any)[1].(map[string]any)
+	if p["geraet"] != "ZA0004" || !strings.Contains(str(p["nummern"]), "2MEPHISTO") {
+		t.Fatalf("Rundgang nach dem Tausch: %v", p)
+	}
+	// in der Verwaltung: nur mit der Nummer, mit Endstand
+	_, err = e.call("MeterPoint", "replace", map[string]any{"id": cc + "|MP0001", "data": map[string]any{"rp_date": "2026-04-01", "rp_number": "3HELENA"}})
+	expect(t, err, sdk.ErrInvalidArgument, "Endstand fehlt")
+	e.must("MeterPoint", "replace", map[string]any{"id": cc + "|MP0001", "data": map[string]any{"rp_date": "2026-04-01", "rp_number": "3HELENA", "rp_old": "20"}})
+	if got = e.must("TechObject", "get", map[string]any{"id": cc + "|ZA0005"}); !strings.Contains(str(got["numbers"]), "3HELENA") {
+		t.Fatalf("Tausch mit Nummer: %v", got)
+	}
+
 	e.h.rules["TechObject.read"] = []sdk.GrantRule{}
 	_, err = e.call(readingObject, "appRound", map[string]any{"company_code": cc})
 	expect(t, err, sdk.ErrPermissionDenied, "ohne Recht")

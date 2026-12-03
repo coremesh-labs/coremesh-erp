@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -232,15 +233,14 @@ type appReadingInput struct {
 	Author      string `json:"author"`
 	Ref         string `json:"ref"`
 	Data        struct {
-		Datum     string `json:"datum"`
-		Zeit      string `json:"zeit"`
-		Art       string `json:"art"`
-		Bemerkung string `json:"bemerkung"`
-		Staende   []struct {
-			Zaehlwerk string  `json:"zaehlwerk"`
-			Stand     float64 `json:"stand"`
-		} `json:"staende"`
-		Fotos []struct {
+		Datum     string     `json:"datum"`
+		Zeit      string     `json:"zeit"`
+		Art       string     `json:"art"`
+		Bemerkung string     `json:"bemerkung"`
+		Staende   []appValue `json:"staende"`
+		// seit 0.9.3: das Gerät wurde getauscht – die Stände oben sind die des neuen
+		Tausch *appSwap `json:"tausch"`
+		Fotos  []struct {
 			Name   string `json:"name"`
 			Typ    string `json:"typ"`
 			Inhalt string `json:"inhalt"` // Base64
@@ -248,6 +248,64 @@ type appReadingInput struct {
 			Aufgenommen string `json:"aufgenommen"`
 		} `json:"fotos"`
 	} `json:"data"`
+}
+
+// appSwap: Zählertausch, den der Ableser vor Ort feststellt. Ohne Ende = Endstand unbekannt,
+// ohne Anfang = 0.
+type appSwap struct {
+	Nummer string     `json:"nummer"`
+	Datum  string     `json:"datum"`
+	Ende   []appValue `json:"ende"`
+	Anfang []appValue `json:"anfang"`
+}
+
+type appValue struct {
+	Zaehlwerk string  `json:"zaehlwerk"`
+	Stand     float64 `json:"stand"`
+}
+
+// valuesText: Stände in der Schreibweise von recordValues („HT=1,5; NT=2“).
+func valuesText(list []appValue) string {
+	var out []string
+	for _, v := range list {
+		out = append(out, v.Zaehlwerk+"="+strings.Replace(strconv.FormatFloat(v.Stand, 'f', -1, 64), ".", ",", 1))
+	}
+	return strings.Join(out, "; ")
+}
+
+// takeSwap: den Tausch ausführen; Ergebnis: neues Gerät, Messpunkt, Text. Ist das Gerät mit der
+// Nummer schon eingebaut (Wiederholung oder die Verwaltung war schneller), bleibt es dabei.
+func (m *Module) takeSwap(ctx context.Context, in *appReadingInput, cc, oldEq, day string) (string, string, string, error) {
+	s := in.Data.Tausch
+	if err := requireWrite(ctx, "MeterPoint", "update", cc); err != nil {
+		return "", "", "", err
+	}
+	on, err := crud.ParseDate(s.Datum)
+	if err != nil || on == "" || on > day {
+		return "", "", "", crud.Invalid("Tauschdatum fehlt oder liegt nach der Ablesung")
+	}
+	point, err := m.one(ctx, "SELECT point_id FROM techobj__installation WHERE company_code = ? AND equipment_id = ? ORDER BY valid_from DESC", cc, oldEq)
+	if err != nil {
+		return "", "", "", err
+	}
+	if point == "" {
+		return "", "", "", crud.Invalid("%s ist in keinem Messpunkt eingebaut", oldEq)
+	}
+	now, err := m.installedID(ctx, cc, point, day)
+	if err != nil {
+		return "", "", "", err
+	}
+	if now != "" && now != oldEq {
+		if same, err := m.hasNumber(ctx, cc, now, s.Nummer); err != nil {
+			return "", "", "", err
+		} else if !same {
+			return "", "", "", crud.Invalid("%s: in %s ist inzwischen %s eingebaut, aber mit anderer Nummer als %s", oldEq, point, now, s.Nummer)
+		}
+		return now, point, "schon getauscht", nil
+	}
+	newEq, msg, err := m.replaceMeter(ctx, meterSwap{cc: cc, point: point, day: on, number: s.Nummer, oldValues: valuesText(s.Ende), oldUnknown: len(s.Ende) == 0,
+		newValues: valuesText(s.Anfang), reading: map[string]any{"reader": in.Author, "source": appSource}})
+	return newEq, point, msg, err
 }
 
 // appReadingAction: Stände übernehmen, dann die Fotos im DMS ablegen. Wiederholen schadet
@@ -300,7 +358,21 @@ func (m *Module) appReadingAction(ctx context.Context, req sdk.Request) (sdk.Res
 		return sdk.Response{}, crud.Invalid("Ablesedatum fehlt oder ist kein Datum")
 	}
 	var texts, keys []string
+	var swapped string
+	point, err := m.installedPoint(ctx, cc, eq, day)
+	if err != nil {
+		return sdk.Response{}, err
+	}
 	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		if in.Data.Tausch != nil {
+			var err error
+			if eq, point, swapped, err = m.takeSwap(ctx, &in, cc, eq, day); err != nil {
+				return err
+			}
+			in.ObjectID = eq
+		} else if point == "" {
+			return crud.Invalid("%s ist am %s nicht eingebaut – wurde der Zähler getauscht? In der App die Zähler aktualisieren", eq, germanDate(day))
+		}
 		for _, s := range in.Data.Staende {
 			reg := trimUpper(s.Zaehlwerk)
 			key := strings.Join([]string{cc, eq, reg, day, typ}, "|")
@@ -316,21 +388,20 @@ func (m *Module) appReadingAction(ctx context.Context, req sdk.Request) (sdk.Res
 		return sdk.Response{}, err
 	}
 	msg := fmt.Sprintf("%s %s am %s: %s", eq, name, germanDate(day), strings.Join(texts, "; "))
+	title := "Zählerstand " + msg
+	if in.Data.Tausch != nil {
+		title = "Zählertausch " + point + " – " + msg
+		msg = "Zählertausch " + point + ": " + swapped + " – " + msg
+	}
 	if len(in.Data.Fotos) > 0 {
 		refs := []any{}
 		for _, k := range keys {
 			refs = append(refs, map[string]any{"object": readingObject, "key": k})
 		}
-		point, err := m.installedPoint(ctx, cc, eq, day)
-		if err != nil {
-			return sdk.Response{}, err
-		}
-		if point != "" {
-			refs = append(refs, map[string]any{"object": "MeterPoint", "key": cc + "|" + point})
-		}
+		refs = append(refs, map[string]any{"object": "MeterPoint", "key": cc + "|" + point})
 		for _, f := range in.Data.Fotos {
 			if _, err := m.services.Call(ctx, "DmsDocument", "store", map[string]any{"company_code": cc, "content": f.Inhalt, "file_name": f.Name,
-				"content_type": f.Typ, "doc_type": docType, "doc_date": day, "title": "Zählerstand " + msg,
+				"content_type": f.Typ, "doc_type": docType, "doc_date": day, "title": title,
 				"note": photoNote(in.Data.Bemerkung, in.Author, f.Aufgenommen), "refs": refs}); err != nil {
 				// Stände sind übernommen; die Nachricht kommt wieder, bis das Foto abgelegt ist
 				return sdk.Response{}, fmt.Errorf("Stände übernommen, Foto nicht im DMS abgelegt: %s", strings.TrimPrefix(err.Error(), sdk.ErrInvalidArgument.Error()+": "))
@@ -417,6 +488,17 @@ func (m *Module) appFollowUpAction(ctx context.Context, req sdk.Request) (sdk.Re
 	}
 	if ok, err := sdk.CheckAccess(ctx, "TechObject", "read", in.CompanyCode); err != nil || !ok {
 		return empty, err
+	}
+	// getauscht: der Nachfolger im selben Messpunkt sagt mehr als der alte Stand
+	next, err := m.db.Query(ctx, `SELECT n.equipment_id, n.valid_from FROM techobj__installation o
+		JOIN techobj__installation n ON n.company_code = o.company_code AND n.point_id = o.point_id AND n.valid_from > o.valid_to
+		WHERE o.company_code = ? AND o.equipment_id = ? ORDER BY n.valid_from LIMIT 1`, in.CompanyCode, in.ObjectID)
+	if err != nil {
+		return empty, err
+	}
+	if len(next.Rows) > 0 {
+		return sdk.Response{Payload: map[string]any{"text": fmt.Sprintf("%s am %s getauscht gegen %s", in.ObjectID, germanDate(date(next.Rows[0][1])), crud.Str(next.Rows[0][0])),
+			"tone": metamodel.ToneSuccess}}, nil
 	}
 	res, err := m.db.Query(ctx, `SELECT e.designation, r.read_on, COALESCE(s.name, r.status, ''), COALESCE(r.reported_on, ''), COALESCE(s.is_rejected, ?)
 		FROM techobj__equipment e JOIN techobj__reading r ON r.company_code = e.company_code AND r.equipment_id = e.equipment_id AND r.source = ?
