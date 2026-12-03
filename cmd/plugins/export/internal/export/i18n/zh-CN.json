@@ -499,6 +499,7 @@
   "export.ExportParticipant.options.status.ACTIVE": "活动（已设置）",
   "export.ExportParticipant.options.status.DRAFT": "草稿（尚未设置）",
   "export.ExportParticipant.options.status.LOCKED": "已锁定",
+  "export.ExportParticipant.sections.ableser": "抄读表计",
   "export.ExportParticipant.sections.geraete": "设备",
   "export.ExportParticipant.sections.rollen": "角色",
   "export.ExportParticipant.sections.sieht": "可见（数据集）",

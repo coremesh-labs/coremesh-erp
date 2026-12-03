@@ -50,6 +50,8 @@ func (m *Module) location() *crud.Entity {
 			{Key: "verknuepfungen", Title: "Verknüpfungen", Relation: &metamodel.Relation{Object: "TechLink", ForeignKey: "source_id",
 				Match: match("source_id", "location_id"), Filter: map[string]string{"source_kind": "TechLocation"},
 				Columns: []string{"role_code", "object_type", "object_id", "valid_from", "valid_to"}}},
+			{Key: "ableser", Title: "Ableser (App)", Collapsed: true, Relation: &metamodel.Relation{Object: readerObject, ForeignKey: "location_id",
+				Match: match("location_id", "location_id"), Columns: []string{"participant_id", "valid_from", "valid_to", "note"}}},
 			{Key: "dokumente", Title: "Fotos und Dokumente", Documents: true},
 			{Key: "texte", Title: "Texte", Collapsed: true, Texts: true},
 		},

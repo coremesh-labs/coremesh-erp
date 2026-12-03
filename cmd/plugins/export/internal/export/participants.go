@@ -223,6 +223,9 @@ func (m *Module) participant() *crud.Entity {
 				Match: match("participant_id", "participant_id"), Columns: []string{"device_no", "name", "status", "setup_at", "start_at"}}},
 			{Key: "sieht", Title: "Sieht (Datasets)", Relation: &metamodel.Relation{Object: accessObject, ForeignKey: "participant_id",
 				Match: match("participant_id", "participant_id"), Columns: []string{"dataset_id", "role", "since", "until"}}},
+			// seit 0.23.3: aus dem Modul Technische Objekte – wessen Zähler er im Modul „Ablesen“ sieht
+			{Key: "ableser", Title: "Liest Zähler ab", Collapsed: true, Relation: &metamodel.Relation{Object: "MeterReader", Module: "techobj", ForeignKey: "participant_id",
+				Match: match("participant_id", "participant_id"), Columns: []string{"location_id", "all_locations", "valid_from", "valid_to"}}},
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Gerät hinzufügen …", Icon: "icon-key", Record: true,

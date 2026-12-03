@@ -140,6 +140,11 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"status": "DONE", "file_name": "Brief.pdf", "content_type": "application/pdf", "content": "JVBERg=="}}, nil
 	case "CompanyCode.get":
 		return sdk.Response{Payload: map[string]any{"description": "Faust Verwaltung", "partner_id": "BP3"}}, nil
+	case "ExportParticipant.get":
+		if !strings.HasPrefix(fmt.Sprint(p["id"]), "1000|TN-") {
+			return sdk.Response{}, sdk.ErrNotFound
+		}
+		return sdk.Response{Payload: map[string]any{"name": "Wagner"}}, nil
 	case "DmsDocType.get":
 		if p["id"] != "METER_PHOTO" {
 			return sdk.Response{}, sdk.ErrNotFound

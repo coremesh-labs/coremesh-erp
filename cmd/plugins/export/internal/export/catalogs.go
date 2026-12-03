@@ -454,6 +454,7 @@ var roleDefaults = []struct {
 }{
 	{"STB", "Steuerbüro", true}, {"MIETER", "Mieter", false}, {"EIGENTUEMER", "Eigentümer", false},
 	{"BEIRAT", "Verwaltungsbeirat", false}, {"HANDWERKER", "Handwerker", false},
+	{"ABLESER", "Zählerableser", false}, // seit 0.23.3: Modul „Ablesen“; welche Häuser, sagt techobj (Ableser)
 }
 
 // contentTypeDefaults: Content-Type, Bezeichnung, Packen, Endung.

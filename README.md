@@ -298,6 +298,11 @@ sie in der Praxis nie zusammenfallen (alle Wohnungs-Stromzähler hängen im Kell
   Foto im DMS; Verbrauch seit der vorigen Ablesung (mit Überlauf und Faktor). Zählerstände
   fallen nicht (außer über den Überlauf). Der fachliche Schlüssel macht erneutes Senden aus
   einer Offline-Erfassung unschädlich.
+- **Ableser** (`MeterReader`, seit 0.9.4): welcher Teilnehmer der App welche Zähler abliest –
+  Haus (Lage mit allem darunter) oder alle Häuser, mit Gültigkeit. Ohne Eintrag zeigt das Modul
+  „Ablesen“ keine Zähler, und Ablesungen fremder Häuser werden abgewiesen. Das Modul bekommt,
+  wer die Rolle Zählerableser (`ABLESER`, export 0.23.3) oder Verwaltung hat. So liest z. B. ein
+  Mieter die Zähler seines Hauses ab.
 - **Ablesemitteilung …** (seit 0.3.0, Aktion am Messpunkt): Brief an den Empfänger, der in der
   Rolle der **Mitteilungsart** verknüpft ist (Katalog `TechNoticeType`: Rolle, Nummernart der
   Zählernummer, Vorlage der Verwendung LETTER, Dokumentart im DMS, Betreff und Text mit

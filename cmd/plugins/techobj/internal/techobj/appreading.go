@@ -27,6 +27,8 @@ import (
 // Welche Zähler im Rundgang stehen, sagt der Katalog „Eigentum / Betrieb“, welche
 // Ablesearten wählbar sind und wohin die Fotos gehen, der Katalog „Ablesearten“.
 //
+// Welche Häuser ein Teilnehmer sieht und abliest, sagt die Zuordnung „Ableser“ (readers.go).
+//
 // Der Stand steht in der Startdatei des Teilnehmers und wird nur bei Änderung neu
 // geschrieben – deshalb enthält er nichts, was vom heutigen Tag abhängt.
 
@@ -47,6 +49,7 @@ type appPoint struct {
 func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in struct {
 		CompanyCode string `json:"company_code"`
+		Participant string `json:"participant_id"`
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
 		return sdk.Response{}, err
@@ -68,6 +71,10 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 		arten = append(arten, map[string]any{"code": crud.Str(t[0]), "name": crud.Str(t[1]), "foto": crud.Str(t[2]) != ""})
 	}
 	day := crud.Today()
+	scope, err := m.readerScopeOf(ctx, cc, strings.TrimSpace(in.Participant), day, day)
+	if err != nil {
+		return sdk.Response{}, err
+	}
 	res, err := m.db.Query(ctx, `SELECT p.point_id, p.designation, COALESCE(md.name, p.medium), COALESCE(md.reading_days, 0), COALESCE(md.alert_percent, 0),
 		COALESCE(md.is_seasonal, ?), e.equipment_id
 		FROM techobj__point p
@@ -82,6 +89,13 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 	var points []appPoint
 	for _, r := range res.Rows {
 		id, eq := crud.Str(r[0]), crud.Str(r[6])
+		loc, pos, err := m.pointLocationAt(ctx, cc, id, day)
+		if err != nil {
+			return sdk.Response{}, err
+		}
+		if !scope.covers(loc) {
+			continue
+		}
 		regs, last, err := m.appRegisters(ctx, cc, eq, crud.AsBool(r[5]))
 		if err != nil {
 			return sdk.Response{}, err
@@ -90,12 +104,7 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 			continue // ohne Zählwerk nichts abzulesen
 		}
 		d := map[string]any{"id": id, "name": crud.Str(r[1]), "sparte": crud.Str(r[2]), "geraet": eq, "zaehlwerke": regs}
-		ap := appPoint{data: d}
-		loc, pos, err := m.pointLocationAt(ctx, cc, id, day)
-		if err != nil {
-			return sdk.Response{}, err
-		}
-		ap.position = pos
+		ap := appPoint{data: d, position: pos}
 		if loc != "" {
 			info, err := m.locationInfo(ctx, cc, loc)
 			if err != nil {
@@ -232,6 +241,7 @@ type appReadingInput struct {
 	ObjectID    string `json:"object_id"` // Gerät
 	Author      string `json:"author"`
 	Ref         string `json:"ref"`
+	Participant string `json:"participant_id"` // Teilnehmer der App
 	Data        struct {
 		Datum     string     `json:"datum"`
 		Zeit      string     `json:"zeit"`
@@ -356,6 +366,9 @@ func (m *Module) appReadingAction(ctx context.Context, req sdk.Request) (sdk.Res
 	day, err := crud.ParseDate(in.Data.Datum)
 	if err != nil || day == "" {
 		return sdk.Response{}, crud.Invalid("Ablesedatum fehlt oder ist kein Datum")
+	}
+	if err := m.checkReaderOf(ctx, cc, strings.TrimSpace(in.Participant), eq, day); err != nil {
+		return sdk.Response{}, err
 	}
 	var texts, keys []string
 	var swapped string
