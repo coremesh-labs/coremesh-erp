@@ -303,6 +303,13 @@ sie in der Praxis nie zusammenfallen (alle Wohnungs-Stromzähler hängen im Kell
   „Ablesen“ keine Zähler, und Ablesungen fremder Häuser werden abgewiesen. Das Modul bekommt,
   wer die Rolle Zählerableser (`ABLESER`, export 0.23.3) oder Verwaltung hat. So liest z. B. ein
   Mieter die Zähler seines Hauses ab.
+- **Vertrag am Messpunkt** (seit 0.10.0): Aktion **Vertrag zuordnen …** (auch für mehrere
+  Messpunkte) verknüpft den Liefervertrag ab einem Tag und beendet den bisherigen am Tag davor;
+  zur Auswahl stehen die Vertragsarten der Rolle (Rollen der Verknüpfung). Der Vertrag steht in
+  der Liste der Messpunkte, Unterzähler nennen ihren Hauptzähler. Der Katalog „Eigentum /
+  Betrieb“ sagt, welche Geräte einen Vertrag brauchen: Fehlt er oder endet er, steht das unter
+  „Fälligkeiten und Auffälligkeiten …“. Der Vertrag zeigt seine Zähler und Stände (contract
+  0.59.0). Die Ablesemitteilung nennt die Kundennummer des Vertrags, sonst die Vertragsnummer.
 - **Ablesemitteilung …** (seit 0.3.0, Aktion am Messpunkt): Brief an den Empfänger, der in der
   Rolle der **Mitteilungsart** verknüpft ist (Katalog `TechNoticeType`: Rolle, Nummernart der
   Zählernummer, Vorlage der Verwendung LETTER, Dokumentart im DMS, Betreff und Text mit

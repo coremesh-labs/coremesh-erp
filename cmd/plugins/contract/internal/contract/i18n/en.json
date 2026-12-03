@@ -157,6 +157,8 @@
   "contract.Contract.sections.personen": "Persons",
   "contract.Contract.sections.sollstellungen": "Debit postings",
   "contract.Contract.sections.sondertilgungen": "Special repayments",
+  "contract.Contract.sections.staende": "Meter readings",
+  "contract.Contract.sections.technik": "Meters and technical objects",
   "contract.Contract.sections.texte": "Texts",
   "contract.Contract.sections.vertragsklauseln": "Contract clauses",
   "contract.Contract.sections.vorgaenger": "Predecessor contracts",

@@ -66,6 +66,11 @@ var catalogTables = []catalogTable{
   column "in_app" {
     type    = boolean
     default = false
+  }
+  # seit 0.10.0: Rolle, in der ein Vertrag zugeordnet sein muss (leer = keiner nötig)
+  column "contract_role" {
+    type = text
+    null = true
   }`},
 	{Table: "plant_type", Object: "TechPlantType", Title: "Anlagenarten", Extra: `
   # Ebene beim Aufbau aus den Immobilien: BUILDING (Gebäude), RENTOBJ (Mietobjekt), ROOM (Raum)
@@ -202,6 +207,11 @@ var catalogTables = []catalogTable{
 	{Table: "link_role", Object: "TechLinkRole", Title: "Rollen der Verknüpfung", Extra: `
   # erlaubte verknüpfbare Objekte (Schlüssel, durch Komma; leer = alle)
   column "object_types" {
+    type = text
+    null = true
+  }
+  # seit 0.10.0: Vertragsarten zur Auswahl (durch Komma; leer = alle)
+  column "contract_types" {
     type = text
     null = true
   }

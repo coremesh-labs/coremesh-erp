@@ -43,6 +43,7 @@ func (m *Module) point() *crud.Entity {
 			{Key: "location_text", Label: "Lage", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
 			{Key: "installed", Label: "Eingebautes Gerät", Short: "Gerät", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
 			{Key: "measures", Label: "Misst für", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
+			{Key: "contract", Label: "Vertrag", Help: "Am Stichtag zugeordneter Vertrag, z. B. Liefervertrag; ändern über „Vertrag zuordnen …“", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
 			// Beim Anlegen gleich „misst für“ verknüpfen (z. B. Wohnung, Mietobjekt) – seit 0.5.0.
 			{Key: "measures_type", Label: "Misst für (Art des Objekts)", Short: "Art", Type: tText, Virtual: true, Trigger: true,
 				Lookup: catalogLookup("TechLinkObject"), Group: "Misst für"},
@@ -67,7 +68,7 @@ func (m *Module) point() *crud.Entity {
 			{Key: "rp_unknown", Label: "Endstand unbekannt", Help: "Der Verbrauch seit der letzten Ablesung des alten Geräts fehlt dann; der Endstand lässt sich als Ablesung „Ausbau“ am Tauschtag nachtragen", Type: tBool, ActionOnly: true},
 			{Key: "rp_new", Label: "Anfangsstand neues Gerät", Help: "Leer = 0", Type: tText, ActionOnly: true},
 			{Key: "rp_type", Label: "Ableseart", Help: "Leer = Vorschläge der Ablesearten für Ausbau und Einbau", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechReadingType")},
-		}, noticeFields...),
+		}, append(noticeFields, contractFields...)...),
 		Sections: []metamodel.SectionDefinition{
 			{Key: "lage", Title: "Lage", Relation: &metamodel.Relation{Object: "MeterPointLocation", ForeignKey: "point_id",
 				Match: match("point_id", "point_id"), Columns: []string{"location_id", "position", "valid_from", "valid_to"}}},
@@ -93,7 +94,7 @@ func (m *Module) point() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "where", Label: "Wo ist der Zähler?", Record: true}, Handle: m.whereAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "replace", Label: "Zählertausch …", Record: true,
 				Fields: []string{"rp_date", "rp_number", "rp_equipment", "rp_old", "rp_unknown", "rp_new", "rp_type"}}, Handle: m.replaceAction},
-			m.noticeAction(), m.consumptionAction(),
+			m.contractAction(), m.noticeAction(), m.consumptionAction(),
 		},
 		Access:      access(),
 		CheckRecord: checkWrite("MeterPoint"),
@@ -165,7 +166,8 @@ func (m *Module) decoratePoint(ctx context.Context, rec crud.Record) error {
 		return err
 	}
 	rec["measures"] = who
-	return nil
+	rec["contract"], err = m.contractText(ctx, cc, id, day)
+	return err
 }
 
 func (m *Module) pointLocationAt(ctx context.Context, cc, point, day string) (string, string, error) {
@@ -719,6 +721,9 @@ func (m *Module) recordValues(ctx context.Context, cc, eq, point, day, typ, text
 
 // pointFormState: „Misst für“ nur beim Anlegen; Auswahl der Objekte je Art aus dem anderen Modul.
 func (m *Module) pointFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {
+	if req.Mode == "action" && req.Action == "assignContract" {
+		return m.contractFormState(ctx, req)
+	}
 	st := metamodel.FormState{Fields: map[string]metamodel.FieldState{}}
 	if req.Mode != "create" {
 		hidden := metamodel.FieldState{Visible: new(false)}
@@ -729,7 +734,7 @@ func (m *Module) pointFormState(ctx context.Context, req metamodel.FormStateRequ
 	if cc == "" || typ == "" {
 		return st, nil
 	}
-	opts, err := m.targetOptions(ctx, cc, typ)
+	opts, err := m.targetOptions(ctx, cc, typ, "")
 	if err != nil {
 		return st, err
 	}

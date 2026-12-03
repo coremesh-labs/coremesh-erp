@@ -51,7 +51,7 @@ func (m *Module) link() *crud.Entity {
 			crud.Field{Key: "source_id", Label: "Messpunkt / Lage / technisches Objekt", Short: "Quelle-ID", Type: tSel, Required: true, Listable: true, Immutable: true,
 				Lookup: sourceLookup()},
 			crud.Field{Key: "source_info", Label: "Gerät, Nummer und letzter Stand", Short: "Gerät / Stand", Type: tText, Virtual: true, ReadOnly: true, Listable: true},
-			crud.Field{Key: "role_code", Label: "Rolle", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("TechLinkRole")},
+			crud.Field{Key: "role_code", Label: "Rolle", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("TechLinkRole"), Trigger: true},
 			crud.Field{Key: "object_type", Label: "Objekt (Art)", Short: "Art", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("TechLinkObject"), Trigger: true},
 			crud.Field{Key: "object_id", Label: "Objekt", Type: tSel, Required: true, Listable: true, Immutable: true, Lookup: targetLookup()},
 			crud.Field{Key: "object", Label: "Object des anderen Moduls", Help: "Z. B. RentObject", Type: tText, FilterOnly: true},
@@ -290,7 +290,7 @@ func (m *Module) linkFormState(ctx context.Context, req metamodel.FormStateReque
 		st.Fields["source_id"] = metamodel.FieldState{Options: ids}
 	}
 	if typ := strings.ToUpper(v("object_type")); typ != "" {
-		opts, err := m.targetOptions(ctx, cc, typ)
+		opts, err := m.targetOptions(ctx, cc, typ, trimUpper(v("role_code")))
 		if err != nil {
 			return st, err
 		}
@@ -299,8 +299,9 @@ func (m *Module) linkFormState(ctx context.Context, req metamodel.FormStateReque
 	return st, nil
 }
 
-// targetOptions: Objekte des anderen Moduls zur Auswahl (<Object>.list des Buchungskreises).
-func (m *Module) targetOptions(ctx context.Context, cc, typ string) ([]metamodel.Option, error) {
+// targetOptions: Objekte des anderen Moduls zur Auswahl (<Object>.list des Buchungskreises);
+// Verträge nur der Arten, die die Rolle nennt (seit 0.10.0).
+func (m *Module) targetOptions(ctx context.Context, cc, typ, role string) ([]metamodel.Option, error) {
 	res, err := m.db.Query(ctx, `SELECT service_object, company_scoped, COALESCE(value_field, ''), COALESCE(label_fields, '')
 		FROM techobj__link_object WHERE company_code = ? AND code = ? AND is_active = ?`, cc, typ, true)
 	if err != nil || len(res.Rows) == 0 {
@@ -325,10 +326,18 @@ func (m *Module) targetOptions(ctx context.Context, cc, typ string) ([]metamodel
 	if sdk.Decode(resp.Payload, &l) != nil {
 		return nil, nil
 	}
+	var types []string
+	if role != "" {
+		t, err := m.one(ctx, "SELECT COALESCE(contract_types, '') FROM techobj__link_role WHERE company_code = ? AND code = ?", cc, role)
+		if err != nil {
+			return nil, err
+		}
+		types = splitCodes(t)
+	}
 	var out []metamodel.Option
 	for _, it := range l.Items {
 		id := crud.Str(it[field])
-		if id == "" {
+		if id == "" || !fitsRole(it, types) {
 			continue
 		}
 		var parts []string
