@@ -668,6 +668,19 @@ table "techobj__conversion" {
   primary_key { columns = [column.company_code, column.point_id, column.valid_from] }
 }
 
+# Ableser (seit 0.9.4): Teilnehmer der App ↔ Haus (Lage mit allem darunter) oder alle Häuser
+table "techobj__reader" {
+  schema = schema.main
+  column "company_code"   { type = text }
+  column "participant_id" { type = text }
+  column "reader_no"      { type = bigint }
+  column "all_locations" {
+    type    = boolean
+    default = false
+  }` + validity + optional("location_id", "note", "changed_at", "changed_by") + `
+  primary_key { columns = [column.company_code, column.participant_id, column.reader_no] }
+}
+
 # Wartungen und Prüfungen eines technischen Objekts (Nachweis, nächste Fälligkeit).
 table "techobj__maintenance" {
   schema = schema.main

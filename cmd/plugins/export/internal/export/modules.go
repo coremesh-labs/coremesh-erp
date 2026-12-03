@@ -57,8 +57,8 @@ var bundledAushang []byte
 //go:embed bundled/melden.zip
 var bundledMelden []byte
 
-// seit 0.23.0: Modul „Ablesen“ (Zähler im Rundgang ablesen, techobj ab 0.9.0). Es zeigt alle
-// Zähler des Rundgangs – nur für die Verwaltung bzw. wer für sie abliest.
+// seit 0.23.0: Modul „Ablesen“ (Zähler im Rundgang ablesen, techobj ab 0.9.0). Für die
+// Verwaltung und Zählerableser; welche Häuser jemand sieht, sagt techobj (Ableser, ab 0.9.4).
 //
 //go:embed bundled/ablesen.zip
 var bundledAblesen []byte
@@ -76,7 +76,7 @@ var bundledModules = []struct {
 }{{bundledExplorer, true, nil}, {bundledVorgang, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
 	{bundledMieter, false, []string{"MIETER"}}, {bundledAushang, false, []string{"MIETER"}},
 	{bundledMelden, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
-	{bundledAblesen, false, []string{"VERWALTUNG"}}}
+	{bundledAblesen, false, []string{"VERWALTUNG", "ABLESER"}}}
 
 const (
 	moduleObject       = "ExportModule"

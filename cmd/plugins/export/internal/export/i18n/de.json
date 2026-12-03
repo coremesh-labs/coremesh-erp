@@ -499,6 +499,7 @@
   "export.ExportParticipant.options.status.ACTIVE": "aktiv (eingerichtet)",
   "export.ExportParticipant.options.status.DRAFT": "Entwurf (noch nicht eingerichtet)",
   "export.ExportParticipant.options.status.LOCKED": "gesperrt",
+  "export.ExportParticipant.sections.ableser": "Liest Zähler ab",
   "export.ExportParticipant.sections.geraete": "Geräte",
   "export.ExportParticipant.sections.rollen": "Rollen",
   "export.ExportParticipant.sections.sieht": "Sieht (Datasets)",

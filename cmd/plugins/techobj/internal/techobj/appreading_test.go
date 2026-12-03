@@ -33,6 +33,11 @@ func TestAppReading(t *testing.T) {
 	for _, r := range [][2]any{{"2023-12-31", 1000.0}, {"2024-12-31", 1366.0}} {
 		mk(readingObject, map[string]any{"equipment_id": "ZA0001", "register_code": "1", "read_on": r[0], "reading_type": "PERIODIC", "value": r[1]})
 	}
+	// ohne Zuordnung keine Zähler
+	if g := e.must(readingObject, "appRound", map[string]any{"company_code": cc, "participant_id": "TN-1"})["stand"].(map[string]any)["gebaeude"].([]any); len(g) != 0 {
+		t.Fatalf("ohne Zuordnung: %v", g)
+	}
+	mk(readerObject, map[string]any{"participant_id": "TN-1", "all_locations": true, "valid_from": "2020-01-01"})
 	round := func() map[string]any {
 		t.Helper()
 		return e.must(readingObject, "appRound", map[string]any{"company_code": cc, "participant_id": "TN-1"})["stand"].(map[string]any)
@@ -61,7 +66,7 @@ func TestAppReading(t *testing.T) {
 
 	foto := []any{map[string]any{"name": "z.jpg", "typ": "image/jpeg", "inhalt": "QUJD", "aufgenommen": "2025-12-31T10:14"}}
 	send := func(eq, day, art string, v float64, fotos []any) (map[string]any, error) {
-		return e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "ref": "m1",
+		return e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "ref": "m1", "participant_id": "TN-1",
 			"data": map[string]any{"datum": day, "zeit": "10:15", "art": art, "staende": []any{map[string]any{"zaehlwerk": "1", "stand": v}}, "fotos": fotos}})
 	}
 	// Foto ohne Dokumentart: bleibt im Eingang (kein ungültiger Aufruf), kein Stand übernommen
@@ -122,7 +127,7 @@ func TestAppReading(t *testing.T) {
 
 	// Zähler vom Versorger getauscht: neues Gerät wie das alte, Endstand unbekannt, Foto am neuen Stand
 	swap := func(eq, day, number, on string, v float64, ende, anfang, fotos []any) (map[string]any, error) {
-		return e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "ref": "m9",
+		return e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "ref": "m9", "participant_id": "TN-1",
 			"data": map[string]any{"datum": day, "zeit": "10:15", "art": "PERIODIC", "staende": []any{map[string]any{"zaehlwerk": "1", "stand": v}}, "fotos": fotos,
 				"tausch": map[string]any{"nummer": number, "datum": on, "ende": ende, "anfang": anfang}}})
 	}
@@ -178,6 +183,73 @@ func TestAppReading(t *testing.T) {
 	e.h.rules["TechObject.read"] = []sdk.GrantRule{}
 	_, err = e.call(readingObject, "appRound", map[string]any{"company_code": cc})
 	expect(t, err, sdk.ErrPermissionDenied, "ohne Recht")
+}
+
+// TestReaders: ein Teilnehmer sieht und liest nur die Zähler seiner Häuser ab.
+func TestReaders(t *testing.T) {
+	e := setup(t)
+	e.fixtures()
+	cc := "1000"
+	mk := func(object string, d map[string]any) map[string]any {
+		d["company_code"] = cc
+		return e.create(object, d)
+	}
+	mk("TechLocation", map[string]any{"designation": "Auerbachs Keller", "valid_from": "2020-01-01"})
+	mk("TechLocation", map[string]any{"designation": "Hexenküche", "parent_id": "LG0001", "valid_from": "2020-01-01"})
+	mk("TechLocation", map[string]any{"designation": "Studierzimmer", "valid_from": "2020-01-01"})
+	mk("TechObjectType", map[string]any{"object_class": "ZAEHLER", "designation": "Stromzähler", "medium": "STROM"})
+	for i, loc := range []string{"LG0002", "LG0003", ""} {
+		id := []string{"1", "2", "3"}[i]
+		mk("TechObject", map[string]any{"type_id": "GT0001", "designation": "Zähler " + id, "ownership": "EIGEN", "valid_from": "2020-01-01"})
+		mk("MeterPoint", map[string]any{"designation": "Strom " + id, "medium": "STROM", "valid_from": "2020-01-01"})
+		mk("MeterInstallation", map[string]any{"point_id": "MP000" + id, "equipment_id": "ZA000" + id, "valid_from": "2020-01-01"})
+		if loc != "" {
+			mk("MeterPointLocation", map[string]any{"point_id": "MP000" + id, "location_id": loc, "valid_from": "2020-01-01"})
+		}
+	}
+	bad := func(what string, d map[string]any) {
+		t.Helper()
+		d["company_code"] = cc
+		_, err := e.call(readerObject, "create", map[string]any{"data": d})
+		expect(t, err, sdk.ErrInvalidArgument, what)
+	}
+	bad("weder Haus noch alle", map[string]any{"participant_id": "TN-1"})
+	bad("Haus und alle", map[string]any{"participant_id": "TN-1", "location_id": "LG0001", "all_locations": true})
+	bad("unbekannte Lage", map[string]any{"participant_id": "TN-1", "location_id": "LG0099"})
+	bad("unbekannter Teilnehmer", map[string]any{"participant_id": "MEPHISTO", "location_id": "LG0001"})
+	mk(readerObject, map[string]any{"participant_id": "TN-1", "location_id": "LG0001"})
+	if r := mk(readerObject, map[string]any{"participant_id": "TN-1", "location_id": "LG0003", "valid_from": "2020-01-01", "valid_to": "2020-12-31"}); toInt(r["reader_no"]) != 2 {
+		t.Fatalf("Nummer: %v", r)
+	}
+	mk(readerObject, map[string]any{"participant_id": "TN-2", "all_locations": true})
+	sees := func(pid string) string {
+		t.Helper()
+		var out []string
+		for _, g := range e.must(readingObject, "appRound", map[string]any{"company_code": cc, "participant_id": pid})["stand"].(map[string]any)["gebaeude"].([]any) {
+			for _, p := range g.(map[string]any)["punkte"].([]any) {
+				out = append(out, str(p.(map[string]any)["id"]))
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	if a, b, c, d := sees("TN-1"), sees("TN-2"), sees("TN-3"), sees(""); a != "MP0001" || len(strings.Fields(b)) != 3 || c != "" || d != "" {
+		t.Fatalf("sieht: %q %q %q %q", a, b, c, d)
+	}
+	send := func(pid, eq, day string) error {
+		_, err := e.call(readingObject, "appReading", map[string]any{"company_code": cc, "object_id": eq, "author": "Wagner", "participant_id": pid,
+			"data": map[string]any{"datum": day, "art": "INTERIM", "staende": []any{map[string]any{"zaehlwerk": "1", "stand": 10}}}})
+		return err
+	}
+	// Ablesung von gestern, obwohl erst heute zugeordnet
+	if err := send("TN-1", "ZA0001", "2026-01-15"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, send("TN-1", "ZA0002", "2026-01-15"), sdk.ErrInvalidArgument, "fremdes Haus, Zuordnung beendet")
+	expect(t, send("TN-1", "ZA0003", "2026-01-15"), sdk.ErrInvalidArgument, "Zähler ohne Lage")
+	expect(t, send("", "ZA0001", "2026-01-15"), sdk.ErrInvalidArgument, "ohne Teilnehmer")
+	if err := send("TN-2", "ZA0003", "2026-01-15"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestUsualPerDay(t *testing.T) {

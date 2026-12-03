@@ -499,6 +499,7 @@
   "export.ExportParticipant.options.status.ACTIVE": "active (set up)",
   "export.ExportParticipant.options.status.DRAFT": "Draft (not set up yet)",
   "export.ExportParticipant.options.status.LOCKED": "locked",
+  "export.ExportParticipant.sections.ableser": "Reads meters",
   "export.ExportParticipant.sections.geraete": "Devices",
   "export.ExportParticipant.sections.rollen": "Roles",
   "export.ExportParticipant.sections.sieht": "Sees (datasets)",
