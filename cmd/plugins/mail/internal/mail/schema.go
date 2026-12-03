@@ -17,7 +17,7 @@ import (
 //     fürs DMS (übernehmen, Weg, Dokumentart, eigene Bezüge);
 //   - seit 0.3.0: outgoing (Postausgang: Entwürfe und gesendete Mails), rule (Regeln des
 //     Posteingangs), snippet (Textbausteine), target (Zuordnungsziele);
-//   - seit 0.4.0: handling (Verfahren für Anhänge), part.handling.
+//   - seit 0.4.0: handling (Verfahren für Anhänge), part.handling; seit 0.17.0 rule.handling.
 
 func optional(cols ...string) string {
 	var b strings.Builder
@@ -235,7 +235,9 @@ table "mail__rule" {
   column "criterion"    { type = text }
   column "result"       { type = text }` + optional("value", "mailbox", "folder_role", "last_hit_at", "changed_at", "changed_by",
 	// seit 0.3.1: Vorschläge (OPEN, REJECTED) mit Begründung
-	"proposal", "proposal_reason") + optNum("hits") + `
+	"proposal", "proposal_reason",
+	// seit 0.17.0: Verfahren für die Anhänge
+	"handling") + optNum("hits") + `
   column "sort_order" {
     type    = bigint
     default = 0
