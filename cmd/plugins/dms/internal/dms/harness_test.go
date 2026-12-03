@@ -264,6 +264,11 @@ func (h *testHost) Handle(ctx context.Context, req sdk.Request) (sdk.Response, e
 				"file_account": "3.0.1"}}, nil
 		}
 		return sdk.Response{}, sdk.ErrNotFound
+	case "MeterReading.get": // Zählerfoto aus der App (techobj)
+		if p["id"] != "2000|ZA0003|1|2026-12-31|PERIODIC" {
+			return sdk.Response{}, sdk.ErrNotFound
+		}
+		return sdk.Response{Payload: map[string]any{"equipment_id": "ZA0003", "value": 7000}}, nil
 	case "PurchaseOrder.get": // seit 0.19.0: Auftrag der Beschaffung (DmsDocument.store)
 		if p["id"] == "2000|AU-2026-1" {
 			return sdk.Response{Payload: map[string]any{"company_code": "2000", "order_id": "AU-2026-1", "description": "Sanierung Bad"}}, nil

@@ -43,6 +43,33 @@ func TestStoreGenerated(t *testing.T) {
 	}
 }
 
+// TestStoreMeterPhoto: Bezug auf ein Object, das ein anderes Modul anmeldet (Ablesung,
+// mehrteiliger Schlüssel); ob es schon angemeldet ist, sagt der Filter object.
+func TestStoreMeterPhoto(t *testing.T) {
+	e := setup(t)
+	e.company()
+	known := func() int {
+		return len(e.must(docTypeObjObject, "list", map[string]any{"query": map[string]any{"object": "MeterReading"}})["items"].([]any))
+	}
+	if n := known(); n != 0 {
+		t.Fatalf("vorher angemeldet: %d", n)
+	}
+	e.must(docTypeObject, "create", map[string]any{"data": map[string]any{"code": "METER_PHOTO", "name": "Zählerfoto", "short": "ZF", "category": "OBJECT", "ref_kind": "OTHER", "file_account": "4.2.0"}})
+	key := "2000|ZA0003|1|2026-12-31|PERIODIC"
+	in := map[string]any{"company_code": "2000", "content": base64.StdEncoding.EncodeToString([]byte("JPEG")), "file_name": "z.jpg", "content_type": "image/jpeg",
+		"doc_type": "METER_PHOTO", "doc_date": "2026-12-31", "title": "Zählerstand", "refs": []any{map[string]any{"object": "MeterReading", "key": key}}}
+	_, err := e.call(docObject, "store", in)
+	expect(t, err, sdk.ErrInvalidArgument, "Object nicht angemeldet")
+	e.must(docTypeObjObject, "create", map[string]any{"data": map[string]any{"category": "OBJECT", "object": "MeterReading", "label": "Ablesung", "list_action": "list", "title_field": ""}})
+	if n := known(); n != 1 {
+		t.Fatalf("nachher angemeldet: %d", n)
+	}
+	r := e.must(docObject, "store", in)
+	if n := e.one(`SELECT COUNT(*) FROM dms__document_ref WHERE document_id = ? AND object_key = ?`, r["id"], key); n != int64(1) {
+		t.Fatalf("Verweis: %v", n)
+	}
+}
+
 // TestFileAccountChoice: Ablagen zur Auswahl je Objekt (Vorschlag und Auswahl der
 // Dokumentarten, nur vorhandene) und Ablage aus dem Objekt vor der Ablagefindung.
 func TestFileAccountChoice(t *testing.T) {
