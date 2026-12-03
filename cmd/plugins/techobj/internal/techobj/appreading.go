@@ -447,7 +447,7 @@ func (m *Module) ensureDmsObjects(ctx context.Context, docType string) error {
 	if dt.Category == "" {
 		return nil
 	}
-	for i, o := range []struct{ object, label, title string }{{"MeterPoint", "Messpunkt", "designation"}, {readingObject, "Ablesung", "reader"}} {
+	for i, o := range []struct{ object, label, title string }{{"MeterPoint", "Messpunkt", "designation"}, {readingObject, "Ablesung", ""}} {
 		resp, err := m.services.Call(ctx, "DmsCategoryObject", "list", map[string]any{"query": map[string]any{"object": o.object}})
 		if err != nil {
 			return err

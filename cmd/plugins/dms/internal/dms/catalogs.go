@@ -242,7 +242,9 @@ func (m *Module) category() *crud.Entity {
 func (m *Module) docTypeObj() *crud.Entity {
 	return &crud.Entity{
 		Object: docTypeObjObject, Customizing: true, Title: "Kaufmännische Objekte je Dokumentkategorie", Icon: "icon-link", Table: "dms__category_object", Section: secSettings,
-		Keys: []string{"category", "object"}, Order: "category, sort_order, object", StatusField: "is_active", Filters: []string{"category"},
+		Keys: []string{"category", "object"}, Order: "category, sort_order, object", StatusField: "is_active",
+		// object seit 0.42.1: andere Module fragen, ob ihr Object schon angemeldet ist
+		Filters: []string{"category", "object"},
 		Fields: []crud.Field{
 			{Key: "category", Label: "Dokumentkategorie", Short: "Kategorie", Type: tText, Required: true, Listable: true, Immutable: true, Ref: refCategory},
 			{Key: "object", Label: "Object", Help: "Z. B. SupplierInvoice, Contract, Building", Type: tText, Required: true, Listable: true, Immutable: true},

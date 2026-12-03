@@ -41,6 +41,10 @@ func (m *Module) checkNoticeType(ctx context.Context, rec crud.Record) error {
 	}
 	rec["template"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["template"])))
 	rec["doc_type"] = nilIfEmpty(trimUpper(rec["doc_type"]))
+	// die Mitteilung nennt die Messpunkte als Bezug
+	if err := m.ensureDmsObjects(ctx, crud.Str(rec["doc_type"])); err != nil {
+		return err
+	}
 	for _, k := range []string{"subject", "body"} {
 		for _, p := range noticePlaceholderRe.FindAllStringSubmatch(crud.Str(rec[k]), -1) {
 			if !noticePlaceholders[p[1]] {
