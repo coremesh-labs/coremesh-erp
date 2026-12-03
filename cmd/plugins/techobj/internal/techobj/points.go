@@ -3,6 +3,7 @@ package techobj
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -60,8 +61,10 @@ func (m *Module) point() *crud.Entity {
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
 			{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
 			{Key: "rp_date", Label: "Tauschdatum", Type: tDate, ActionOnly: true},
-			{Key: "rp_equipment", Label: "Neues Gerät (technisches Objekt)", Type: tText, ActionOnly: true, Lookup: equipmentLookup},
+			{Key: "rp_number", Label: "Neue Zählernummer", Help: "Legt das neue Gerät wie das alte an (Typ, Eigentum, Zählwerke) oder nimmt ein vorhandenes mit dieser Nummer", Type: tText, ActionOnly: true},
+			{Key: "rp_equipment", Label: "Neues Gerät (technisches Objekt)", Help: "Statt der Nummer, wenn es schon angelegt ist", Type: tText, ActionOnly: true, Lookup: equipmentLookup},
 			{Key: "rp_old", Label: "Endstand altes Gerät", Help: "Eine Zahl oder je Zählwerk, z. B. HT=123,4; NT=56", Type: tText, ActionOnly: true},
+			{Key: "rp_unknown", Label: "Endstand unbekannt", Help: "Der Verbrauch seit der letzten Ablesung des alten Geräts fehlt dann; der Endstand lässt sich als Ablesung „Ausbau“ am Tauschtag nachtragen", Type: tBool, ActionOnly: true},
 			{Key: "rp_new", Label: "Anfangsstand neues Gerät", Help: "Leer = 0", Type: tText, ActionOnly: true},
 			{Key: "rp_type", Label: "Ableseart", Help: "Leer = Vorschläge der Ablesearten für Ausbau und Einbau", Type: tText, ActionOnly: true, Lookup: catalogLookup("TechReadingType")},
 		}, noticeFields...),
@@ -89,7 +92,7 @@ func (m *Module) point() *crud.Entity {
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "where", Label: "Wo ist der Zähler?", Record: true}, Handle: m.whereAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "replace", Label: "Zählertausch …", Record: true,
-				Fields: []string{"rp_date", "rp_equipment", "rp_old", "rp_new", "rp_type"}}, Handle: m.replaceAction},
+				Fields: []string{"rp_date", "rp_number", "rp_equipment", "rp_old", "rp_unknown", "rp_new", "rp_type"}}, Handle: m.replaceAction},
 			m.noticeAction(), m.consumptionAction(),
 		},
 		Access:      access(),
@@ -439,17 +442,17 @@ func (m *Module) checkInstallation(ctx context.Context, rec, _ crud.Record) erro
 
 // --- Zählertausch ----------------------------------------------------------------------
 
-// replaceAction: MeterPoint.replace {id, data: {rp_date, rp_equipment, rp_old,
-// rp_new, rp_type}} – in einem Schritt: Endstand des alten Geräts (Ausbau),
-// Einbau bis zum Vortag beenden, neues Gerät ab dem Tauschtag einbauen,
-// Anfangsstand (Einbau). Messpunkt, Lage und Verknüpfungen bleiben.
+// replaceAction: MeterPoint.replace {id, data: {rp_date, rp_number | rp_equipment,
+// rp_old | rp_unknown, rp_new, rp_type}}.
 func (m *Module) replaceAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in struct {
 		ID   string `json:"id"`
 		Data struct {
 			Date      string `json:"rp_date"`
+			Number    string `json:"rp_number"`
 			Equipment string `json:"rp_equipment"`
 			Old       string `json:"rp_old"`
+			Unknown   any    `json:"rp_unknown"`
 			New       string `json:"rp_new"`
 			Type      string `json:"rp_type"`
 		} `json:"data"`
@@ -468,70 +471,207 @@ func (m *Module) replaceAction(ctx context.Context, req sdk.Request) (sdk.Respon
 	if err != nil || in.Data.Date == "" {
 		return sdk.Response{}, crud.Invalid("Tauschdatum ist Pflicht")
 	}
-	newEq := strings.TrimSpace(in.Data.Equipment)
-	if newEq == "" {
-		return sdk.Response{}, crud.Invalid("Neues Gerät ist Pflicht")
-	}
-	oldEq, err := m.installedID(ctx, cc, point, day)
+	var msg string
+	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		_, msg, err = m.replaceMeter(ctx, meterSwap{cc: cc, point: point, day: day, number: in.Data.Number, equipment: in.Data.Equipment,
+			oldValues: in.Data.Old, oldUnknown: crud.AsBool(in.Data.Unknown), newValues: in.Data.New, readingType: in.Data.Type})
+		return err
+	})
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	if oldEq == newEq {
-		return sdk.Response{}, crud.Invalid("%s ist bereits eingebaut", newEq)
+	return sdk.Response{Payload: map[string]any{"message": "Zählertausch " + point + ": " + msg}}, nil
+}
+
+// meterSwap: ein Zählertausch. Das neue Gerät steht als equipment fest oder ergibt sich aus
+// seiner Nummer; Stände wie bei recordValues.
+type meterSwap struct {
+	cc, point, day       string
+	number, equipment    string
+	oldValues, newValues string
+	oldUnknown           bool
+	readingType          string         // leer = Vorschläge der Ablesearten
+	reading              map[string]any // weitere Angaben an beiden Ablesungen (Ableser, Quelle)
+}
+
+// replaceMeter tauscht in einem Schritt (in der Transaktion des Aufrufers): Endstand des alten
+// Geräts (Ausbau), Einbau bis zum Vortag beenden, neues Gerät ab dem Tauschtag einbauen,
+// Anfangsstand (Einbau). Messpunkt, Lage und Verknüpfungen bleiben. Ergebnis: neues Gerät, Text.
+func (m *Module) replaceMeter(ctx context.Context, s meterSwap) (string, string, error) {
+	s.number, s.equipment = strings.TrimSpace(s.number), strings.TrimSpace(s.equipment)
+	if s.equipment == "" && s.number == "" {
+		return "", "", crud.Invalid("Neue Zählernummer oder neues Gerät ist Pflicht")
 	}
-	removeType, installType := trimUpper(in.Data.Type), trimUpper(in.Data.Type)
+	if s.equipment != "" && s.number != "" {
+		return "", "", crud.Invalid("Entweder neue Zählernummer oder neues Gerät angeben")
+	}
+	if s.oldUnknown && strings.TrimSpace(s.oldValues) != "" {
+		return "", "", crud.Invalid("Endstand angegeben und „Endstand unbekannt“ angekreuzt")
+	}
+	oldEq, err := m.installedID(ctx, s.cc, s.point, s.day)
+	if err != nil {
+		return "", "", err
+	}
+	if oldEq != "" && oldEq == s.equipment {
+		return "", "", crud.Invalid("%s ist bereits eingebaut", oldEq)
+	}
+	removeType, installType := trimUpper(s.readingType), trimUpper(s.readingType)
 	for role, v := range map[string]*string{"REMOVE": &removeType, "INSTALL": &installType} {
 		if *v != "" {
 			continue
 		}
 		if *v, err = m.one(ctx, "SELECT code FROM techobj__reading_type WHERE company_code = ? AND replace_role = ? AND is_active = ? ORDER BY sort_order",
-			cc, role, true); err != nil {
-			return sdk.Response{}, err
+			s.cc, role, true); err != nil {
+			return "", "", err
 		}
 		if *v == "" {
-			return sdk.Response{}, crud.Invalid("Keine Ableseart mit Vorschlag beim Zählertausch %s – Einstellungen → Ablesearten (oder Ableseart angeben)", role)
+			return "", "", crud.Invalid("Keine Ableseart mit Vorschlag beim Zählertausch %s – Einstellungen → Ablesearten (oder Ableseart angeben)", role)
 		}
 	}
+	if oldEq != "" {
+		later, err := m.db.Query(ctx, `SELECT MAX(r.read_on) FROM techobj__reading r WHERE r.company_code = ? AND r.equipment_id = ? AND r.read_on > ?
+			AND NOT EXISTS (SELECT 1 FROM techobj__reading_status s WHERE s.company_code = r.company_code AND s.code = r.status AND s.is_rejected)`, s.cc, oldEq, s.day)
+		if err != nil {
+			return "", "", err
+		}
+		if len(later.Rows) > 0 && date(later.Rows[0][0]) != "" {
+			return "", "", crud.Invalid("%s hat noch eine Ablesung vom %s – der Tausch kann nicht davor liegen (oder die Ablesung verwerfen)", oldEq, germanDate(date(later.Rows[0][0])))
+		}
+	}
+	newEq := s.equipment
 	var msg []string
-	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
-		if oldEq != "" {
-			if err := m.recordValues(ctx, cc, oldEq, point, day, removeType, in.Data.Old, false); err != nil {
-				return fmt.Errorf("Endstand %s: %w", oldEq, err)
-			}
-			prev := dayBefore(day)
-			res, err := m.db.Query(ctx, `SELECT valid_from FROM techobj__installation WHERE company_code = ? AND point_id = ? AND equipment_id = ?
-				AND valid_from <= ? AND valid_to >= ?`, cc, point, oldEq, day, day)
-			if err != nil || len(res.Rows) == 0 {
-				return err
-			}
-			if date(res.Rows[0][0]) > prev {
-				return crud.Invalid("%s wurde erst am %s eingebaut", oldEq, germanDate(date(res.Rows[0][0])))
-			}
-			if _, err := m.db.Exec(ctx, `UPDATE techobj__installation SET valid_to = ? WHERE company_code = ? AND point_id = ? AND equipment_id = ?
-				AND valid_from <= ? AND valid_to >= ?`, prev, cc, point, oldEq, day, day); err != nil {
-				return err
-			}
-			msg = append(msg, fmt.Sprintf("%s ausgebaut zum %s", oldEq, germanDate(prev)))
+	if newEq == "" {
+		var created bool
+		if newEq, created, err = m.successor(ctx, s.cc, oldEq, s.number, s.day); err != nil {
+			return "", "", err
 		}
-		if _, err := m.create(ctx, "MeterInstallation", map[string]any{"data": map[string]any{
-			"company_code": cc, "point_id": point, "equipment_id": newEq, "valid_from": day, "valid_to": crud.DateMax}}); err != nil {
-			return err
+		if created {
+			msg = append(msg, fmt.Sprintf("%s mit Nummer %s angelegt", newEq, s.number))
 		}
-		if err := m.recordValues(ctx, cc, newEq, point, day, installType, in.Data.New, true); err != nil {
-			return fmt.Errorf("Anfangsstand %s: %w", newEq, err)
-		}
-		msg = append(msg, fmt.Sprintf("%s eingebaut ab %s", newEq, germanDate(day)))
-		return nil
-	})
-	if err != nil {
-		return sdk.Response{}, err
 	}
-	return sdk.Response{Payload: map[string]any{"message": "Zählertausch " + point + ": " + strings.Join(msg, ", ")}}, nil
+	if oldEq != "" {
+		res, err := m.db.Query(ctx, `SELECT valid_from FROM techobj__installation WHERE company_code = ? AND point_id = ? AND equipment_id = ?
+			AND valid_from <= ? AND valid_to >= ?`, s.cc, s.point, oldEq, s.day, s.day)
+		if err != nil || len(res.Rows) == 0 {
+			return "", "", err
+		}
+		prev, note := dayBefore(s.day), ""
+		if date(res.Rows[0][0]) > prev {
+			return "", "", crud.Invalid("%s wurde erst am %s eingebaut", oldEq, germanDate(date(res.Rows[0][0])))
+		}
+		if s.oldUnknown {
+			note = "Endstand unbekannt"
+		} else if err := m.recordValues(ctx, s.cc, oldEq, s.point, s.day, removeType, s.oldValues, false, s.reading); err != nil {
+			return "", "", fmt.Errorf("Endstand %s: %w", oldEq, err)
+		}
+		if _, err := m.db.Exec(ctx, `UPDATE techobj__installation SET valid_to = ?, note = COALESCE(?, note) WHERE company_code = ? AND point_id = ? AND equipment_id = ?
+			AND valid_from <= ? AND valid_to >= ?`, prev, nilIfEmpty(note), s.cc, s.point, oldEq, s.day, s.day); err != nil {
+			return "", "", err
+		}
+		msg = append(msg, strings.TrimSuffix(fmt.Sprintf("%s ausgebaut zum %s, %s", oldEq, germanDate(prev), note), ", "))
+	}
+	if _, err := m.create(ctx, "MeterInstallation", map[string]any{"data": map[string]any{
+		"company_code": s.cc, "point_id": s.point, "equipment_id": newEq, "valid_from": s.day, "valid_to": crud.DateMax}}); err != nil {
+		return "", "", err
+	}
+	if err := m.recordValues(ctx, s.cc, newEq, s.point, s.day, installType, s.newValues, true, s.reading); err != nil {
+		return "", "", fmt.Errorf("Anfangsstand %s: %w", newEq, err)
+	}
+	msg = append(msg, fmt.Sprintf("%s eingebaut ab %s", newEq, germanDate(s.day)))
+	return newEq, strings.Join(msg, ", "), nil
+}
+
+// successor: das neue Gerät zu seiner Nummer – ein vorhandenes derselben Objektklasse oder ein
+// neues wie das alte (Typ, Eigentum, Zählwerke). Nummernart wie beim alten, sonst die erste im Katalog.
+func (m *Module) successor(ctx context.Context, cc, oldEq, number, day string) (string, bool, error) {
+	if oldEq == "" {
+		return "", false, crud.Invalid("Kein Gerät eingebaut, nach dem sich ein neues anlegen lässt – das neue Gerät erst unter „Technische Objekte“ anlegen")
+	}
+	old, err := m.db.Query(ctx, "SELECT object_class, type_id, designation, ownership FROM techobj__equipment WHERE company_code = ? AND equipment_id = ?", cc, oldEq)
+	if err != nil {
+		return "", false, err
+	}
+	if len(old.Rows) == 0 {
+		return "", false, fmt.Errorf("%w: Gerät %s", sdk.ErrNotFound, oldEq)
+	}
+	o := old.Rows[0]
+	if same, err := m.hasNumber(ctx, cc, oldEq, number); err != nil {
+		return "", false, err
+	} else if same {
+		return "", false, crud.Invalid("%s ist die Nummer des bisherigen Geräts %s", number, oldEq)
+	}
+	res, err := m.db.Query(ctx, `SELECT n.equipment_id, n.number FROM techobj__equipment_number n
+		JOIN techobj__equipment e ON e.company_code = n.company_code AND e.equipment_id = n.equipment_id
+		WHERE n.company_code = ? AND e.object_class = ? ORDER BY n.equipment_id`, cc, o[0])
+	if err != nil {
+		return "", false, err
+	}
+	for _, r := range res.Rows {
+		if sameNumber(crud.Str(r[1]), number) {
+			return crud.Str(r[0]), false, nil
+		}
+	}
+	typ, err := m.one(ctx, `SELECT n.number_type FROM techobj__equipment_number n LEFT JOIN techobj__number_type t ON t.company_code = n.company_code AND t.code = n.number_type
+		WHERE n.company_code = ? AND n.equipment_id = ? ORDER BY t.sort_order, n.number_type`, cc, oldEq)
+	if err != nil {
+		return "", false, err
+	}
+	if typ == "" {
+		if typ, err = m.one(ctx, "SELECT code FROM techobj__number_type WHERE company_code = ? AND is_active = ? ORDER BY sort_order, code", cc, true); err != nil {
+			return "", false, err
+		}
+	}
+	resp, err := m.create(ctx, "TechObject", map[string]any{"data": map[string]any{"company_code": cc, "object_class": crud.Str(o[0]), "type_id": crud.Str(o[1]),
+		"designation": crud.Str(o[2]), "ownership": crud.Str(o[3]), "valid_from": day, "valid_to": crud.DateMax}})
+	if err != nil {
+		return "", false, err
+	}
+	var rec map[string]any
+	if err := sdk.Decode(resp.Payload, &rec); err != nil {
+		return "", false, err
+	}
+	id := crud.Str(rec["equipment_id"])
+	// Zählwerke wie beim alten Gerät, nicht nur nach der Vorlage des Typs
+	if _, err := m.db.Exec(ctx, "DELETE FROM techobj__register WHERE company_code = ? AND equipment_id = ?", cc, id); err != nil {
+		return "", false, err
+	}
+	if _, err := m.db.Exec(ctx, `INSERT INTO techobj__register (company_code, equipment_id, register_code, designation, unit, decimals, overflow, factor)
+		SELECT company_code, ?, register_code, designation, unit, decimals, overflow, factor FROM techobj__register WHERE company_code = ? AND equipment_id = ?`, id, cc, oldEq); err != nil {
+		return "", false, err
+	}
+	_, err = m.create(ctx, "TechObjectNumber", map[string]any{"data": map[string]any{"company_code": cc, "equipment_id": id, "number_type": typ, "number": number}})
+	return id, true, err
+}
+
+// sameNumber: gleiche Nummer, auch wenn jemand Leerzeichen, Striche oder Kleinbuchstaben tippt.
+func sameNumber(a, b string) bool {
+	norm := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if strings.ContainsRune(" -./", r) {
+				return -1
+			}
+			return r
+		}, strings.ToUpper(s))
+	}
+	return norm(a) != "" && norm(a) == norm(b)
+}
+
+func (m *Module) hasNumber(ctx context.Context, cc, eq, number string) (bool, error) {
+	res, err := m.db.Query(ctx, "SELECT number FROM techobj__equipment_number WHERE company_code = ? AND equipment_id = ?", cc, eq)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range res.Rows {
+		if sameNumber(crud.Str(r[0]), number) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // recordValues: Stände aus „123,4“ (einziges Zählwerk) oder „HT=1; NT=2“ als
 // Ablesungen speichern; leer = 0 nur beim Einbau (zero), sonst Pflicht.
-func (m *Module) recordValues(ctx context.Context, cc, eq, point, day, typ, text string, zero bool) error {
+func (m *Module) recordValues(ctx context.Context, cc, eq, point, day, typ, text string, zero bool, extra map[string]any) error {
 	res, err := m.db.Query(ctx, "SELECT register_code FROM techobj__register WHERE company_code = ? AND equipment_id = ? ORDER BY register_code", cc, eq)
 	if err != nil {
 		return err
@@ -567,9 +707,10 @@ func (m *Module) recordValues(ctx context.Context, cc, eq, point, day, typ, text
 		}
 	}
 	for reg, v := range values {
-		if _, err := m.create(ctx, "MeterReading", map[string]any{"data": map[string]any{
-			"company_code": cc, "equipment_id": eq, "register_code": reg, "read_on": day, "reading_type": typ,
-			"value": toFloat(v), "point_id": point}}); err != nil {
+		data := map[string]any{"company_code": cc, "equipment_id": eq, "register_code": reg, "read_on": day, "reading_type": typ,
+			"value": toFloat(v), "point_id": point}
+		maps.Copy(data, extra)
+		if _, err := m.create(ctx, "MeterReading", map[string]any{"data": data}); err != nil {
 			return err
 		}
 	}
