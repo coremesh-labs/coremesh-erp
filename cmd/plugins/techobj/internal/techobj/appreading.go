@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -243,6 +244,8 @@ type appReadingInput struct {
 			Name   string `json:"name"`
 			Typ    string `json:"typ"`
 			Inhalt string `json:"inhalt"` // Base64
+			// seit 0.9.2: Zeitpunkt der Aufnahme laut Gerät (JJJJ-MM-TTTHH:MM)
+			Aufgenommen string `json:"aufgenommen"`
 		} `json:"fotos"`
 	} `json:"data"`
 }
@@ -328,7 +331,7 @@ func (m *Module) appReadingAction(ctx context.Context, req sdk.Request) (sdk.Res
 		for _, f := range in.Data.Fotos {
 			if _, err := m.services.Call(ctx, "DmsDocument", "store", map[string]any{"company_code": cc, "content": f.Inhalt, "file_name": f.Name,
 				"content_type": f.Typ, "doc_type": docType, "doc_date": day, "title": "Zählerstand " + msg,
-				"note": strings.TrimSpace(strings.TrimSpace(in.Data.Bemerkung) + " – Foto aus der App von " + in.Author), "refs": refs}); err != nil {
+				"note": photoNote(in.Data.Bemerkung, in.Author, f.Aufgenommen), "refs": refs}); err != nil {
 				// Stände sind übernommen; die Nachricht kommt wieder, bis das Foto abgelegt ist
 				return sdk.Response{}, fmt.Errorf("Stände übernommen, Foto nicht im DMS abgelegt: %s", strings.TrimPrefix(err.Error(), sdk.ErrInvalidArgument.Error()+": "))
 			}
@@ -336,6 +339,18 @@ func (m *Module) appReadingAction(ctx context.Context, req sdk.Request) (sdk.Res
 		msg += fmt.Sprintf(" – %d Foto(s) im DMS", len(in.Data.Fotos))
 	}
 	return sdk.Response{Payload: map[string]any{"message": msg}}, nil
+}
+
+// photoNote: Nachweis am Dokument – wer, wann aufgenommen (die verkleinerte Datei nennt es nicht mehr).
+func photoNote(remark, author, taken string) string {
+	n := "Foto aus der App von " + author
+	if t, err := time.Parse("2006-01-02T15:04", taken); err == nil {
+		n += ", aufgenommen am " + t.Format("02.01.2006 15:04") + " (laut Gerät)"
+	}
+	if r := strings.TrimSpace(remark); r != "" {
+		n = r + " – " + n
+	}
+	return n
 }
 
 // takeAppReading: anlegen, unverändert lassen oder den eigenen Stand berichtigen.
