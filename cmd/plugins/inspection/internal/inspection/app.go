@@ -72,7 +72,8 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 		stand[c.key] = rows
 	}
 	res, err := m.db.Query(ctx, `SELECT p.protocol_id, p.protocol_type, COALESCE(t.name, p.protocol_type), p.title, p.protocol_date, p.object_id, COALESCE(p.partner_id, ''),
-		COALESCE(p.note, ''), COALESCE(p.app_version, ''), COALESCE(p.photo_last, 0), COALESCE(t.photo_doc_type, '') FROM inspection__protocol p
+		COALESCE(p.note, ''), COALESCE(p.app_version, ''), COALESCE(p.photo_last, 0), COALESCE(t.photo_doc_type, ''),
+		COALESCE(p.contract_id, ''), COALESCE(p.place, ''), COALESCE(t.intro, ''), COALESCE(t.closing, '') FROM inspection__protocol p
 		LEFT JOIN inspection__protocol_type t ON t.company_code = p.company_code AND t.code = p.protocol_type
 		WHERE p.company_code = ? AND p.status = ? ORDER BY p.protocol_date, p.protocol_id`, cc, statusOpen)
 	if err != nil {
@@ -85,6 +86,23 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 			"bemerkungen": crud.Str(r[7]), "uebernommen": crud.Str(r[8]), "foto_nr": toInt(r[9]), "foto": crud.Str(r[10]) != ""}
 		if n := m.partnerName(ctx, crud.Str(r[6])); n != "" {
 			p["mieter"] = n
+		}
+		// nur für den Ausdruck aus der App (seit 0.3.1)
+		kopf := []any{}
+		if n, _ := m.rentObject(ctx, cc, crud.Str(r[5])); n != "" {
+			kopf = append(kopf, []string{"Mietobjekt", n})
+		}
+		if c := crud.Str(r[11]); c != "" {
+			if ci, err := m.contract(ctx, cc, c); err == nil {
+				c = strings.TrimSpace(c + " " + ci.Designation)
+			}
+			kopf = append(kopf, []string{"Vertrag", c})
+		}
+		p["kopf"] = kopf
+		for i, k := range []string{"ort", "einleitung", "schluss"} {
+			if v := crud.Str(r[12+i]); v != "" {
+				p[k] = v
+			}
 		}
 		for _, l := range []struct {
 			key, sql string
@@ -99,10 +117,10 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 			{"pruefpunkte", `SELECT item_code, name, kind, hint, value, note FROM inspection__check
 				WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, item_code`,
 				[]string{"code", "name", "art", "hinweis", "wert", "bemerkung"}},
-			{"teilnehmer", `SELECT x.line_no, x.name, COALESCE(r.name, x.role), x.present FROM inspection__participant x
+			{"teilnehmer", `SELECT x.line_no, x.name, COALESCE(r.name, x.role), x.present, x.signs, x.note FROM inspection__participant x
 				LEFT JOIN inspection__participant_role r ON r.company_code = x.company_code AND r.code = x.role
 				WHERE x.company_code = ? AND x.protocol_id = ? ORDER BY x.line_no`,
-				[]string{"zeile", "name", "rolle", "anwesend"}},
+				[]string{"zeile", "name", "rolle", "anwesend", "unterschreibt", "hinweis"}},
 			{"maengel", `SELECT line_no, app_id, item_line, room_name, component_name, category, text_code, text, responsible, due_on, note, photos FROM inspection__defect
 				WHERE company_code = ? AND protocol_id = ? ORDER BY line_no`,
 				[]string{"nr", "id", "zeile", "raum", "bauteil", "kategorie", "baustein", "text", "verantwortung", "frist", "intern", "fotos"}},
@@ -146,7 +164,7 @@ func (m *Module) appRows(ctx context.Context, q string, names []string, args ...
 		row := map[string]any{}
 		for i, n := range names {
 			switch n {
-			case "mangel", "rest", "anwesend":
+			case "mangel", "rest", "anwesend", "unterschreibt":
 				row[n] = crud.AsBool(r[i])
 			default:
 				if b, ok := r[i].([]byte); ok {
