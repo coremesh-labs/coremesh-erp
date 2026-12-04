@@ -11,10 +11,10 @@
          blank, company {code, name, partner {name, …}}, object {id, label},
          contract {id, designation, tenant}, participants [{role, name, present, note}],
          signers [{role, name}], rooms [{name, items [{component, description,
-         condition, remark, defect}]}], meters [{designation, meter_number, location,
+         condition, remark, defect, photos}]}], meters [{designation, meter_number, location,
          unit, last_value, last_read_on, value, note}], checks [{name, kind (CHECK,
          COUNT, TEXT), hint, value, note}], defects [{no, room, component,
-         condition, remark (Text), responsible, due}]. */ ->>
+         condition, remark (Text), responsible, due, photos}]. */ ->>
 << define "preamble" >>
 \usepackage{longtable}
 \usepackage{lastpage}
@@ -68,7 +68,7 @@ Mietobjekt & << tex .object.label >> & Vermieter & << with .company.partner >><<
 {\small\begin{longtable}{@{}p{0.17\textwidth} p{0.25\textwidth} p{0.2\textwidth} p{0.3\textwidth}@{}}
 \toprule Bauteil & Beschreibung & Zustand & Feststellung \\ \midrule\endhead
 << range . >>\multicolumn{4}{@{}l}{\textbf{<< tex .name >>}} \\*
-<< range .items >><< with .component >><< tex . >><< else >>allgemein<< end >> & << tex .description >> & << tex .condition >> & << if .defect >>\textbf{Mangel} << end >><< tex .remark >><< if $.blank >> \\[3ex] \hline<< else >> \\<< end >>
+<< range .items >><< with .component >><< tex . >><< else >>allgemein<< end >> & << tex .description >> & << tex .condition >> & << if .defect >>\textbf{Mangel} << end >><< tex .remark >><< with .photos >> {\footnotesize(Foto << tex . >>)}<< end >><< if $.blank >> \\[3ex] \hline<< else >> \\<< end >>
 << end >>\midrule
 << end >>\end{longtable}}
 << else >><< if .blank >>
@@ -82,7 +82,7 @@ Mietobjekt & << tex .object.label >> & Vermieter & << with .company.partner >><<
 \section*{Zählerstände}
 {\small\begin{longtable}{@{}p{0.26\textwidth} p{0.14\textwidth} p{0.2\textwidth} r r@{}}
 \toprule Zähler & Nummer & Lage & letzter Stand & Stand \\ \midrule\endhead
-<< range . >><< tex .designation >> & << tex .meter_number >> & << tex .location >> & << with .last_value >><< tex . >><< end >><< with .last_read_on >> {\footnotesize(<< fmtDate . >>)}<< end >> & << if $.blank >>\rule{2.4cm}{0.4pt}<< else >><< tex .value >><< end >> << tex .unit >><< if $.blank >> \\[3ex]<< else >> \\<< end >>
+<< range . >><< tex .designation >> & << tex .meter_number >> & << tex .location >> & << with .last_value >><< tex . >><< end >><< with .last_read_on >> {\footnotesize(<< fmtDate . >>)}<< end >> & << if $.blank >>\rule{2.4cm}{0.4pt}<< else if .value >><< tex .value >><< else >>{\footnotesize << tex .note >>}<< end >><< if or $.blank .value >> << tex .unit >><< end >><< if $.blank >> \\[3ex]<< else >> \\<< end >>
 << end >>\bottomrule
 \end{longtable}}
 << end >><< end >>
@@ -98,7 +98,7 @@ Mietobjekt & << tex .object.label >> & Vermieter & << with .company.partner >><<
 \section*{Mängel}
 {\small\begin{longtable}{@{}r p{0.2\textwidth} p{0.38\textwidth} p{0.17\textwidth} l@{}}
 \toprule Nr. & Raum / Bauteil & Mangel & Verantwortung & Frist \\ \midrule\endhead
-<< range . >><< .no >> & << tex .room >><< with .component >>, << tex . >><< end >> & << with .condition >><< tex . >> << end >><< texLines .remark >> & << with .responsible >><< tex . >><< end >> & << with .due >><< fmtDate . >><< end >> \\
+<< range . >><< .no >> & << tex .room >><< with .component >>, << tex . >><< end >> & << with .condition >><< tex . >> << end >><< texLines .remark >><< with .photos >> {\footnotesize(Foto << tex . >>)}<< end >> & << with .responsible >><< tex . >><< end >> & << with .due >><< fmtDate . >><< end >> \\
 << end >>\bottomrule
 \end{longtable}}
 << end >><< end >>

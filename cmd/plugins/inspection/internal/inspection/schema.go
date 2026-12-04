@@ -22,7 +22,7 @@ type catalogTable struct {
 var catalogTables = []catalogTable{
 	{Table: "protocol_type", Object: "InspectionType", Title: "Protokollarten", Extra: `
   # Kürzel der Protokollnummern (z. B. UE → UE-2026-0001)
-  column "id_prefix" { type = text }` + optional("reading_type", "contract_types", "template", "doc_type", "defect_process_type", "intro", "closing") + `
+  column "id_prefix" { type = text }` + optional("reading_type", "contract_types", "template", "doc_type", "defect_process_type", "intro", "closing", "photo_doc_type", "file_account") + `
   column "with_rooms" {
     type    = boolean
     default = true
@@ -34,6 +34,11 @@ var catalogTables = []catalogTable{
 	{Table: "condition", Object: "InspectionCondition", Title: "Zustände", Extra: `
   # Mangel: kommt in die Mängelliste und in den Vorgang
   column "is_defect" {
+    type    = boolean
+    default = false
+  }
+  # App: Knopf „Rest …“ setzt diesen Zustand bei allen noch offenen Bauteilen eines Raums
+  column "is_rest" {
     type    = boolean
     default = false
   }`},
@@ -146,7 +151,12 @@ table "inspection__protocol" {
   column "status" {
     type    = text
     default = "OPEN"
-  }` + optional("contract_id", "partner_id", "title", "place", "note", "document", "process_id", "done_at", "done_by", "changed_at", "changed_by") + `
+  }` + optional("contract_id", "partner_id", "title", "place", "note", "document", "process_id", "done_at", "done_by", "changed_at", "changed_by", "app_version", "app_by") + `
+  # höchste Nummer der Fotos aus der App
+  column "photo_last" {
+    type = bigint
+    null = true
+  }
   primary_key { columns = [column.company_code, column.protocol_id] }
 }
 ` + child("participant", "column.line_no", `
@@ -162,7 +172,7 @@ table "inspection__protocol" {
     default = true
   }`) + child("item", "column.line_no", `
   column "line_no"   { type = bigint }
-  column "room_name" { type = text }`+optional("room_no", "component_type", "component_name", "description", "condition", "remark")+sortOrder+`
+  column "room_name" { type = text }`+optional("room_no", "component_type", "component_name", "description", "condition", "remark", "photos")+sortOrder+`
   column "is_defect" {
     type    = boolean
     default = false
@@ -178,7 +188,7 @@ table "inspection__protocol" {
   column "due_on" {
     type = date
     null = true
-  }`+optional("component_name", "category", "text_code", "responsible", "note")) + child("check", "column.item_code", `
+  }`+optional("component_name", "category", "text_code", "responsible", "note", "photos", "app_id")) + child("check", "column.item_code", `
   column "item_code" { type = text }
   column "name"      { type = text }
   column "kind" {
@@ -187,7 +197,7 @@ table "inspection__protocol" {
   }`+optional("value", "hint", "note")+sortOrder) + child("meter", "column.point_id, column.register_code", `
   column "point_id"      { type = text }
   column "register_code" { type = text }
-  column "designation"   { type = text }`+optional("equipment_id", "meter_number", "location", "unit", "last_read_on", "note")+optNum("last_value", "value")+sortOrder+`
+  column "designation"   { type = text }`+optional("equipment_id", "meter_number", "location", "unit", "last_read_on", "note", "photos")+optNum("last_value", "value")+sortOrder+`
   column "reading_written" {
     type    = boolean
     default = false

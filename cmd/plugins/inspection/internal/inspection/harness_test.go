@@ -28,6 +28,7 @@ type testHost struct {
 	lists   map[string][]map[string]any
 	// Aufrufe anderer Module (Attrappe)
 	readings, processes, steps, rendered, stored []map[string]any
+	dmsObjects                                   []any
 	points                                       []any
 }
 
@@ -125,6 +126,14 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"job_number": "J1"}}, nil
 	case "Template.get":
 		return sdk.Response{Payload: map[string]any{"status": "DONE", "file_name": "Protokoll.pdf", "content_type": "application/pdf", "content": "JVBERg=="}}, nil
+	case "DmsDocType.get":
+		return sdk.Response{Payload: map[string]any{"code": p["id"], "category": "OBJECT"}}, nil
+	case "DmsCategoryObject.list":
+		return sdk.Response{Payload: map[string]any{"items": h.dmsObjects}}, nil
+	case "DmsCategoryObject.create":
+		d, _ := p["data"].(map[string]any)
+		h.dmsObjects = append(h.dmsObjects, d)
+		return sdk.Response{Payload: d}, nil
 	case "DmsDocument.store":
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": "D1", "name": "1000-BP-0001"}}, nil

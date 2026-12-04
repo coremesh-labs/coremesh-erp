@@ -38,6 +38,7 @@ func (m *Module) defect() *crud.Entity {
 		{Key: "text", Label: "Beschreibung des Mangels", Help: "Leer = Text des Bausteins. Stellen mit „…“ vor dem Abschluss ausfüllen", Short: "Mangel", Type: tArea, Listable: true, Wide: true},
 		{Key: "responsible", Label: "Verantwortung", Help: "Leer = laut Textbaustein", Short: "Verantwortung", Type: tText, Listable: true, Lookup: catalogLookup("InspectionResponsible")},
 		{Key: "due_on", Label: "Frist", Help: "Leer = Datum des Protokolls und die Tage laut Textbaustein, sonst laut Verantwortung", Short: "Frist", Type: tDate, Listable: true},
+		{Key: "photos", Label: "Fotos (Nummern)", Help: "Nummern der Fotos aus der App, durch Komma. Sie stehen so im Protokoll; die Bilder liegen unter „Fotos und Dokumente“", Short: "Fotos", Type: tText},
 		{Key: "note", Label: "Interne Bemerkung", Help: "Steht nicht im Protokoll, aber im Vorgang", Short: "Intern", Type: tArea},
 	}, m.checkDefect)
 	e.Search = []string{"text", "room_name", "component_name"}
@@ -102,7 +103,7 @@ func (m *Module) checkDefect(ctx context.Context, rec, old crud.Record) error {
 	if tx == nil && crud.Str(rec["text_code"]) != "" {
 		return crud.Invalid("Textbaustein %q gibt es nicht – Einstellungen → Textbausteine für Mängel", crud.Str(rec["text_code"]))
 	}
-	if old != nil && changed("text_code") {
+	if old != nil && changed("text_code") && !fromApp(ctx) {
 		prev, err := m.defectText(ctx, cc, crud.Str(old["text_code"]))
 		if err != nil {
 			return err
@@ -129,7 +130,7 @@ func (m *Module) checkDefect(ctx context.Context, rec, old crud.Record) error {
 		if crud.Str(rec["category"]) == "" {
 			rec["category"] = tx.category
 		}
-		if crud.Str(rec["responsible"]) == "" {
+		if crud.Str(rec["responsible"]) == "" && !fromApp(ctx) {
 			rec["responsible"] = nilIfEmpty(tx.responsible)
 		}
 	}
@@ -165,7 +166,7 @@ func (m *Module) checkDefect(ctx context.Context, rec, old crud.Record) error {
 	}
 	day = date(day)
 	due := trim("due_on")
-	if due == "" && days != nil && (old == nil || changed("responsible") || changed("text_code")) {
+	if due == "" && days != nil && !fromApp(ctx) && (old == nil || changed("responsible") || changed("text_code")) {
 		if t, err := time.Parse("2006-01-02", day); err == nil {
 			due = t.AddDate(0, 0, int(toInt(days))).Format("2006-01-02")
 		}
@@ -184,9 +185,9 @@ func (m *Module) checkDefect(ctx context.Context, rec, old crud.Record) error {
 
 // defectRow: Mangel für Druck und Vorgang.
 type defectRow struct {
-	no                                                       int
-	room, component, condition, text, responsible, due, note string
-	track                                                    bool // im Vorgang verfolgen
+	no                                                               int
+	room, component, condition, text, responsible, due, note, photos string
+	track                                                            bool // im Vorgang verfolgen
 }
 
 func (d defectRow) place() string {
@@ -203,6 +204,9 @@ func (d defectRow) line() string {
 		what = strings.TrimSuffix(d.condition+" – "+d.text, " – ")
 	}
 	s := d.place() + ": " + what
+	if d.photos != "" {
+		s += " [Foto " + d.photos + "]"
+	}
 	var who []string
 	if d.responsible != "" {
 		who = append(who, d.responsible)
@@ -220,7 +224,7 @@ func (d defectRow) line() string {
 // erfasst ist – sie gehen ohne Verantwortung und Frist mit.
 func (m *Module) defectRows(ctx context.Context, p *protocolRec) ([]defectRow, error) {
 	res, err := m.db.Query(ctx, `SELECT d.room_name, COALESCE(d.component_name, ''), d.text, COALESCE(r.name, d.responsible, ''), COALESCE(d.due_on, ''), COALESCE(d.note, ''),
-		COALESCE(r.with_process, ?), d.item_line FROM inspection__defect d
+		COALESCE(r.with_process, ?), d.item_line, COALESCE(d.photos, '') FROM inspection__defect d
 		LEFT JOIN inspection__responsible r ON r.company_code = d.company_code AND r.code = d.responsible
 		WHERE d.company_code = ? AND d.protocol_id = ? ORDER BY d.line_no`, true, p.cc, p.id)
 	if err != nil {
@@ -230,12 +234,12 @@ func (m *Module) defectRows(ctx context.Context, p *protocolRec) ([]defectRow, e
 	covered := map[int64]bool{}
 	for _, r := range res.Rows {
 		out = append(out, defectRow{no: len(out) + 1, room: crud.Str(r[0]), component: crud.Str(r[1]), text: crud.Str(r[2]),
-			responsible: crud.Str(r[3]), due: date(r[4]), note: crud.Str(r[5]), track: crud.AsBool(r[6])})
+			responsible: crud.Str(r[3]), due: date(r[4]), note: crud.Str(r[5]), track: crud.AsBool(r[6]), photos: crud.Str(r[8])})
 		if r[7] != nil {
 			covered[toInt(r[7])] = true
 		}
 	}
-	items, err := m.db.Query(ctx, `SELECT i.line_no, i.room_name, COALESCE(i.component_name, ''), COALESCE(c.name, ''), COALESCE(i.remark, '')
+	items, err := m.db.Query(ctx, `SELECT i.line_no, i.room_name, COALESCE(i.component_name, ''), COALESCE(c.name, ''), COALESCE(i.remark, ''), COALESCE(i.photos, '')
 		FROM inspection__item i LEFT JOIN inspection__condition c ON c.company_code = i.company_code AND c.code = i.condition
 		WHERE i.company_code = ? AND i.protocol_id = ? AND i.is_defect = ? ORDER BY i.sort_order, i.line_no`, p.cc, p.id, true)
 	if err != nil {
@@ -243,7 +247,7 @@ func (m *Module) defectRows(ctx context.Context, p *protocolRec) ([]defectRow, e
 	}
 	for _, r := range items.Rows {
 		if !covered[toInt(r[0])] {
-			out = append(out, defectRow{no: len(out) + 1, room: crud.Str(r[1]), component: crud.Str(r[2]), condition: crud.Str(r[3]), text: crud.Str(r[4]), track: true})
+			out = append(out, defectRow{no: len(out) + 1, room: crud.Str(r[1]), component: crud.Str(r[2]), condition: crud.Str(r[3]), text: crud.Str(r[4]), photos: crud.Str(r[5]), track: true})
 		}
 	}
 	return out, nil

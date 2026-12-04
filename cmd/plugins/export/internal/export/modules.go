@@ -63,6 +63,11 @@ var bundledMelden []byte
 //go:embed bundled/ablesen.zip
 var bundledAblesen []byte
 
+// seit 0.24.0: Modul „Übergabe“ (Protokolle vor Ort erfassen, inspection ab 0.3.0)
+//
+//go:embed bundled/uebergabe.zip
+var bundledUebergabe []byte
+
 //go:embed bundled/app.zip
 var bundledApp []byte
 
@@ -76,7 +81,8 @@ var bundledModules = []struct {
 }{{bundledExplorer, true, nil}, {bundledVorgang, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
 	{bundledMieter, false, []string{"MIETER"}}, {bundledAushang, false, []string{"MIETER"}},
 	{bundledMelden, false, []string{"MIETER", "HANDWERKER", "BEIRAT", "EIGENTUEMER"}},
-	{bundledAblesen, false, []string{"VERWALTUNG", "ABLESER"}}}
+	{bundledAblesen, false, []string{"VERWALTUNG", "ABLESER"}},
+	{bundledUebergabe, false, []string{"VERWALTUNG"}}}
 
 const (
 	moduleObject       = "ExportModule"

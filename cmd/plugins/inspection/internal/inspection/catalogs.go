@@ -56,11 +56,15 @@ func (m *Module) catalogEntity(c catalogTable) *crud.Entity {
 			crud.Field{Key: "reading_type", Label: "Ableseart der Zählerstände beim Abschluss", Help: "Z. B. HANDOVER; leer = nicht buchen", Short: "Ableseart", Type: tText, Lookup: &metamodel.Lookup{Object: "TechReadingType", ValueField: "code", LabelFields: []string{"name"}, Filters: map[string]string{"company_code": "company_code"}}},
 			crud.Field{Key: "template", Label: "Vorlage", Help: "Code|Sprache, Verwendung PROTOCOL_SHEET; leer = erste der Verwendung", Short: "Vorlage", Type: tText},
 			crud.Field{Key: "doc_type", Label: "Dokumentart im DMS", Help: "Z. B. REPORT; leer = nicht ablegen", Short: "Dokumentart", Type: tText, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
+			crud.Field{Key: "photo_doc_type", Label: "Dokumentart für Fotos der App", Help: "Leer = die App bietet keine Fotos an", Short: "Fotos als", Type: tText, Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
+			crud.Field{Key: "file_account", Label: "Ablage", Help: "Ablage im Aktenplan für Protokoll und Fotos. Leer = Ablage der Dokumentart", Type: tText,
+				Lookup: &metamodel.Lookup{Object: "DmsFileAccountCompany", ValueField: "number", LabelFields: []string{"name"}, Filters: ccFilter}},
 			crud.Field{Key: "defect_process_type", Label: "Vorgangsart für Mängel", Help: "Z. B. SCHADEN; leer = kein Vorgang", Short: "Mängel als", Type: tText},
 			crud.Field{Key: "intro", Label: "Einleitung im Protokoll", Type: tArea},
 			crud.Field{Key: "closing", Label: "Schluss vor den Unterschriften", Type: tArea})
 	case "condition":
-		fields = append(fields, crud.Field{Key: "is_defect", Label: "Mangel", Help: "Mängelliste, Vorgang", Short: "Mangel", Type: tBool, Listable: true})
+		fields = append(fields, crud.Field{Key: "is_defect", Label: "Mangel", Help: "Mängelliste, Vorgang", Short: "Mangel", Type: tBool, Listable: true},
+			crud.Field{Key: "is_rest", Label: "Vorschlag für den Rest", Help: "In der App setzt ein Knopf je Raum alle noch offenen Bauteile auf diesen Zustand", Short: "Rest", Type: tBool, Listable: true})
 	case "checklist_item":
 		fields = append(fields,
 			crud.Field{Key: "kind", Label: "Erfassung", Type: tSel, Listable: true, Options: kindOptions},
@@ -143,7 +147,7 @@ func (m *Module) checkCatalog(ctx context.Context, table string, rec, old crud.R
 			return crud.Invalid("Kürzel %q: 1–4 Buchstaben", p)
 		}
 		rec["id_prefix"] = p
-		for _, k := range []string{"reading_type", "doc_type", "defect_process_type"} {
+		for _, k := range []string{"reading_type", "doc_type", "photo_doc_type", "defect_process_type"} {
 			rec[k] = nilIfEmpty(trimUpper(rec[k]))
 		}
 		rec["contract_types"] = nilIfEmpty(strings.Join(splitCodes(crud.Str(rec["contract_types"])), ","))
@@ -243,7 +247,7 @@ var catalogDefaults = map[string][]map[string]any{
 			"intro": "Bei der Begehung wurde folgender Zustand festgestellt."},
 	},
 	"condition": {
-		{"code": "OK", "name": "in Ordnung"},
+		{"code": "OK", "name": "in Ordnung", "is_rest": true},
 		{"code": "USED", "name": "Gebrauchsspuren"},
 		{"code": "DIRTY", "name": "verschmutzt", "is_defect": true},
 		{"code": "DEFECT", "name": "beschädigt / defekt", "is_defect": true},
@@ -334,7 +338,7 @@ var catalogDefaults = map[string][]map[string]any{
 
 // catalogColumns: Zusatzspalten der Vorschlagswerte.
 var catalogColumns = []string{"code", "name", "id_prefix", "contract_types", "reading_type", "template", "doc_type", "defect_process_type",
-	"with_rooms", "with_meters", "intro", "closing", "is_defect", "kind", "protocol_types", "hint", "source", "signs",
+	"with_rooms", "with_meters", "intro", "closing", "is_defect", "is_rest", "kind", "protocol_types", "hint", "source", "signs",
 	"component_types", "with_process", "category", "text", "responsible", "due_days"}
 
 type setupKey struct{}

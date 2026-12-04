@@ -322,7 +322,7 @@ func (m *Module) printAction(ctx context.Context, req sdk.Request) (sdk.Response
 	}
 	if final {
 		if missing := data["missing"].([]string); len(missing) > 0 {
-			return sdk.Response{}, crud.Invalid("Zählerstand fehlt: %s – eintragen oder die Zeile löschen", strings.Join(missing, ", "))
+			return sdk.Response{}, crud.Invalid("Zählerstand fehlt: %s – eintragen, als Bemerkung den Grund nennen oder die Zeile löschen", strings.Join(missing, ", "))
 		}
 		if gaps := openGaps(defects); len(gaps) > 0 {
 			return sdk.Response{}, crud.Invalid("Im Text steht noch eine Lücke „…“: %s", strings.Join(gaps, ", "))
@@ -365,24 +365,9 @@ func (m *Module) printAction(ctx context.Context, req sdk.Request) (sdk.Response
 	// 2. PDF ins DMS
 	document := p.document
 	if t.docType != "" && document == "" {
-		refs := []any{map[string]any{"object": "InspectionProtocol", "key": p.cc + "|" + p.id}, map[string]any{"object": "RentObject", "key": p.cc + "|" + p.object}}
-		if p.contract != "" {
-			refs = append(refs, map[string]any{"object": "Contract", "key": p.cc + "|" + p.contract})
-		}
-		resp, err := m.services.Call(ctx, "DmsDocument", "store", map[string]any{"company_code": p.cc, "content": file.Content,
-			"file_name": p.id + ".pdf", "content_type": "application/pdf", "doc_type": t.docType, "doc_date": p.day,
-			"title": p.title, "partner_id": p.partner, "refs": refs})
-		if err != nil {
+		var err error
+		if document, err = m.store(ctx, p, t, t.docType, map[string]any{"content": file.Content, "file_name": p.id + ".pdf", "content_type": "application/pdf", "title": p.title}); err != nil {
 			return sdk.Response{}, crud.Invalid("Ablage im DMS: %v", err)
-		}
-		var d struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		}
-		_ = sdk.Decode(resp.Payload, &d)
-		document = d.Name
-		if document == "" {
-			document = d.ID
 		}
 		// sofort merken: scheitert der Rest, legt der zweite Abschluss nichts doppelt ab
 		if _, err := m.db.Exec(ctx, "UPDATE inspection__protocol SET document = ? WHERE company_code = ? AND protocol_id = ?", nilIfEmpty(document), p.cc, p.id); err != nil {
@@ -474,7 +459,7 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 	}
 	data["participants"], data["signers"] = participants, signers
 	// Räume
-	items, err := m.db.Query(ctx, `SELECT i.room_name, COALESCE(i.component_name, ''), COALESCE(i.description, ''), COALESCE(c.name, ''), COALESCE(i.remark, ''), i.is_defect
+	items, err := m.db.Query(ctx, `SELECT i.room_name, COALESCE(i.component_name, ''), COALESCE(i.description, ''), COALESCE(c.name, ''), COALESCE(i.remark, ''), i.is_defect, COALESCE(i.photos, '')
 		FROM inspection__item i LEFT JOIN inspection__condition c ON c.company_code = i.company_code AND c.code = i.condition
 		WHERE i.company_code = ? AND i.protocol_id = ? ORDER BY i.sort_order, i.line_no`, p.cc, p.id)
 	if err != nil {
@@ -491,6 +476,9 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		it := map[string]any{"component": crud.Str(r[1]), "description": crud.Str(r[2])}
 		if !blank {
 			it["condition"], it["remark"], it["defect"] = crud.Str(r[3]), crud.Str(r[4]), crud.AsBool(r[5])
+			if ph := crud.Str(r[6]); ph != "" {
+				it["photos"] = ph
+			}
 		}
 		cur["items"] = append(cur["items"].([]any), it)
 	}
@@ -502,13 +490,13 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		}
 		var rows []any
 		for _, d := range defects {
-			rows = append(rows, map[string]any{"no": d.no, "room": d.room, "component": d.component, "condition": d.condition, "remark": d.text,
+			rows = append(rows, map[string]any{"no": d.no, "room": d.room, "component": d.component, "condition": d.condition, "remark": d.text, "photos": d.photos,
 				"responsible": d.responsible, "due": d.due})
 		}
 		data["defects"] = rows
 	}
 	// Zähler
-	ms, err := m.db.Query(ctx, `SELECT designation, COALESCE(meter_number, ''), COALESCE(location, ''), COALESCE(unit, ''), last_value, COALESCE(last_read_on, ''), value, COALESCE(note, '')
+	ms, err := m.db.Query(ctx, `SELECT designation, COALESCE(meter_number, ''), COALESCE(location, ''), COALESCE(unit, ''), last_value, COALESCE(last_read_on, ''), value, COALESCE(note, ''), COALESCE(photos, '')
 		FROM inspection__meter WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, point_id, register_code`, p.cc, p.id)
 	if err != nil {
 		return nil, nil, err
@@ -523,10 +511,10 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		if !blank {
 			if r[6] != nil {
 				e["value"] = numberDE(toFloat(r[6]))
-			} else {
+			} else if strings.TrimSpace(crud.Str(r[7])) == "" {
 				missing = append(missing, crud.Str(r[0]))
 			}
-			e["note"] = crud.Str(r[7])
+			e["note"], e["photos"] = crud.Str(r[7]), crud.Str(r[8])
 		}
 		meters = append(meters, e)
 	}
