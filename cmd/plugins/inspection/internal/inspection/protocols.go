@@ -9,6 +9,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 // Status eines Protokolls: offen (wird erfasst) oder abgeschlossen (gedruckt,
@@ -48,6 +49,8 @@ func (m *Module) protocol() *crud.Entity {
 			{Key: "process_id", Label: "Vorgang zu den Mängeln", Short: "Vorgang", Type: tText, ReadOnly: true, Group: "Abschluss", Lookup: &metamodel.Lookup{Object: "Process", ValueField: "process_id", LabelFields: []string{"short_name", "subject"}, Filters: map[string]string{"company_code": "company_code"}}},
 			{Key: "done_at", Label: "Abgeschlossen am", Type: tText, ReadOnly: true, Group: "Abschluss"},
 			{Key: "done_by", Label: "Abgeschlossen von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser, Group: "Abschluss"},
+			{Key: "app_by", Label: "Zuletzt aus der App von", Type: tText, ReadOnly: true, Group: "App"},
+			{Key: "app_version", Label: "Stand aus der App", Help: "Zeitpunkt laut Gerät", Type: tText, ReadOnly: true, Group: "App"},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
 			{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
 			{Key: "pr_mode", Label: "Druck", Type: tSel, ActionOnly: true, Options: printModes},
@@ -57,6 +60,8 @@ func (m *Module) protocol() *crud.Entity {
 				Match: match(), Columns: []string{"role", "name", "present", "signs"}}},
 			{Key: "raeume", Title: "Räume und Bauteile", Relation: &metamodel.Relation{Object: "InspectionItem", ForeignKey: "protocol_id",
 				Match: match(), Columns: []string{"room_name", "component_name", "description", "condition", "remark"}}},
+			{Key: "maengel", Title: "Mängel", Relation: &metamodel.Relation{Object: "InspectionDefect", ForeignKey: "protocol_id",
+				Match: match(), Columns: []string{"line_no", "room_name", "component_name", "text", "responsible", "due_on"}}},
 			{Key: "zaehler", Title: "Zählerstände", Relation: &metamodel.Relation{Object: "InspectionMeter", ForeignKey: "protocol_id",
 				Match: match(), Columns: []string{"designation", "meter_number", "location", "last_value", "value"}}},
 			{Key: "pruefliste", Title: "Schlüssel und Prüfliste", Relation: &metamodel.Relation{Object: "InspectionCheck", ForeignKey: "protocol_id",
@@ -69,6 +74,8 @@ func (m *Module) protocol() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "delete", Label: "Löschen", Record: true,
 				Confirm: "Offenes Protokoll mit allen Zeilen endgültig löschen?"}, Handle: m.deleteProtocol},
 		},
+		// Aufrufe des Exports für das Modul „Übergabe“ der App (app.go)
+		Routes:      map[string]module.HandlerFunc{"appRound": m.appRoundAction, "appProtocol": m.appProtocolAction, "appPhoto": m.appPhotoAction, "appFollowUp": m.appFollowUpAction},
 		Access:      access(),
 		CheckRecord: checkWrite("InspectionProtocol"),
 		Prepare:     m.prepareProtocol,
@@ -171,13 +178,14 @@ func (m *Module) checkProtocol(ctx context.Context, rec, old crud.Record) error 
 
 type protocolType struct {
 	code, name, prefix, readingType, template, docType, defectType, intro, closing string
+	photoType, fileAccount                                                         string
 	contractTypes                                                                  []string
 	withRooms, withMeters                                                          bool
 }
 
 func (m *Module) protocolType(ctx context.Context, cc, code string) (*protocolType, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, id_prefix, COALESCE(reading_type, ''), COALESCE(template, ''), COALESCE(doc_type, ''),
-		COALESCE(defect_process_type, ''), COALESCE(intro, ''), COALESCE(closing, ''), COALESCE(contract_types, ''), with_rooms, with_meters
+		COALESCE(defect_process_type, ''), COALESCE(intro, ''), COALESCE(closing, ''), COALESCE(contract_types, ''), with_rooms, with_meters, COALESCE(photo_doc_type, ''), COALESCE(file_account, '')
 		FROM inspection__protocol_type WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
 	if err != nil {
 		return nil, err
@@ -188,7 +196,7 @@ func (m *Module) protocolType(ctx context.Context, cc, code string) (*protocolTy
 	r := res.Rows[0]
 	s := func(i int) string { return crud.Str(r[i]) }
 	return &protocolType{code: s(0), name: s(1), prefix: s(2), readingType: s(3), template: s(4), docType: s(5), defectType: s(6),
-		intro: s(7), closing: s(8), contractTypes: splitCodes(s(9)), withRooms: crud.AsBool(r[10]), withMeters: crud.AsBool(r[11])}, nil
+		intro: s(7), closing: s(8), contractTypes: splitCodes(s(9)), withRooms: crud.AsBool(r[10]), withMeters: crud.AsBool(r[11]), photoType: s(12), fileAccount: s(13)}, nil
 }
 
 // rentObject: Bezeichnung des Mietobjekts (Modul realestate).
@@ -370,6 +378,7 @@ func (m *Module) item() *crud.Entity {
 		{Key: "condition", Label: "Zustand", Type: tText, Listable: true, Lookup: catalogLookup("InspectionCondition")},
 		{Key: "remark", Label: "Feststellung", Help: "Z. B. Kratzer an der Tür, Dübellöcher", Short: "Feststellung", Type: tText, Listable: true, Wide: true},
 		{Key: "is_defect", Label: "Mangel", Type: tBool, Listable: true, ReadOnly: true},
+		{Key: "photos", Label: "Fotos (Nummern)", Help: "Nummern der Fotos aus der App, durch Komma. Sie stehen so im Protokoll; die Bilder liegen unter „Fotos und Dokumente“", Short: "Fotos", Type: tText},
 		{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 	}, func(ctx context.Context, rec, old crud.Record) error {
 		cc, id := crud.Str(rec["company_code"]), crud.Str(rec["protocol_id"])
@@ -451,7 +460,8 @@ func (m *Module) meter() *crud.Entity {
 		{Key: "last_value", Label: "Letzter bekannter Stand", Short: "Letzter Stand", Type: tNum, Listable: true, ReadOnly: true},
 		{Key: "last_read_on", Label: "Letzte Ablesung am", Short: "Letzte am", Type: tDate, ReadOnly: true},
 		{Key: "value", Label: "Stand bei der Übergabe", Short: "Stand", Type: tNum, Listable: true},
-		{Key: "note", Label: "Bemerkung", Type: tText},
+		{Key: "note", Label: "Bemerkung", Help: "Ohne Stand: warum nicht abgelesen, z. B. „nicht zugänglich“. Dann lässt sich das Protokoll trotzdem abschließen", Short: "Bemerkung", Type: tText},
+		{Key: "photos", Label: "Fotos (Nummern)", Help: "Nummern der Fotos aus der App, durch Komma. Sie stehen so im Protokoll; die Bilder liegen unter „Fotos und Dokumente“", Short: "Fotos", Type: tText},
 		{Key: "reading_written", Label: "Als Ablesung gebucht", Short: "Gebucht", Type: tBool, ReadOnly: true, Listable: true},
 		{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
 	}, func(ctx context.Context, rec, old crud.Record) error {
@@ -517,7 +527,7 @@ func (m *Module) deleteProtocol(ctx context.Context, req sdk.Request) (sdk.Respo
 		return sdk.Response{}, err
 	}
 	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
-		for _, t := range []string{"participant", "item", "check", "meter", "protocol"} {
+		for _, t := range []string{"participant", "item", "defect", "check", "meter", "protocol"} {
 			if _, err := m.db.Exec(ctx, "DELETE FROM inspection__"+t+" WHERE company_code = ? AND protocol_id = ?", cc, id); err != nil {
 				return err
 			}

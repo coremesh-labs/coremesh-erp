@@ -322,7 +322,10 @@ func (m *Module) printAction(ctx context.Context, req sdk.Request) (sdk.Response
 	}
 	if final {
 		if missing := data["missing"].([]string); len(missing) > 0 {
-			return sdk.Response{}, crud.Invalid("Zählerstand fehlt: %s – eintragen oder die Zeile löschen", strings.Join(missing, ", "))
+			return sdk.Response{}, crud.Invalid("Zählerstand fehlt: %s – eintragen, als Bemerkung den Grund nennen oder die Zeile löschen", strings.Join(missing, ", "))
+		}
+		if gaps := openGaps(defects); len(gaps) > 0 {
+			return sdk.Response{}, crud.Invalid("Im Text steht noch eine Lücke „…“: %s", strings.Join(gaps, ", "))
 		}
 	}
 	tmpl := t.template
@@ -362,46 +365,28 @@ func (m *Module) printAction(ctx context.Context, req sdk.Request) (sdk.Response
 	// 2. PDF ins DMS
 	document := p.document
 	if t.docType != "" && document == "" {
-		refs := []any{map[string]any{"object": "InspectionProtocol", "key": p.cc + "|" + p.id}, map[string]any{"object": "RentObject", "key": p.cc + "|" + p.object}}
-		if p.contract != "" {
-			refs = append(refs, map[string]any{"object": "Contract", "key": p.cc + "|" + p.contract})
-		}
-		resp, err := m.services.Call(ctx, "DmsDocument", "store", map[string]any{"company_code": p.cc, "content": file.Content,
-			"file_name": p.id + ".pdf", "content_type": "application/pdf", "doc_type": t.docType, "doc_date": p.day,
-			"title": p.title, "partner_id": p.partner, "refs": refs})
-		if err != nil {
+		var err error
+		if document, err = m.store(ctx, p, t, t.docType, map[string]any{"content": file.Content, "file_name": p.id + ".pdf", "content_type": "application/pdf", "title": p.title}); err != nil {
 			return sdk.Response{}, crud.Invalid("Ablage im DMS: %v", err)
 		}
-		var d struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		}
-		_ = sdk.Decode(resp.Payload, &d)
-		document = d.Name
-		if document == "" {
-			document = d.ID
+		// sofort merken: scheitert der Rest, legt der zweite Abschluss nichts doppelt ab
+		if _, err := m.db.Exec(ctx, "UPDATE inspection__protocol SET document = ? WHERE company_code = ? AND protocol_id = ?", nilIfEmpty(document), p.cc, p.id); err != nil {
+			return sdk.Response{}, err
 		}
 		done = append(done, "im DMS abgelegt als "+document)
 	}
 	// 3. Mängel als Vorgang
-	process := p.process
-	if t.defectType != "" && len(defects) > 0 && process == "" {
-		desc := "Mängel laut " + t.name + " " + p.id + " vom " + germanDate(p.day) + ":\n- " + strings.Join(defects, "\n- ")
-		resp, err := m.services.Call(ctx, "Process", "create", map[string]any{"data": map[string]any{"company_code": p.cc, "process_type": t.defectType,
-			"subject": fmt.Sprintf("Mängel aus %s %s", t.name, p.id), "description": desc, "object_id": p.object,
-			"contract_id": nilIfEmpty(p.contract), "partner_id": nilIfEmpty(p.partner), "event_date": p.day}})
+	if t.defectType != "" && p.process == "" {
+		what, err := m.defectProcess(ctx, p, t, defects)
 		if err != nil {
-			return sdk.Response{}, crud.Invalid("Vorgang zu den Mängeln: %v", err)
+			return sdk.Response{}, err
 		}
-		var pr struct {
-			ID string `json:"process_id"`
+		if what != "" {
+			done = append(done, what)
 		}
-		_ = sdk.Decode(resp.Payload, &pr)
-		process = pr.ID
-		done = append(done, fmt.Sprintf("%d Mängel als Vorgang %s", len(defects), process))
 	}
 	if _, err := m.db.Exec(ctx, `UPDATE inspection__protocol SET status = ?, document = ?, process_id = ?, done_at = ?, done_by = ?, changed_at = ?, changed_by = ?
-		WHERE company_code = ? AND protocol_id = ?`, statusDone, nilIfEmpty(document), nilIfEmpty(process), now(), nilIfEmpty(sdk.CallFromContext(ctx).UserID),
+		WHERE company_code = ? AND protocol_id = ?`, statusDone, nilIfEmpty(document), nilIfEmpty(p.process), now(), nilIfEmpty(sdk.CallFromContext(ctx).UserID),
 		now(), nilIfEmpty(sdk.CallFromContext(ctx).UserID), p.cc, p.id); err != nil {
 		return sdk.Response{}, err
 	}
@@ -441,9 +426,9 @@ func (m *Module) writeReadings(ctx context.Context, p *protocolRec, t *protocolT
 	return n, nil
 }
 
-// sheetData: Daten inspection.protocol/1 und die Mängel als Text. blank: Formular
+// sheetData: Daten inspection.protocol/1 und die Mängel. blank: Formular
 // ohne Zustand, Feststellungen, Stände und Ergebnisse.
-func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType, blank bool) (map[string]any, []string, error) {
+func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType, blank bool) (map[string]any, []defectRow, error) {
 	obj, _ := m.rentObject(ctx, p.cc, p.object)
 	data := map[string]any{"format": sheetFormat, "protocol_id": p.id, "type": t.code, "type_name": t.name, "title": p.title,
 		"date": p.day, "place": p.place, "note": p.note, "intro": t.intro, "closing": t.closing, "blank": blank,
@@ -474,7 +459,7 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 	}
 	data["participants"], data["signers"] = participants, signers
 	// Räume
-	items, err := m.db.Query(ctx, `SELECT i.room_name, COALESCE(i.component_name, ''), COALESCE(i.description, ''), COALESCE(c.name, ''), COALESCE(i.remark, ''), i.is_defect
+	items, err := m.db.Query(ctx, `SELECT i.room_name, COALESCE(i.component_name, ''), COALESCE(i.description, ''), COALESCE(c.name, ''), COALESCE(i.remark, ''), i.is_defect, COALESCE(i.photos, '')
 		FROM inspection__item i LEFT JOIN inspection__condition c ON c.company_code = i.company_code AND c.code = i.condition
 		WHERE i.company_code = ? AND i.protocol_id = ? ORDER BY i.sort_order, i.line_no`, p.cc, p.id)
 	if err != nil {
@@ -482,8 +467,6 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 	}
 	var rooms []any
 	var cur map[string]any
-	var defects []string
-	var defectRows []any
 	for _, r := range items.Rows {
 		room := crud.Str(r[0])
 		if cur == nil || cur["name"] != room {
@@ -493,24 +476,27 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		it := map[string]any{"component": crud.Str(r[1]), "description": crud.Str(r[2])}
 		if !blank {
 			it["condition"], it["remark"], it["defect"] = crud.Str(r[3]), crud.Str(r[4]), crud.AsBool(r[5])
-			if crud.AsBool(r[5]) {
-				what := room
-				if c := crud.Str(r[1]); c != "" {
-					what += ", " + c
-				}
-				text := what + ": " + crud.Str(r[3])
-				if rm := crud.Str(r[4]); rm != "" {
-					text += " – " + rm
-				}
-				defects = append(defects, text)
-				defectRows = append(defectRows, map[string]any{"room": room, "component": crud.Str(r[1]), "condition": crud.Str(r[3]), "remark": crud.Str(r[4])})
+			if ph := crud.Str(r[6]); ph != "" {
+				it["photos"] = ph
 			}
 		}
 		cur["items"] = append(cur["items"].([]any), it)
 	}
-	data["rooms"], data["defects"] = rooms, defectRows
+	data["rooms"] = rooms
+	var defects []defectRow
+	if !blank {
+		if defects, err = m.defectRows(ctx, p); err != nil {
+			return nil, nil, err
+		}
+		var rows []any
+		for _, d := range defects {
+			rows = append(rows, map[string]any{"no": d.no, "room": d.room, "component": d.component, "condition": d.condition, "remark": d.text, "photos": d.photos,
+				"responsible": d.responsible, "due": d.due})
+		}
+		data["defects"] = rows
+	}
 	// Zähler
-	ms, err := m.db.Query(ctx, `SELECT designation, COALESCE(meter_number, ''), COALESCE(location, ''), COALESCE(unit, ''), last_value, COALESCE(last_read_on, ''), value, COALESCE(note, '')
+	ms, err := m.db.Query(ctx, `SELECT designation, COALESCE(meter_number, ''), COALESCE(location, ''), COALESCE(unit, ''), last_value, COALESCE(last_read_on, ''), value, COALESCE(note, ''), COALESCE(photos, '')
 		FROM inspection__meter WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, point_id, register_code`, p.cc, p.id)
 	if err != nil {
 		return nil, nil, err
@@ -525,10 +511,10 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		if !blank {
 			if r[6] != nil {
 				e["value"] = numberDE(toFloat(r[6]))
-			} else {
+			} else if strings.TrimSpace(crud.Str(r[7])) == "" {
 				missing = append(missing, crud.Str(r[0]))
 			}
-			e["note"] = crud.Str(r[7])
+			e["note"], e["photos"] = crud.Str(r[7]), crud.Str(r[8])
 		}
 		meters = append(meters, e)
 	}

@@ -97,6 +97,10 @@ var msgTypeDefaults = []map[string]any{
 	// seit 0.23.0: Modul „Ablesen“ – Zählerstände mit Fotos; der Stand ist die Zählerliste des Rundgangs
 	{"code": "ABLESUNG", "name": "Zählerablesung aus der App", "handler": "MeterReading.appReading", "follow_up": "MeterReading.appFollowUp",
 		"status_call": "MeterReading.appRound"},
+	// seit 0.24.0: Modul „Übergabe“ – Protokoll erfassen (der Stand sind die offenen Protokolle), Fotos einzeln
+	{"code": "UEBERGABE", "name": "Protokoll aus der App (Übergabe, Begehung)", "handler": "InspectionProtocol.appProtocol", "follow_up": "InspectionProtocol.appFollowUp",
+		"status_call": "InspectionProtocol.appRound"},
+	{"code": "UEBERGABE_FOTO", "name": "Foto zum Protokoll aus der App", "handler": "InspectionProtocol.appPhoto", "follow_up": "InspectionProtocol.appFollowUp"},
 }
 
 func (m *Module) messageType() *crud.Entity {

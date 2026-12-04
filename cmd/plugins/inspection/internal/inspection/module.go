@@ -8,6 +8,7 @@
 //     Raumbuch (Modul realestate), Zähler mit letztem Stand aus den technischen
 //     Objekten (Modul techobj), Mieter aus dem Vertrag, Prüfliste aus dem Katalog,
 //   - Zustand je Raum und Bauteil, Zählerstände, Prüfliste, Teilnehmer,
+//   - Mängel mit Textbausteinen nach Kategorie, Verantwortung und Frist (defects.go),
 //   - „Protokoll drucken …“: leeres Formular für die Begehung, Vorschau oder
 //     Abschluss – dann werden die Zählerstände als Ablesung gebucht, das PDF im
 //     DMS abgelegt und Mängel als Vorgang (Modul process) angelegt.
@@ -56,7 +57,7 @@ func New() *Module {
 }
 
 func (m *Module) entities() []*crud.Entity {
-	es := []*crud.Entity{m.protocol(), m.participant(), m.item(), m.check(), m.meter()}
+	es := []*crud.Entity{m.protocol(), m.participant(), m.item(), m.defect(), m.check(), m.meter()}
 	for _, e := range es {
 		m.withLabels(e)
 	}
@@ -70,7 +71,7 @@ func (m *Module) Descriptor() module.Descriptor {
 
 func (m *Module) RegisterRoutes(r *module.Router) {
 	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
-	r.Menu(metamodel.MenuPosition, "InspectionParticipant", "InspectionItem", "InspectionCheck", "InspectionMeter")
+	r.Menu(metamodel.MenuPosition, "InspectionParticipant", "InspectionItem", "InspectionDefect", "InspectionCheck", "InspectionMeter")
 	m.set.Register(r, "Protokolle")
 	r.Object(setupObject).Customizing().Handle("setupCompany", m.setupCompanyAction)
 	r.Command(metamodel.CommandDefinition{Name: "setup-company", Object: setupObject, Action: "setupCompany",
