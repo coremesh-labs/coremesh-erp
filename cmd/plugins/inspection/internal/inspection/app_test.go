@@ -36,6 +36,9 @@ func TestApp(t *testing.T) {
 	if p["mieter"] != "Margarete Gretchen" || p["foto"] != false || len(p["zeilen"].([]any)) != 4 || len(p["zaehler"].([]any)) != 1 || len(p["teilnehmer"].([]any)) != 2 {
 		t.Fatalf("Protokoll: %v", p)
 	}
+	if k := p["kopf"].([]any); len(k) != 2 || k[1].([]any)[0] != "Vertrag" || p["schluss"] == nil || p["teilnehmer"].([]any)[0].(map[string]any)["unterschreibt"] != true {
+		t.Fatalf("Angaben für den Druck: %v", p)
+	}
 	if d := p["maengel"].([]any)[0].(map[string]any); d["id"] != "z1" || d["raum"] != "Flur" || d["nr"] != nil {
 		t.Fatalf("Mangel: %v", d)
 	}

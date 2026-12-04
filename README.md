@@ -488,8 +488,8 @@ Wohnungsübergabe bei Ein- und Auszug und Begehungen, ohne Medienbruch zu Raumbu
   Katalogen stehen in der Startdatei (`appRound`); vor Ort wird ohne Netz erfasst. Nachricht
   `UEBERGABE` bringt nur das Berührte zurück (`appProtocol`, die neueste Fassung gilt), jedes
   Foto kommt einzeln als `UEBERGABE_FOTO` (`appPhoto`) mit der Dokumentart für Fotos und der
-  Ablage der Protokollart ins DMS, auch noch nach dem Abschluss. Abgeschlossen und gedruckt wird
-  im Programm.
+  Ablage der Protokollart ins DMS, auch noch nach dem Abschluss. Gedruckt wird vor Ort aus der
+  App (HTML, ohne Netz; seit 0.3.1), abgeschlossen im Programm.
 
 ## Verträge (`contract`)
 
