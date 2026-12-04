@@ -470,7 +470,8 @@ Wohnungsübergabe bei Ein- und Auszug und Begehungen, ohne Medienbruch zu Raumbu
   anlegen …“): **Formular für die Begehung** (leere Felder zum Ausfüllen vor Ort), **Vorschau**
   oder **Abschließen** – dann werden die Stände mit der Ableseart der Protokollart (HANDOVER) als
   Ablesung gebucht, das PDF mit der Dokumentart (REPORT) im DMS abgelegt (Bezug Protokoll,
-  Mietobjekt, Vertrag) und die Mängel als ein Vorgang der Vorgangsart (SCHADEN) angelegt. Ein
+  Mietobjekt, Vertrag) und die Mängel als ein Vorgang der Vorgangsart (SCHADEN) angelegt, je
+  Mangel ein Schritt mit seiner Frist – nur für Verantwortliche mit „Vorgang anlegen“. Ein
   abgeschlossenes Protokoll ist nicht mehr änderbar; das unterschriebene Exemplar kommt als Scan
   in die Dokumente.
 - Kataloge je Buchungskreis (Einstellungen): **Protokollarten** (Kürzel, Vertragsarten, Räume,
@@ -478,6 +479,17 @@ Wohnungsübergabe bei Ein- und Auszug und Begehungen, ohne Medienbruch zu Raumbu
   **Zustände**, **Prüfliste** (Erfassung, Protokollarten, Hinweis), **Rollen der Teilnehmer**
   (Vorschlag aus Vertrag oder Buchungskreis, unterschreibt). `console inspection:setup-company
   --company=…` ergänzt fehlende Vorschlagswerte.
+- **Mängel** (`InspectionDefect`, seit 0.3.0): Raum und Bauteil, Beschreibung, Verantwortung,
+  Frist und interne Bemerkung (nicht im Druck). Textbausteine (`InspectionDefectText`) je
+  **Mängelkategorie** (passende Bauteile) mit Verantwortung, Frist in Tagen und Protokollarten;
+  sie sind Vorschlag, geändert wird der Satz am Mangel. „…“ im Text ist eine Lücke, die vor dem
+  Abschluss zu füllen ist. **Verantwortung** ist ein Katalog mit üblicher Frist.
+- **App, Modul „Übergabe“** (seit 0.3.0, export ab 0.24.0): die offenen Protokolle mit allen
+  Katalogen stehen in der Startdatei (`appRound`); vor Ort wird ohne Netz erfasst. Nachricht
+  `UEBERGABE` bringt nur das Berührte zurück (`appProtocol`, die neueste Fassung gilt), jedes
+  Foto kommt einzeln als `UEBERGABE_FOTO` (`appPhoto`) mit der Dokumentart für Fotos und der
+  Ablage der Protokollart ins DMS, auch noch nach dem Abschluss. Abgeschlossen und gedruckt wird
+  im Programm.
 
 ## Verträge (`contract`)
 

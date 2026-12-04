@@ -158,8 +158,8 @@ func TestAblage(t *testing.T) {
 		Fassung int              `json:"fassung"`
 		Module  []map[string]any `json:"module"`
 	}
-	if _, err := wagner.read("i/modules", &ml); err != nil || len(ml.Module) != 6 || ml.Module[0]["id"] != "explorer" || ml.Module[1]["id"] != "vorgang" || ml.Module[2]["id"] != "mieter" ||
-		ml.Module[3]["id"] != "aushang" || ml.Module[4]["id"] != "melden" || ml.Module[5]["id"] != "ablesen" {
+	if _, err := wagner.read("i/modules", &ml); err != nil || len(ml.Module) != 7 || ml.Module[0]["id"] != "explorer" || ml.Module[1]["id"] != "vorgang" || ml.Module[2]["id"] != "mieter" ||
+		ml.Module[3]["id"] != "aushang" || ml.Module[4]["id"] != "melden" || ml.Module[5]["id"] != "ablesen" || ml.Module[6]["id"] != "uebergabe" {
 		t.Fatalf("Modulliste: %v %+v", err, ml)
 	}
 	modRef := ml.Module[0]["ref"].(string)
