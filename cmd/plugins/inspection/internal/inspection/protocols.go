@@ -57,6 +57,8 @@ func (m *Module) protocol() *crud.Entity {
 				Match: match(), Columns: []string{"role", "name", "present", "signs"}}},
 			{Key: "raeume", Title: "Räume und Bauteile", Relation: &metamodel.Relation{Object: "InspectionItem", ForeignKey: "protocol_id",
 				Match: match(), Columns: []string{"room_name", "component_name", "description", "condition", "remark"}}},
+			{Key: "maengel", Title: "Mängel", Relation: &metamodel.Relation{Object: "InspectionDefect", ForeignKey: "protocol_id",
+				Match: match(), Columns: []string{"line_no", "room_name", "component_name", "text", "responsible", "due_on"}}},
 			{Key: "zaehler", Title: "Zählerstände", Relation: &metamodel.Relation{Object: "InspectionMeter", ForeignKey: "protocol_id",
 				Match: match(), Columns: []string{"designation", "meter_number", "location", "last_value", "value"}}},
 			{Key: "pruefliste", Title: "Schlüssel und Prüfliste", Relation: &metamodel.Relation{Object: "InspectionCheck", ForeignKey: "protocol_id",
@@ -517,7 +519,7 @@ func (m *Module) deleteProtocol(ctx context.Context, req sdk.Request) (sdk.Respo
 		return sdk.Response{}, err
 	}
 	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
-		for _, t := range []string{"participant", "item", "check", "meter", "protocol"} {
+		for _, t := range []string{"participant", "item", "defect", "check", "meter", "protocol"} {
 			if _, err := m.db.Exec(ctx, "DELETE FROM inspection__"+t+" WHERE company_code = ? AND protocol_id = ?", cc, id); err != nil {
 				return err
 			}

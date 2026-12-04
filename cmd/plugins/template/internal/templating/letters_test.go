@@ -200,7 +200,8 @@ func TestProtocolSheetExample(t *testing.T) {
 		`Protokoll & UA-2026-0001 & Datum & 30.12.2026 \\`, `Mieter & Margarete Gretchen \\`,
 		`\multicolumn{4}{@{}l}{\textbf{Flur}} \\*`, `Türen & 1 × Wohnungstür & beschädigt / defekt & \textbf{Mangel} Schloss klemmt \\`,
 		`Kaltwasser Küche & 4711 & Küche, unter der Spüle & 123,5 {\footnotesize(31.12.2025)} & 140,25 m³ \\`,
-		`Wohnungsschlüssel & 3 Stück \\`, `\section*{Mängel}`, `Leipzig, den 30.12.2026`,
+		`Wohnungsschlüssel & 3 Stück \\`, `\section*{Mängel}`,
+		`1 & Flur, Wände & 8 Dübellöcher nicht verschlossen. & Mieter & 13.01.2027 \\`, `2 & Flur, Türen & beschädigt / defekt Schloss klemmt &  &  \\`, `Leipzig, den 30.12.2026`,
 		`{\small Margarete Gretchen (Mieter)}`, `Faust Hausverwaltung · Wohnungsübergabe Auszug UA-2026-0001`)
 }
 

@@ -27,8 +27,8 @@ type testHost struct {
 	objects map[string]map[string]any
 	lists   map[string][]map[string]any
 	// Aufrufe anderer Module (Attrappe)
-	readings, processes, rendered, stored []map[string]any
-	points                                []any
+	readings, processes, steps, rendered, stored []map[string]any
+	points                                       []any
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -114,6 +114,10 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		d, _ := p["data"].(map[string]any)
 		h.processes = append(h.processes, d)
 		return sdk.Response{Payload: map[string]any{"process_id": "SM-2026-0001"}}, nil
+	case "ProcessStep.create":
+		d, _ := p["data"].(map[string]any)
+		h.steps = append(h.steps, d)
+		return sdk.Response{Payload: d}, nil
 	case "TemplateDefinition.list":
 		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"code": "PROTOCOL_SHEET", "language": "de", "name": "Protokoll", "target": "PDF"}}}}, nil
 	case "Template.render":

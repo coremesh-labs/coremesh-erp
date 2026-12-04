@@ -13,7 +13,8 @@
          signers [{role, name}], rooms [{name, items [{component, description,
          condition, remark, defect}]}], meters [{designation, meter_number, location,
          unit, last_value, last_read_on, value, note}], checks [{name, kind (CHECK,
-         COUNT, TEXT), hint, value, note}], defects [{room, component, condition, remark}]. */ ->>
+         COUNT, TEXT), hint, value, note}], defects [{no, room, component,
+         condition, remark (Text), responsible, due}]. */ ->>
 << define "preamble" >>
 \usepackage{longtable}
 \usepackage{lastpage}
@@ -95,9 +96,11 @@ Mietobjekt & << tex .object.label >> & Vermieter & << with .company.partner >><<
 
 << define "ProtocolDefects" >><< with .defects >>
 \section*{Mängel}
-\begin{sheettable}{@{}>{\small}l>{\small}l>{\small}X@{}}
-<< range . >><< tex .room >><< with .component >>, << tex . >><< end >> & << tex .condition >> & << tex .remark >> \\
-<< end >>\end{sheettable}
+{\small\begin{longtable}{@{}r p{0.2\textwidth} p{0.38\textwidth} p{0.17\textwidth} l@{}}
+\toprule Nr. & Raum / Bauteil & Mangel & Verantwortung & Frist \\ \midrule\endhead
+<< range . >><< .no >> & << tex .room >><< with .component >>, << tex . >><< end >> & << with .condition >><< tex . >> << end >><< texLines .remark >> & << with .responsible >><< tex . >><< end >> & << with .due >><< fmtDate . >><< end >> \\
+<< end >>\bottomrule
+\end{longtable}}
 << end >><< end >>
 
 << define "ProtocolNote" >>

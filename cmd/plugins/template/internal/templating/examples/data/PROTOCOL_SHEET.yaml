@@ -38,4 +38,5 @@ checks:
   - { name: Wohnung besenrein, kind: CHECK, value: ja }
   - { name: Neue Anschrift des Mieters, kind: TEXT, value: "Am Brocken 1, 38879 Schierke" }
 defects:
-  - { room: Flur, component: Türen, condition: beschädigt / defekt, remark: Schloss klemmt }
+  - { no: 1, room: Flur, component: Wände, remark: 8 Dübellöcher nicht verschlossen., responsible: Mieter, due: "2027-01-13" }
+  - { no: 2, room: Flur, component: Türen, condition: beschädigt / defekt, remark: Schloss klemmt }

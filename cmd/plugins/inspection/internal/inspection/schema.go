@@ -10,8 +10,8 @@ import (
 // Ein Protokoll (protocol) gehört zu einem Mietobjekt und – bei Ein- und Auszug –
 // zu einem Mietvertrag. Es hat Teilnehmer (participant), Zustand je Raum und
 // Bauteil (item, Vorschlag aus dem Raumbuch), Zählerstände je Zählwerk (meter,
-// Vorschlag aus den technischen Objekten) und eine Prüfliste (check: Schlüssel,
-// Rauchwarnmelder, besenrein …). Raumbuch und Zähler werden beim Übernehmen
+// Vorschlag aus den technischen Objekten), eine Prüfliste (check: Schlüssel,
+// Rauchwarnmelder, besenrein …) und Mängel (defect: Text, Verantwortung, Frist). Raumbuch und Zähler werden beim Übernehmen
 // kopiert: das Protokoll hält fest, was am Tag war.
 
 type catalogTable struct {
@@ -50,6 +50,18 @@ var catalogTables = []catalogTable{
     type    = boolean
     default = true
   }`},
+	{Table: "defect_category", Object: "InspectionDefectCategory", Title: "Mängelkategorien", Extra: `
+  # Bauteilarten des Raumbuchs, zu denen die Kategorie vorgeschlagen wird (durch Komma)` + optional("component_types")},
+	{Table: "responsible", Object: "InspectionResponsible", Title: "Verantwortung", Extra: `
+  # Frist in Tagen ab dem Protokoll; leer = keine` + optNum("due_days") + `
+  # Mangel wird im Vorgang verfolgt
+  column "with_process" {
+    type    = boolean
+    default = true
+  }`},
+	{Table: "defect_text", Object: "InspectionDefectText", Title: "Textbausteine für Mängel", Extra: `
+  column "category" { type = text }
+  column "text"     { type = text }` + optional("responsible", "protocol_types") + optNum("due_days")},
 }
 
 func catalogHCL() string {
@@ -154,7 +166,19 @@ table "inspection__protocol" {
   column "is_defect" {
     type    = boolean
     default = false
-  }`) + child("check", "column.item_code", `
+  }`) + child("defect", "column.line_no", `
+  column "line_no"   { type = bigint }
+  column "room_name" { type = text }
+  column "text"      { type = text }
+  # Zeile unter „Räume und Bauteile“
+  column "item_line" {
+    type = bigint
+    null = true
+  }
+  column "due_on" {
+    type = date
+    null = true
+  }`+optional("component_name", "category", "text_code", "responsible", "note")) + child("check", "column.item_code", `
   column "item_code" { type = text }
   column "name"      { type = text }
   column "kind" {
