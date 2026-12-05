@@ -23,13 +23,13 @@ func (m *Module) account() *crud.Entity {
 		// seit 0.10.0: nach Reihenfolge der Kontoart (Geschäftskonten vor Kautionskonten), Konten ohne Art zuerst
 		Order:   "company_code, COALESCE((SELECT t.sort_order FROM bank__account_type t WHERE t.code = bank__account.account_type), 0), account_id",
 		Filters: []string{"company_code", "account_type"}, Search: []string{"account_id", "designation", "iban"},
-		Fields: []crud.Field{
+		Fields: append([]crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "account_id", Label: "Kurzzeichen", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "designation", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "account_type", Label: "Kontoart", Type: tText, Listable: true,
 				Lookup: &metamodel.Lookup{Object: accTypeObject, ValueField: "code", LabelFields: []string{"name"}}},
-			{Key: "iban", Label: "IBAN", Type: tText, Required: true, Listable: true},
+			{Key: "iban", Label: "IBAN", Help: "Pflicht außer bei Bargeld / Wallet (Kontoart)", Type: tText, Listable: true},
 			{Key: "bic", Label: "BIC", Type: tText},
 			{Key: "bank_name", Label: "Bank", Type: tText},
 			{Key: "currency", Label: "Währung", Type: tText, Required: true,
@@ -45,7 +45,7 @@ func (m *Module) account() *crud.Entity {
 			// Eingaben der Aktion „Kontoauszug einlesen …“
 			{Key: "import_format", Label: "Importformat", Help: "Leer = Vorschlag des Bankkontos", Type: tText, ActionOnly: true, Lookup: lookupFormat},
 			{Key: "file", Label: "Datei", Help: "CSV, camt.052/053 als XML oder ZIP", Type: tFile, Required: true, ActionOnly: true, Binary: true},
-		},
+		}, cashFields()...),
 		Sections: []metamodel.SectionDefinition{
 			{Key: "umsaetze", Title: "Umsätze", Relation: &metamodel.Relation{Object: txnObject, ForeignKey: "account_id", Match: match,
 				Columns: []string{"txn_no", "booking_date", "amount", "counterparty_name", "purpose", "status", "target_type", "contract_id", "partner_id", "document_number"}}},
@@ -55,22 +55,32 @@ func (m *Module) account() *crud.Entity {
 		},
 		Access:   &crud.Access{Records: true, CompanyCode: "company_code"},
 		Validate: m.checkAccount,
-		Actions: []crud.Action{
+		Decorate: m.decorateAccount,
+		Actions: append([]crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "importFile", Label: "Kontoauszug einlesen …", Record: true,
 				Fields: []string{"import_format", "file"}}, Handle: m.importAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "match", Label: "Zuordnen", Record: true,
 				Confirm: "Offene Umsätze maschinell zuordnen (Regeln, Verwendungszweck, Rechnungen, IBAN, Name)?"}, Handle: m.matchAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "post", Label: "Buchen …", Record: true,
 				Confirm: "Zugeordnete Umsätze in der Reihenfolge der Zahlungen buchen?"}, Handle: m.postAction},
-		},
+		}, cashActions(m)...),
 	}
 }
 
 func (m *Module) checkAccount(ctx context.Context, rec, old crud.Record) error {
 	cc := crud.Str(rec["company_code"])
 	rec["account_id"] = trimUpper(rec["account_id"])
+	// Bargeld / Wallet (seit 0.14.0): IBAN nicht nötig
+	cash, err := m.isCashType(ctx, trimUpper(rec["account_type"]))
+	if err != nil {
+		return err
+	}
 	iban := strings.ReplaceAll(trimUpper(rec["iban"]), " ", "")
-	if !ibanValid(iban) || !ibanLengthOK(iban) {
+	switch {
+	case iban == "" && cash:
+	case iban == "":
+		return crud.Invalid("IBAN ist Pflicht (außer bei einer Kontoart „Bargeld / Wallet“)")
+	case !ibanValid(iban) || !ibanLengthOK(iban):
 		return crud.Invalid("IBAN %s ist ungültig (Prüfziffer oder Länge)", iban)
 	}
 	rec["iban"] = iban
@@ -91,7 +101,7 @@ func (m *Module) checkAccount(ctx context.Context, rec, old crud.Record) error {
 	if err != nil {
 		return err
 	}
-	if len(res.Rows) > 0 && accountActive(rec, old) {
+	if iban != "" && len(res.Rows) > 0 && accountActive(rec, old) {
 		return crud.Invalid("IBAN %s gehört schon zum Bankkonto %s", iban, crud.Str(res.Rows[0][0]))
 	}
 	rec["currency"] = trimUpper(rec["currency"])
@@ -493,6 +503,8 @@ func (m *Module) accountType() *crud.Entity {
 			{Key: "code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "sort_order", Label: "Reihenfolge in der Liste der Bankkonten", Short: "Reihenfolge", Type: tNum, Listable: true},
+			{Key: "cash", Label: "Bargeld / Wallet", Help: "Geldbörse ohne IBAN und Kontoauszug (Bargeld, WeChat Pay, Alipay …): Umsätze von Hand erfassen, Bestand zählen",
+				Type: tBool, Listable: true},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
@@ -514,8 +526,10 @@ func (m *Module) seedAccountTypes(ctx context.Context) error {
 	for _, t := range []struct {
 		Code, Name string
 		Sort       int
-	}{{"GIRO", "Geschäftskonto", 10}, {"RESERVE", "Rücklage / Tagesgeld", 20}, {"DEPOSIT", "Kautionskonto (Mietkaution)", 30}} {
-		if _, err := m.db.Exec(ctx, `INSERT INTO bank__account_type (code, name, sort_order, is_active) VALUES (?, ?, ?, ?)`, t.Code, t.Name, t.Sort, true); err != nil {
+		Cash       bool
+	}{{"GIRO", "Geschäftskonto", 10, false}, {"RESERVE", "Rücklage / Tagesgeld", 20, false}, {"DEPOSIT", "Kautionskonto (Mietkaution)", 30, false},
+		{"CASH", "Bargeld / Wallet", 40, true}} {
+		if _, err := m.db.Exec(ctx, `INSERT INTO bank__account_type (code, name, sort_order, cash, is_active) VALUES (?, ?, ?, ?, ?)`, t.Code, t.Name, t.Sort, t.Cash, true); err != nil {
 			return err
 		}
 	}

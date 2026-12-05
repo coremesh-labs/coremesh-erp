@@ -442,7 +442,7 @@ func TestAccountType(t *testing.T) {
 	}
 	var n int
 	e.h.db.QueryRow(`SELECT COUNT(*) FROM bank__account_type`).Scan(&n)
-	if n != 3 {
+	if n != 4 { // seit 0.14.0 mit Bargeld / Wallet
 		t.Fatalf("Vorschlag: %d", n)
 	}
 	acc := func(id, iban, typ string) error {

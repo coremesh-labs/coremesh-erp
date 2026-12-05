@@ -143,6 +143,11 @@ table "bank__account_type" {
     type    = bigint
     default = 0
   }
+  # Bargeld / Wallet (seit 0.14.0): ohne IBAN, Umsätze von Hand
+  column "cash" {
+    type    = boolean
+    default = false
+  }
   column "is_active" {
     type    = boolean
     default = true
