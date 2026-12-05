@@ -66,7 +66,7 @@ func (m *Module) account() *crud.Entity {
 	}
 }
 
-func (m *Module) checkAccount(ctx context.Context, rec, _ crud.Record) error {
+func (m *Module) checkAccount(ctx context.Context, rec, old crud.Record) error {
 	cc := crud.Str(rec["company_code"])
 	rec["account_id"] = trimUpper(rec["account_id"])
 	iban := strings.ReplaceAll(trimUpper(rec["iban"]), " ", "")
@@ -84,11 +84,14 @@ func (m *Module) checkAccount(ctx context.Context, rec, _ crud.Record) error {
 			return crud.Invalid("Kontoart %s gibt es nicht", t)
 		}
 	}
+	// Doppelte IBAN nur unter aktiven Konten prüfen – ein stillgelegtes Konto (seit
+	// 0.13.2) lässt sich weiter umbenennen, auch wenn seine IBAN inzwischen an einem
+	// anderen, aktiven Konto hängt.
 	res, err := m.db.Query(ctx, `SELECT account_id FROM bank__account WHERE company_code = ? AND iban = ? AND account_id <> ? AND is_active = ?`, cc, iban, rec["account_id"], true)
 	if err != nil {
 		return err
 	}
-	if len(res.Rows) > 0 {
+	if len(res.Rows) > 0 && accountActive(rec, old) {
 		return crud.Invalid("IBAN %s gehört schon zum Bankkonto %s", iban, crud.Str(res.Rows[0][0]))
 	}
 	rec["currency"] = trimUpper(rec["currency"])
@@ -517,4 +520,14 @@ func (m *Module) seedAccountTypes(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// accountActive: neues Konto oder aktives; stillgelegt nur bei is_active = false.
+func accountActive(rec, old crud.Record) bool {
+	for _, r := range []crud.Record{rec, old} {
+		if r != nil && r["is_active"] != nil {
+			return crud.AsBool(r["is_active"])
+		}
+	}
+	return true
 }
