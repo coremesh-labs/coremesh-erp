@@ -307,6 +307,11 @@ func TestReplaceAccount(t *testing.T) {
 	if a := e.create(accountObject, acc); a["account_id"] != "CB0532013000" {
 		t.Fatalf("Ersatzkonto: %v", a)
 	}
+	// 0.13.2: das stillgelegte Konto lässt sich trotzdem umbenennen
+	r := e.must(accountObject, "update", map[string]any{"id": "1000|GIRO", "data": map[string]any{"designation": "Girokonto (alt)"}})
+	if r["designation"] != "Girokonto (alt)" {
+		t.Fatalf("Umbenennen: %v", r)
+	}
 }
 
 func TestFindIBAN(t *testing.T) {
