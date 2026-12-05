@@ -324,6 +324,9 @@ func (m *Module) printAction(ctx context.Context, req sdk.Request) (sdk.Response
 		if missing := data["missing"].([]string); len(missing) > 0 {
 			return sdk.Response{}, crud.Invalid("Zählerstand fehlt: %s – eintragen, als Bemerkung den Grund nennen oder die Zeile löschen", strings.Join(missing, ", "))
 		}
+		if missing := data["missing_numbers"].([]string); len(missing) > 0 {
+			return sdk.Response{}, crud.Invalid("Neue Zählernummer fehlt: %s", strings.Join(missing, ", "))
+		}
 		if gaps := openGaps(defects); len(gaps) > 0 {
 			return sdk.Response{}, crud.Invalid("Im Text steht noch eine Lücke „…“: %s", strings.Join(gaps, ", "))
 		}
@@ -352,7 +355,13 @@ func (m *Module) printAction(ctx context.Context, req sdk.Request) (sdk.Response
 		return sdk.Response{}, crud.Invalid("Protokoll %s: PDF nicht fertig – %s", p.id, crud.Str(out["message"]))
 	}
 	var done []string
-	// 1. Zählerstände als Ablesung (je Zeile vermerkt, ein zweiter Lauf bucht nur den Rest)
+	// 1. Neue Nummern und ergänzte Zähler in den technischen Objekten, dann die Zählerstände als
+	// Ablesung (je Zeile vermerkt, ein zweiter Lauf bucht nur den Rest)
+	if taken, err := m.takeMeters(ctx, p, t); err != nil {
+		return sdk.Response{}, err
+	} else if len(taken) > 0 {
+		done = append(done, strings.Join(taken, ", "))
+	}
 	if t.readingType != "" {
 		n, err := m.writeReadings(ctx, p, t)
 		if err != nil {
@@ -496,13 +505,13 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		data["defects"] = rows
 	}
 	// Zähler
-	ms, err := m.db.Query(ctx, `SELECT designation, COALESCE(meter_number, ''), COALESCE(location, ''), COALESCE(unit, ''), last_value, COALESCE(last_read_on, ''), value, COALESCE(note, ''), COALESCE(photos, '')
-		FROM inspection__meter WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, point_id, register_code`, p.cc, p.id)
+	ms, err := m.db.Query(ctx, `SELECT designation, COALESCE(meter_number, ''), COALESCE(location, ''), COALESCE(unit, ''), last_value, COALESCE(last_read_on, ''), value, COALESCE(note, ''), COALESCE(photos, ''),
+		COALESCE(number_kind, ''), COALESCE(new_number, ''), COALESCE(swapped_on, '') FROM inspection__meter WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, point_id, register_code`, p.cc, p.id)
 	if err != nil {
 		return nil, nil, err
 	}
 	var meters []any
-	missing := []string{}
+	missing, noNumber := []string{}, []string{}
 	for _, r := range ms.Rows {
 		e := map[string]any{"designation": crud.Str(r[0]), "meter_number": crud.Str(r[1]), "location": crud.Str(r[2]), "unit": crud.Str(r[3])}
 		if r[4] != nil {
@@ -511,14 +520,20 @@ func (m *Module) sheetData(ctx context.Context, p *protocolRec, t *protocolType,
 		if !blank {
 			if r[6] != nil {
 				e["value"] = numberDE(toFloat(r[6]))
-			} else if strings.TrimSpace(crud.Str(r[7])) == "" {
+			} else if strings.TrimSpace(crud.Str(r[7])) == "" || needsValue(crud.Str(r[9]), crud.Str(r[11])) {
 				missing = append(missing, crud.Str(r[0]))
+			}
+			if kind := crud.Str(r[9]); kind != "" {
+				if crud.Str(r[10]) == "" {
+					noNumber = append(noNumber, crud.Str(r[0]))
+				}
+				e["meter_number"] = numberText(crud.Str(r[1]), kind, crud.Str(r[10]), crud.Str(r[11]))
 			}
 			e["note"], e["photos"] = crud.Str(r[7]), crud.Str(r[8])
 		}
 		meters = append(meters, e)
 	}
-	data["meters"], data["missing"] = meters, missing
+	data["meters"], data["missing"], data["missing_numbers"] = meters, missing, noNumber
 	// Prüfliste
 	cs, err := m.db.Query(ctx, `SELECT name, kind, COALESCE(value, ''), COALESCE(hint, ''), COALESCE(note, '') FROM inspection__check
 		WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, item_code`, p.cc, p.id)

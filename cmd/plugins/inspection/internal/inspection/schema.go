@@ -197,7 +197,11 @@ table "inspection__protocol" {
   }`+optional("value", "hint", "note")+sortOrder) + child("meter", "column.point_id, column.register_code", `
   column "point_id"      { type = text }
   column "register_code" { type = text }
-  column "designation"   { type = text }`+optional("equipment_id", "meter_number", "location", "unit", "last_read_on", "note", "photos")+optNum("last_value", "value")+sortOrder+`
+  column "designation"   { type = text }`+optional("equipment_id", "meter_number", "location", "unit", "last_read_on", "note", "photos", "number_kind", "new_number", "swapped_on", "type_id")+optNum("last_value", "value")+sortOrder+`
+  column "number_written" {
+    type    = boolean
+    default = false
+  }
   column "reading_written" {
     type    = boolean
     default = false

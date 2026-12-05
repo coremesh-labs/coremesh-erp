@@ -111,9 +111,9 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 			{"zeilen", `SELECT line_no, room_name, component_name, component_type, description, condition, remark, photos FROM inspection__item
 				WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, line_no`,
 				[]string{"zeile", "raum", "bauteil", "bauteilart", "beschreibung", "zustand", "bemerkung", "fotos"}},
-			{"zaehler", `SELECT point_id, register_code, designation, meter_number, location, unit, last_value, last_read_on, value, note, photos FROM inspection__meter
+			{"zaehler", `SELECT point_id, register_code, designation, meter_number, location, unit, last_value, last_read_on, value, note, photos, number_kind, new_number, swapped_on, type_id FROM inspection__meter
 				WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, point_id, register_code`,
-				[]string{"punkt", "zaehlwerk", "name", "nummer", "ort", "einheit", "letzter", "letzter_am", "stand", "bemerkung", "fotos"}},
+				[]string{"punkt", "zaehlwerk", "name", "nummer", "ort", "einheit", "letzter", "letzter_am", "stand", "bemerkung", "fotos", "nummer_art", "neue_nummer", "getauscht_am", "typ"}},
 			{"pruefpunkte", `SELECT item_code, name, kind, hint, value, note FROM inspection__check
 				WHERE company_code = ? AND protocol_id = ? ORDER BY sort_order, item_code`,
 				[]string{"code", "name", "art", "hinweis", "wert", "bemerkung"}},
@@ -150,6 +150,7 @@ func (m *Module) appRoundAction(ctx context.Context, req sdk.Request) (sdk.Respo
 		list = append(list, p)
 	}
 	stand["protokolle"] = list
+	stand["zaehlerarten"] = m.appMeterTypes(ctx, cc)
 	return sdk.Response{Payload: map[string]any{"stand": stand, "meldungen": []any{}}}, nil
 }
 
@@ -227,7 +228,16 @@ type appInput struct {
 			Stand     *float64 `json:"stand"`
 			Bemerkung string   `json:"bemerkung"`
 			Fotos     []int    `json:"fotos"`
+			// seit Modul 1.2.0: neue Nummer bzw. ergänzter Zähler
+			NummerArt   *string `json:"nummer_art"`
+			NeueNummer  string  `json:"neue_nummer"`
+			GetauschtAm string  `json:"getauscht_am"`
+			Typ         string  `json:"typ"`
+			Name        string  `json:"name"`
+			Ort         string  `json:"ort"`
+			Einheit     string  `json:"einheit"`
 		} `json:"zaehler"`
+		WegZaehler  []string `json:"weg_zaehler"` // wieder entfernte ergänzte Zähler (Messpunkt)
 		Pruefpunkte []struct {
 			Code      string `json:"code"`
 			Wert      string `json:"wert"`
@@ -313,8 +323,22 @@ func (m *Module) appProtocolAction(ctx context.Context, req sdk.Request) (sdk.Re
 			if z.Stand != nil {
 				data["value"] = *z.Stand
 			}
+			if z.NummerArt != nil {
+				data["number_kind"], data["new_number"], data["swapped_on"] = *z.NummerArt, z.NeueNummer, z.GetauschtAm
+				if *z.NummerArt == meterNew {
+					if err := m.takeAppMeter(ctx, p, z.Punkt, z.Zaehlwerk, map[string]any{"type_id": z.Typ, "designation": z.Name, "location": z.Ort, "unit": z.Einheit}, data); err != nil {
+						return fmt.Errorf("Zähler %s: %w", z.Name, err)
+					}
+					continue
+				}
+			}
 			if err := update(ctx, "InspectionMeter", z.Punkt+"|"+z.Zaehlwerk, data); err != nil {
 				return fmt.Errorf("Zähler %s: %w", z.Punkt, err)
+			}
+		}
+		for _, point := range d.WegZaehler {
+			if _, err := m.db.Exec(ctx, "DELETE FROM inspection__meter WHERE company_code = ? AND protocol_id = ? AND point_id = ? AND number_kind = ? AND number_written = ?", p.cc, p.id, point, meterNew, false); err != nil {
+				return err
 			}
 		}
 		for _, c := range d.Pruefpunkte {

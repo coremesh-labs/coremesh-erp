@@ -63,7 +63,7 @@ func (m *Module) protocol() *crud.Entity {
 			{Key: "maengel", Title: "Mängel", Relation: &metamodel.Relation{Object: "InspectionDefect", ForeignKey: "protocol_id",
 				Match: match(), Columns: []string{"line_no", "room_name", "component_name", "text", "responsible", "due_on"}}},
 			{Key: "zaehler", Title: "Zählerstände", Relation: &metamodel.Relation{Object: "InspectionMeter", ForeignKey: "protocol_id",
-				Match: match(), Columns: []string{"designation", "meter_number", "location", "last_value", "value"}}},
+				Match: match(), Columns: []string{"designation", "meter_number", "new_number", "location", "last_value", "value"}}},
 			{Key: "pruefliste", Title: "Schlüssel und Prüfliste", Relation: &metamodel.Relation{Object: "InspectionCheck", ForeignKey: "protocol_id",
 				Match: match(), Columns: []string{"name", "value", "note"}}},
 			{Key: "dokumente", Title: "Fotos und Dokumente", Documents: true},
@@ -444,33 +444,6 @@ func (m *Module) check() *crud.Entity {
 			}
 		}
 		rec["value"] = nilIfEmpty(v)
-		return nil
-	})
-}
-
-func (m *Module) meter() *crud.Entity {
-	return m.lineEntity("InspectionMeter", "Zählerstände", "meter", []string{"point_id", "register_code"}, "company_code, protocol_id, sort_order, point_id, register_code", []crud.Field{
-		{Key: "point_id", Label: "Messpunkt", Type: tText, Required: true, Listable: true, Immutable: true},
-		{Key: "register_code", Label: "Zählwerk", Type: tText, Required: true, Immutable: true},
-		{Key: "designation", Label: "Zähler", Type: tText, Required: true, Listable: true},
-		{Key: "equipment_id", Label: "Gerät (technisches Objekt)", Short: "Gerät", Type: tText},
-		{Key: "meter_number", Label: "Zählernummer", Short: "Zähler-Nr.", Type: tText, Listable: true},
-		{Key: "location", Label: "Lage", Type: tText},
-		{Key: "unit", Label: "Einheit", Type: tText},
-		{Key: "last_value", Label: "Letzter bekannter Stand", Short: "Letzter Stand", Type: tNum, Listable: true, ReadOnly: true},
-		{Key: "last_read_on", Label: "Letzte Ablesung am", Short: "Letzte am", Type: tDate, ReadOnly: true},
-		{Key: "value", Label: "Stand bei der Übergabe", Short: "Stand", Type: tNum, Listable: true},
-		{Key: "note", Label: "Bemerkung", Help: "Ohne Stand: warum nicht abgelesen, z. B. „nicht zugänglich“. Dann lässt sich das Protokoll trotzdem abschließen", Short: "Bemerkung", Type: tText},
-		{Key: "photos", Label: "Fotos (Nummern)", Help: "Nummern der Fotos aus der App, durch Komma. Sie stehen so im Protokoll; die Bilder liegen unter „Fotos und Dokumente“", Short: "Fotos", Type: tText},
-		{Key: "reading_written", Label: "Als Ablesung gebucht", Short: "Gebucht", Type: tBool, ReadOnly: true, Listable: true},
-		{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
-	}, func(ctx context.Context, rec, old crud.Record) error {
-		if old != nil && crud.AsBool(old["reading_written"]) && toFloat(rec["value"]) != toFloat(old["value"]) {
-			return crud.Invalid("Stand ist schon als Ablesung gebucht – Korrektur in den technischen Objekten")
-		}
-		if v := crud.Str(rec["value"]); v != "" && toFloat(v) < 0 {
-			return crud.Invalid("Stand darf nicht negativ sein")
-		}
 		return nil
 	})
 }

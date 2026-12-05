@@ -29,6 +29,7 @@ type testHost struct {
 	// Aufrufe anderer Module (Attrappe)
 	readings, processes, steps, rendered, stored []map[string]any
 	dmsObjects                                   []any
+	meters                                       []map[string]any
 	points                                       []any
 }
 
@@ -107,6 +108,16 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"items": out}}, nil
 	case "TechObjectSetup.pointsFor":
 		return sdk.Response{Payload: map[string]any{"items": h.points}}, nil
+	case "TechObjectSetup.meterTypes":
+		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"type_id": "GT0001", "designation": "Wasserzähler", "medium": "KW", "medium_name": "Kaltwasser",
+			"registers": []any{map[string]any{"register_code": "1", "designation": "Kaltwasser", "unit": "m³"}}}}}}, nil
+	case "TechObjectSetup.takeMeter":
+		h.meters = append(h.meters, p)
+		point, eq := str(p["point_id"]), "ZA0001"
+		if p["kind"] == "NEW" {
+			point, eq = "MP0002", "ZA0002"
+		}
+		return sdk.Response{Payload: map[string]any{"point_id": point, "equipment_id": eq, "recorded": p["kind"] == "REPLACED" && str(p["swapped_on"]) == "", "message": eq + " übernommen"}}, nil
 	case "MeterReading.create":
 		d, _ := p["data"].(map[string]any)
 		h.readings = append(h.readings, d)
