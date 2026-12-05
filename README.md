@@ -484,6 +484,11 @@ Wohnungsübergabe bei Ein- und Auszug und Begehungen, ohne Medienbruch zu Raumbu
   **Mängelkategorie** (passende Bauteile) mit Verantwortung, Frist in Tagen und Protokollarten;
   sie sind Vorschlag, geändert wird der Satz am Mangel. „…“ im Text ist eine Lücke, die vor dem
   Abschluss zu füllen ist. **Verantwortung** ist ein Katalog mit üblicher Frist.
+- **Zählernummern** (seit 0.4.0, techobj ab 0.12.0): Stimmt die Nummer vor Ort nicht, steht am
+  Zählerstand „Zähler wurde getauscht“ (mit oder ohne Tauschdatum) oder „Nummer war falsch
+  eingetragen“ und die neue Nummer; ein fehlender Zähler ist eine Zeile ohne Messpunkt mit
+  Zählerart. Beim Abschluss tauscht, berichtigt bzw. legt techobj an
+  (`TechObjectSetup.takeMeter`), danach folgt die Ablesung. Geht auch in der App.
 - **App, Modul „Übergabe“** (seit 0.3.0, export ab 0.24.0): die offenen Protokolle mit allen
   Katalogen stehen in der Startdatei (`appRound`); vor Ort wird ohne Netz erfasst. Nachricht
   `UEBERGABE` bringt nur das Berührte zurück (`appProtocol`, die neueste Fassung gilt), jedes
