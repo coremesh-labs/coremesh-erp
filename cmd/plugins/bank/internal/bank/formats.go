@@ -199,6 +199,31 @@ type parsedRow struct {
 	Fields      map[string]string
 }
 
+// headerLine: Index der ersten Zeile, die alle benannten Spalten des Formats
+// enthält; ohne Treffer 0 (dann meldet parse die fehlende Spalte).
+func (f *formatDef) headerLine(records [][]string) int {
+	for n, rec := range records {
+		names := map[string]bool{}
+		for _, h := range rec {
+			names[strings.ToLower(strings.TrimSpace(h))] = true
+		}
+		all := true
+		for _, c := range f.Columns {
+			if _, err := strconv.Atoi(c.Source); err == nil {
+				continue // Spaltennummer statt Name
+			}
+			if !names[strings.ToLower(c.Source)] {
+				all = false
+				break
+			}
+		}
+		if all {
+			return n
+		}
+	}
+	return 0
+}
+
 // parse liest die Datei nach dem Format; Fehler je Zeile (Zeilennummer der Datei).
 func (f *formatDef) parse(text string, decimals int) ([]parsedRow, []string, error) {
 	text = strings.TrimPrefix(text, "\ufeff")
@@ -226,10 +251,13 @@ func (f *formatDef) parse(text string, decimals int) ([]parsedRow, []string, err
 		if len(records) == 0 {
 			return nil, nil, crud.Invalid("Datei ohne Kopfzeile")
 		}
-		for i, h := range records[0] {
-			index[strings.ToLower(strings.TrimSpace(h))] = i
+		// Kopfzeile: die erste Zeile mit allen Spalten des Formats – Vorspann der
+		// Bank (Kontoname, Zeitraum, Kontostand) davor wird übersprungen.
+		h := f.headerLine(records)
+		for i, name := range records[h] {
+			index[strings.ToLower(strings.TrimSpace(name))] = i
 		}
-		records, first = records[1:], first+1
+		records, first = records[h+1:], first+h+1
 	}
 	col := func(src string) (int, bool) {
 		if n, err := strconv.Atoi(src); err == nil && n >= 1 {
@@ -269,6 +297,9 @@ func (f *formatDef) parse(text string, decimals int) ([]parsedRow, []string, err
 		}
 		row := parsedRow{Line: line, Fields: fields}
 		d, err := time.Parse(layout, strings.TrimSpace(fields["booking_date"]))
+		if err != nil && len(rows) > 0 && len(index) > 0 && len(rec) < len(index) {
+			break // kürzere Zeile ohne Datum nach den Umsätzen: Nachspann der Bank („Alter Kontostand“, weiteres Konto)
+		}
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("Zeile %d: Buchungstag %q passt nicht zum Format %s", line, fields["booking_date"], f.DateFormat))
 			continue

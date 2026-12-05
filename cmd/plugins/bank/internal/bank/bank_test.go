@@ -530,3 +530,21 @@ func TestParseDecimalSwiss(t *testing.T) {
 		}
 	}
 }
+
+// TestParseFrame (0.14.1): Vorspann vor der Kopfzeile und Nachspann nach einer
+// Leerzeile (comdirect: Zeitraum, Kontostand, Depot) werden ohne skip_lines übersprungen.
+func TestParseFrame(t *testing.T) {
+	f := &formatDef{Code: "COBA", Delimiter: ";", DateFormat: "DD.MM.YYYY", DecimalSep: ",", Columns: []columnDef{
+		{Target: "booking_date", Source: "Buchungstag"}, {Target: "amount", Source: "Umsatz in EUR"}, {Target: "purpose", Source: "Buchungstext"}}}
+	text := ";\r\n\"Umsätze Girokonto\";\"Zeitraum: 01.01.2026 - 06.12.2026\";\r\n\"Neuer Kontostand\";\"1.273,36 EUR\";\r\n\r\n" +
+		"\"Buchungstag\";\"Vorgang\";\"Buchungstext\";\"Umsatz in EUR\";\r\n" +
+		"\"03.12.2026\";\"Überweisung\";\"Miete\";\"-493,36\";\r\n\"02.12.2026\";\"Lastschrift\";\"Strom\";\"-48,00\";\r\n\r\n" +
+		"\"Alter Kontostand\";\"3.082,84 EUR\";\r\n\r\n\"Umsätze Depot\";\"Zeitraum: 01.01.2026 - 06.12.2026\";\r\n\r\n\"Keine Umsätze vorhanden.\";\r\n"
+	rows, errs, err := f.parse(text, 2)
+	if err != nil || len(errs) > 0 || len(rows) != 2 {
+		t.Fatalf("%v %v %d", err, errs, len(rows))
+	}
+	if rows[0].Line != 6 && rows[1].Line != 6 {
+		t.Errorf("Zeilennummer der Datei: %+v", rows)
+	}
+}
