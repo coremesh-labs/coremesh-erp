@@ -5,6 +5,10 @@
 # realestate.partners die wirksamen Partner der Mietobjekte (z. B. Mieter).
 plugins:
   contract:
-    version: 0.59.0
+    version: 0.60.0
     databases:
       main: { access: write }        # Tabellen contract__* via DBSchema.Init
+    settings:
+      modules:
+        contract:
+          # key_file: data/keys/contract-master.key   # Hauptschlüssel der Passwörter der Webportale (außerhalb der DB sichern!)

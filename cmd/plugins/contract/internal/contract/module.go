@@ -23,8 +23,10 @@ import (
 	"embed"
 	"fmt"
 	"github.com/coremesh-labs/coremesh-erp/pkg/ledgerapi"
+	"github.com/coremesh-labs/coremesh-erp/pkg/sealbox"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -57,6 +59,15 @@ type Module struct {
 	log      *slog.Logger
 	set      *crud.Set
 	migrated atomic.Bool // Daten älterer Versionen umgestellt (withMigration)
+	cfg      settings
+	boxOnce  sync.Once
+	box      *sealbox.Box // Passwörter der Webportale (portals.go)
+}
+
+// settings: Einstellungen des Moduls (configs/30-contract.yaml).
+type settings struct {
+	// KeyFile: Hauptschlüssel für die Passwörter der Webportale (außerhalb der DB sichern).
+	KeyFile string `json:"key_file" yaml:"key_file"`
 }
 
 var (
@@ -75,7 +86,7 @@ func New() *Module {
 func (m *Module) entities() []*crud.Entity {
 	es := []*crud.Entity{
 		m.contract(), m.contractPartner(), m.contractObject(), m.condition(), m.noticeTerm(), m.loan(), m.loanPayment(), m.depreciation(),
-		m.settlement(), m.settlementItem(), m.plan(), m.planItem(), m.planPayment(), m.persons(), m.bankAccount(), m.clauseSet(), m.clause(), m.clauseCopy(),
+		m.settlement(), m.settlementItem(), m.plan(), m.planItem(), m.planPayment(), m.persons(), m.bankAccount(), m.portal(), m.clauseSet(), m.clause(), m.clauseCopy(),
 		m.reminder(), m.contractType(), m.conditionKind(), m.reminderRule(), m.paymentHintSetting(), m.paymentMethod(), m.conditionType(), m.dependentType(), m.partnerRole(), m.account(),
 		m.postingRun(), m.posting(),
 	}
@@ -93,7 +104,7 @@ func (m *Module) Descriptor() module.Descriptor {
 
 func (m *Module) RegisterRoutes(r *module.Router) {
 	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
-	r.Menu(metamodel.MenuPosition, "ContractPartner", "ContractObject", "ContractCondition", "ContractNoticeTerm", "ContractLoan", "ContractLoanPayment", "ContractDepreciation", "ContractPersons", "ContractBankAccount", "ContractSettlementItem", "ContractPlanItem", "ContractPlanPayment", "ContractClause", "ContractClauseCopy", "ContractPosting")
+	r.Menu(metamodel.MenuPosition, "ContractPartner", "ContractObject", "ContractCondition", "ContractNoticeTerm", "ContractLoan", "ContractLoanPayment", "ContractDepreciation", "ContractPersons", "ContractBankAccount", "ContractPortal", "ContractSettlementItem", "ContractPlanItem", "ContractPlanPayment", "ContractClause", "ContractClauseCopy", "ContractPosting")
 	m.registerChartChange(r)
 	m.set.Register(r, "Verträge")
 	r.Object(dashboardObject).Handle("status", m.dashboardAction)
@@ -112,6 +123,9 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 
 func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	m.db, m.services, m.log = env.DB, env.Services, env.Log
+	if err := env.Config(&m.cfg); err != nil {
+		return fmt.Errorf("contract: Einstellungen: %w", err)
+	}
 	ledgerapi.SubscribeChartChange(ctx, m.services, m.log, chartChangeCallback, "Verträge")
 	m.set.Bind(env.DB)
 	m.set.Events(env.Services, Name)

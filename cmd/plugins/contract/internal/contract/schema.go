@@ -1224,6 +1224,39 @@ table "contract__bank_account" {
     ref_columns = [table.contract__contract.column.company_code, table.contract__contract.column.contract_id]
   }
 }
+# Webportale eines Vertrags (seit 0.60.0): Adresse, Benutzer, Passwort verschlüsselt (secret, pkg/sealbox)
+table "contract__portal" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "contract_id"  { type = text }
+  column "line_no"      { type = bigint }
+  column "name"         { type = text }
+  column "url"          { type = text }
+  column "user_name" {
+    type = text` + opt + `
+  }
+  column "secret" {
+    type = text` + opt + `
+  }
+  column "login_hint" {
+    type = text` + opt + `
+  }
+  column "note" {
+    type = text` + opt + `
+  }
+  column "changed_at" {
+    type = text` + opt + `
+  }
+  column "is_active" {
+    type    = boolean
+    default = true
+  }
+  primary_key { columns = [column.company_code, column.contract_id, column.line_no] }
+  foreign_key "contract__portal_contract_fk" {
+    columns     = [column.company_code, column.contract_id]
+    ref_columns = [table.contract__contract.column.company_code, table.contract__contract.column.contract_id]
+  }
+}
 # Vertragsklauseln (seit 0.39.0): Klauselsets je Vertragsart, Klauseln mit Paragraph,
 # Absatz, Markdown-Text, Bedingung, Bewertung und Hinweis; Kopie am Vertrag mit der
 # gedruckten Nummer.
