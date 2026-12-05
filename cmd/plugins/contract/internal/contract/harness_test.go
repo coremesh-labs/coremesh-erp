@@ -50,6 +50,10 @@ type testHost struct {
 	entityTexts  map[string]map[string]any // "<Object>|<id>" → Kategorie → Text (Texts.list)
 	filed        map[string]bool           // "<ref_object>|<ref_key>" mit abgelegtem DMS-Dokument
 	openItems    []any                     // offene Posten im Hauptbuch (OpenItem.list)
+	ledger       []sdk.Request             // Vorerfassung, Positionen, Buchen, Storno (seit 0.61.0)
+	dmsRefs      []string                  // DmsDocument.addRef: "<Dokument>|<Object>|<Schlüssel>"
+	docLinks     map[string]bool           // Documents.list: "<Object>|<Schlüssel>" mit Dokument
+	suppress     map[string]bool           // Feldstatus: Felder SUPPRESS
 }
 
 type partnerRoleSlice struct{ role, from, to string }
@@ -341,6 +345,32 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			return sdk.Response{Payload: map[string]any{"id": p["id"], "status": st}}, nil
 		}
 		return sdk.Response{}, sdk.ErrNotFound
+	case "JournalDraft.create", "JournalDraftItem.create", "JournalEntry.reverse":
+		h.ledger = append(h.ledger, req)
+		return sdk.Response{Payload: map[string]any{"id": "D1", "document_number": "9000000001"}}, nil
+	case "JournalDraft.post":
+		h.ledger = append(h.ledger, req)
+		return sdk.Response{Payload: map[string]any{"id": "1000|2026|1900000001", "document_number": "1900000001"}}, nil
+	case "FieldStatus.list":
+		items := []any{}
+		for _, f := range []string{"rent_contract_id", "supplier_id", "sd_customer_id", "rent_object_id", "asset_id"} {
+			st := "OPTIONAL"
+			if h.suppress[f] {
+				st = "SUPPRESS"
+			}
+			items = append(items, map[string]any{"field_name": f, "status": st})
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "DmsDocument.addRef":
+		d, _ := p["data"].(map[string]any)
+		h.dmsRefs = append(h.dmsRefs, fmt.Sprint(p["id"], "|", d["ref_object"], "|", d["ref_key"]))
+		return sdk.Response{Payload: map[string]any{}}, nil
+	case "Documents.list":
+		items := []any{}
+		if h.docLinks[fmt.Sprint(p["entity_type"], "|", p["entity_id"])] {
+			items = append(items, map[string]any{"id": "L1", "title": "Rechnung"})
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
 	case "Currency.get":
 		decimals := 2
 		if p["id"] == "JPY" {

@@ -48,7 +48,7 @@ var (
 	}
 	lookupFileAccount = &metamodel.Lookup{Object: accountObject, ValueField: "number", LabelFields: []string{"name"},
 		Columns: []string{"plan", "number", "name", "is_leaf"}}
-	refObjects = []string{"Contract", "Building", "RentObject", "BusinessEntity", "SupplierInvoice", "JournalDraft", "JournalEntry", "BusinessPartner", "BankAccount",
+	refObjects = []string{"Contract", "Building", "RentObject", "BusinessEntity", "SupplierInvoice", "JournalDraft", "JournalEntry", "BusinessPartner", "BankAccount", "ContractInvoice",
 		"PurchaseQuote", "PurchaseOrder", "Process"}
 )
 

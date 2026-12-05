@@ -1257,6 +1257,58 @@ table "contract__portal" {
     ref_columns = [table.contract__contract.column.company_code, table.contract__contract.column.contract_id]
   }
 }
+# Rechnungen zum Vertrag (seit 0.61.0): ohne Beschaffung am Vertrag gebucht
+table "contract__invoice" {
+  schema = schema.main
+  column "id"           { type = text }
+  column "company_code" { type = text }
+  column "contract_id"  { type = text }
+  column "invoice_date" { type = text }
+  column "amount"       { type = text }
+  column "currency"     { type = text }
+  column "account_number" { type = text }
+  column "status"       { type = text }
+  column "posting_date" {
+    type = text` + opt + `
+  }
+  column "reference" {
+    type = text` + opt + `
+  }
+  column "item_text" {
+    type = text` + opt + `
+  }
+  column "dms_document" {
+    type = text` + opt + `
+  }
+  column "document_type" {
+    type = text` + opt + `
+  }
+  column "posted_document_id" {
+    type = text` + opt + `
+  }
+  column "posted_document_number" {
+    type = text` + opt + `
+  }
+  column "reversal_document_id" {
+    type = text` + opt + `
+  }
+  column "changed_by" {
+    type = text` + opt + `
+  }
+  column "changed_at" {
+    type = text` + opt + `
+  }
+  column "is_active" {
+    type    = boolean
+    default = true
+  }
+  primary_key { columns = [column.id] }
+  index "contract__invoice_contract" { columns = [column.company_code, column.contract_id] }
+  foreign_key "contract__invoice_contract_fk" {
+    columns     = [column.company_code, column.contract_id]
+    ref_columns = [table.contract__contract.column.company_code, table.contract__contract.column.contract_id]
+  }
+}
 # Vertragsklauseln (seit 0.39.0): Klauselsets je Vertragsart, Klauseln mit Paragraph,
 # Absatz, Markdown-Text, Bedingung, Bewertung und Hinweis; Kopie am Vertrag mit der
 # gedruckten Nummer.
