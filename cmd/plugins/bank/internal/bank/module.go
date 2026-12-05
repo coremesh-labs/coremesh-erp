@@ -240,7 +240,8 @@ func (m *Module) currencyDecimals(ctx context.Context, code string) int {
 // parseDecimal: Dezimaltext → kleinste Einheit; sep ist das Dezimaltrennzeichen
 // ("," oder "."), das andere gilt als Tausendertrennzeichen.
 func parseDecimal(s, sep string, decimals int) (int64, error) {
-	t := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(s), " ", ""), "\u00a0", "")
+	// Tausendertrennzeichen: Leerzeichen, geschütztes Leerzeichen, Apostroph (Schweiz: 1'430.00, seit 0.13.3)
+	t := strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "'", "", "\u2019", "").Replace(strings.TrimSpace(s))
 	if sep == "," {
 		t = strings.ReplaceAll(strings.ReplaceAll(t, ".", ""), ",", ".")
 	} else {
