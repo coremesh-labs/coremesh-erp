@@ -527,7 +527,7 @@ func (f *fieldStatusCache) allowed(ctx context.Context, account string) (map[str
 	}
 	allowed := map[string]bool{}
 	for k, v := range st {
-		allowed[k] = v == "OPTIONAL" || v == "REQUIRED"
+		allowed[k] = v == "OPTIONAL" || v == "REQUIRED" || v == "ONE_OF" // ONE_OF: eines der Felder Pflicht (ledger 0.33.0)
 	}
 	return allowed, nil
 }
