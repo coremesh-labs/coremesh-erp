@@ -56,6 +56,8 @@
   "contract.Contract.fields.ci_date.help": "Date on the invoice",
   "contract.Contract.fields.ci_document": "Invoice in the DMS",
   "contract.Contract.fields.ci_document.help": "No posting without a document: the invoice document",
+  "contract.Contract.fields.ci_partner": "Documents from",
+  "contract.Contract.fields.ci_partner.help": "Limits the choice of the invoice in the DMS; empty = all documents",
   "contract.Contract.fields.ci_reference": "Invoice number",
   "contract.Contract.fields.ci_text": "Text",
   "contract.Contract.fields.ci_text.help": "Empty = contract description",

@@ -101,7 +101,9 @@ func (m *Module) contract() *crud.Entity {
 			{Key: "status_date", Label: "Stichtag", Help: "Leer = heute", Type: tDate, ActionOnly: true},
 			// Eingaben von „Rechnung buchen …“ (seit 0.61.0, invoices.go)
 			{Key: "ci_document", Label: "Rechnung im DMS", Help: "Keine Buchung ohne Beleg: das Dokument der Rechnung", Type: tText, ActionOnly: true,
-				Required: true, Lookup: dmsLookup},
+				Required: true, Lookup: dmsPartnerLookup},
+			{Key: "ci_partner", Label: "Dokumente von", Help: "Schränkt die Auswahl der Rechnung im DMS ein; leer = alle Dokumente", Type: tText, ActionOnly: true,
+				Lookup: &metamodel.Lookup{Object: "BusinessPartner", ValueField: "id", LabelFields: []string{"name1", "name2"}}},
 			{Key: "ci_date", Label: "Belegdatum", Help: "Datum auf der Rechnung", Type: tDate, ActionOnly: true, Required: true},
 			{Key: "ci_reference", Label: "Rechnungsnummer", Type: tText, ActionOnly: true},
 			{Key: "ci_amount", Label: "Betrag (brutto)", Help: "Wie auf der Rechnung zu zahlen; negativ = Gutschrift bzw. Guthaben", Type: tText,
@@ -195,7 +197,7 @@ func (m *Module) contract() *crud.Entity {
 				Fields: []string{"inv_template", "inv_reference", "inv_date", "inv_amount"},
 				Requires: []string{"SupplierInvoice"}}, Handle: m.invoiceFromTemplateAction}, // seit 0.60.1: ohne Beschaffung ausgeblendet
 			{ActionConfig: metamodel.ActionConfig{Name: postInvoiceName, Label: "Rechnung buchen …", Record: true, FormState: true,
-				Fields: []string{"ci_document", "ci_date", "ci_reference", "ci_amount", "ci_account", "ci_text"},
+				Fields: []string{"ci_partner", "ci_document", "ci_date", "ci_reference", "ci_amount", "ci_account", "ci_text"},
 				Unless: []string{"SupplierInvoice"}}, Handle: m.postInvoiceAction}, // seit 0.61.0: nur ohne Beschaffung
 			{ActionConfig: metamodel.ActionConfig{Name: "loanSchedule", Label: "Tilgungsplan …", Record: true, FormState: true,
 				Fields: []string{"loan_until", "loan_template"}}, Handle: m.loanScheduleAction},

@@ -53,7 +53,12 @@ var invoiceSection = metamodel.SectionDefinition{Key: "rechnungen", Title: "Rech
 	Relation: &metamodel.Relation{Object: invoiceObject, ForeignKey: "contract_id", Match: match(),
 		Columns: []string{"invoice_date", "reference", "amount", "account_number", "status", "posted_document_number"}}}
 
-var dmsLookup = &metamodel.Lookup{Object: "DmsDocument", ValueField: "id", LabelFields: []string{"title", "name"}}
+var dmsLookup = &metamodel.Lookup{Object: "DmsDocument", ValueField: "id", LabelFields: []string{"name"},
+	Columns: []string{"doc_date", "name", "title", "doc_type", "status"}}
+
+// dmsPartnerLookup: im Formular „Rechnung buchen …“ nur Dokumente des Partners (Feld ci_partner).
+var dmsPartnerLookup = &metamodel.Lookup{Object: "DmsDocument", ValueField: "id", LabelFields: []string{"name"},
+	Columns: []string{"doc_date", "name", "title", "doc_type", "status"}, Filters: map[string]string{"partner_id": "ci_partner"}}
 
 func (m *Module) invoice() *crud.Entity {
 	return &crud.Entity{
@@ -559,6 +564,9 @@ func (m *Module) postInvoiceFormState(ctx context.Context, req metamodel.FormSta
 	if req.Values["ci_date"] == "" {
 		today := crud.KeyDate(ctx)
 		st.Fields["ci_date"] = metamodel.FieldState{Value: &today}
+	}
+	if c, err := m.contractOf(ctx, cc, id); err == nil && req.Values["ci_partner"] == "" && c.Partner != "" {
+		st.Fields["ci_partner"] = metamodel.FieldState{Value: &c.Partner}
 	}
 	if req.Values["ci_account"] == "" {
 		if acc := m.invoiceAccount(ctx, cc, id); acc != "" {

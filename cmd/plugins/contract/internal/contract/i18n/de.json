@@ -56,6 +56,8 @@
   "contract.Contract.fields.ci_date.help": "Datum auf der Rechnung",
   "contract.Contract.fields.ci_document": "Rechnung im DMS",
   "contract.Contract.fields.ci_document.help": "Keine Buchung ohne Beleg: das Dokument der Rechnung",
+  "contract.Contract.fields.ci_partner": "Dokumente von",
+  "contract.Contract.fields.ci_partner.help": "Schränkt die Auswahl der Rechnung im DMS ein; leer = alle Dokumente",
   "contract.Contract.fields.ci_reference": "Rechnungsnummer",
   "contract.Contract.fields.ci_text": "Text",
   "contract.Contract.fields.ci_text.help": "Leer = Bezeichnung des Vertrags",
