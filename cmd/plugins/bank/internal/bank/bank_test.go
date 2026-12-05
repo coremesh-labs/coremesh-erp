@@ -521,3 +521,12 @@ func TestIgnoredPosted(t *testing.T) {
 		t.Fatalf("Migration: %v", x)
 	}
 }
+
+// TestParseDecimalSwiss (0.13.3): Schweizer Tausender-Apostroph.
+func TestParseDecimalSwiss(t *testing.T) {
+	for in, want := range map[string]int64{"1'430.00": 143000, "15’177.29": 1517729, "4.50": 450, "-1'000": -100000} {
+		if got, err := parseDecimal(in, ".", 2); err != nil || got != want {
+			t.Errorf("%q: %d, %v – erwartet %d", in, got, err, want)
+		}
+	}
+}
