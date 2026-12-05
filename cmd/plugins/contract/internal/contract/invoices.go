@@ -537,7 +537,7 @@ func (f *fieldStatus) allowed(ctx context.Context, account string) (map[string]b
 	}
 	a := map[string]bool{}
 	for _, it := range out.Items {
-		a[it.Field] = it.Status == "OPTIONAL" || it.Status == "REQUIRED"
+		a[it.Field] = it.Status == "OPTIONAL" || it.Status == "REQUIRED" || it.Status == "ONE_OF"
 	}
 	f.groups[group] = a
 	return a, nil

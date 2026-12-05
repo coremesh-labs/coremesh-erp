@@ -354,7 +354,7 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "FieldStatus.list":
 		items := []any{}
 		for _, f := range []string{"rent_contract_id", "supplier_id", "sd_customer_id", "rent_object_id", "asset_id"} {
-			st := "OPTIONAL"
+			st := "ONE_OF"
 			if h.suppress[f] {
 				st = "SUPPRESS"
 			}
