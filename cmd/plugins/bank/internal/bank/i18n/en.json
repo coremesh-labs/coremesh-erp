@@ -75,6 +75,8 @@
   "bank.BankAccountType.fields.sort_order": "Order in the bank account list",
   "bank.BankAccountType.fields.sort_order.short": "Order",
   "bank.BankAccountType.title": "Account types",
+  "bank.BankImport.actions.undo": "Undo",
+  "bank.BankImport.actions.undo.confirm": "Undo this import? Its transactions are deleted (only if none is posted) and can be imported again afterwards.",
   "bank.BankImport.fields.account_id": "Bank account",
   "bank.BankImport.fields.company_code": "Company code",
   "bank.BankImport.fields.company_code.short": "CoCd",

@@ -548,3 +548,23 @@ func TestParseFrame(t *testing.T) {
 		t.Errorf("Zeilennummer der Datei: %+v", rows)
 	}
 }
+
+// TestUndoImport (0.15.0): Einlesung zurücknehmen löscht ihre Umsätze, solange
+// keiner gebucht ist; danach lässt sich die Datei neu einlesen.
+func TestUndoImport(t *testing.T) {
+	e := setup(t)
+	e.must(setupObject, "setupCompany", map[string]any{"company": 1000})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "giro", "designation": "Girokonto", "iban": testIBAN,
+		"currency": "EUR", "gl_account": "1800", "format": "coba"})
+	e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": february}})
+	r := e.must(importObject, "undo", map[string]any{"id": "1000|GIRO-0001"})
+	if !strings.Contains(r["message"].(string), "5 Umsätze gelöscht") {
+		t.Fatalf("zurückgenommen: %v", r)
+	}
+	if r := e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": february}}); r["rows_new"] != 5 {
+		t.Fatalf("neu eingelesen: %v", r)
+	}
+	e.must(accountObject, "post", map[string]any{"id": "1000|GIRO"})
+	_, err := e.call(importObject, "undo", map[string]any{"id": "1000|GIRO-0002"})
+	expect(t, err, sdk.ErrInvalidArgument, "gebuchte Umsätze")
+}

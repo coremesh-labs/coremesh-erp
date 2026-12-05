@@ -53,6 +53,12 @@ func (m *Module) importRun() *crud.Entity {
 			{Key: "message", Label: "Ergebnis", Type: tText},
 		},
 		Access: &crud.Access{Object: accountObject, Records: true, CompanyCode: "company_code"},
+		// seit 0.15.0: Einlesung zurücknehmen (falsches Importformat), solange nichts gebucht ist
+		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: "undo", Label: "Zurücknehmen", Record: true,
+				Confirm: "Einlesung zurücknehmen? Ihre Umsätze werden gelöscht (nur, wenn keiner gebucht ist) und lassen sich danach neu einlesen."},
+				Handle: m.undoImportAction},
+		},
 	}
 }
 

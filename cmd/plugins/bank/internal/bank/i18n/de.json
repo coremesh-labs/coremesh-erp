@@ -75,6 +75,8 @@
   "bank.BankAccountType.fields.sort_order": "Reihenfolge in der Liste der Bankkonten",
   "bank.BankAccountType.fields.sort_order.short": "Reihenfolge",
   "bank.BankAccountType.title": "Kontoarten",
+  "bank.BankImport.actions.undo": "Zurücknehmen",
+  "bank.BankImport.actions.undo.confirm": "Einlesung zurücknehmen? Ihre Umsätze werden gelöscht (nur, wenn keiner gebucht ist) und lassen sich danach neu einlesen.",
   "bank.BankImport.fields.account_id": "Bankkonto",
   "bank.BankImport.fields.company_code": "Buchungskreis",
   "bank.BankImport.fields.company_code.short": "BuKr",
