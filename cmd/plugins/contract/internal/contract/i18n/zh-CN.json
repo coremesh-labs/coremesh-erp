@@ -56,6 +56,8 @@
   "contract.Contract.fields.ci_date.help": "发票上的日期",
   "contract.Contract.fields.ci_document": "DMS 中的发票",
   "contract.Contract.fields.ci_document.help": "无凭证不过账：发票文档",
+  "contract.Contract.fields.ci_partner": "文档来自",
+  "contract.Contract.fields.ci_partner.help": "限制 DMS 中发票的选择；空 = 所有文档",
   "contract.Contract.fields.ci_reference": "发票号",
   "contract.Contract.fields.ci_text": "文本",
   "contract.Contract.fields.ci_text.help": "空 = 合同名称",
