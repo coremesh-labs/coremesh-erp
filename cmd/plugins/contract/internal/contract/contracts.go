@@ -181,7 +181,8 @@ func (m *Module) contract() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "post", Label: "Buchen …", Record: true, Fields: []string{"post_until"}, FormState: true},
 				Handle: m.postAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "invoiceFromTemplate", Label: "Eingangsrechnung erfassen …", Record: true, FormState: true,
-				Fields: []string{"inv_template", "inv_reference", "inv_date", "inv_amount"}}, Handle: m.invoiceFromTemplateAction},
+				Fields: []string{"inv_template", "inv_reference", "inv_date", "inv_amount"},
+				Requires: []string{"SupplierInvoice"}}, Handle: m.invoiceFromTemplateAction}, // seit 0.60.1: ohne Beschaffung ausgeblendet
 			{ActionConfig: metamodel.ActionConfig{Name: "loanSchedule", Label: "Tilgungsplan …", Record: true, FormState: true,
 				Fields: []string{"loan_until", "loan_template"}}, Handle: m.loanScheduleAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "loanStatus", Label: "Darlehensstand …", Record: true,
