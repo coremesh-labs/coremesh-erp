@@ -75,6 +75,8 @@
   "bank.BankAccountType.fields.sort_order": "在银行账户列表中的顺序",
   "bank.BankAccountType.fields.sort_order.short": "顺序",
   "bank.BankAccountType.title": "账户类型",
+  "bank.BankImport.actions.undo": "撤销",
+  "bank.BankImport.actions.undo.confirm": "撤销本次导入？其交易将被删除（仅当没有已过账的交易时），之后可重新导入。",
   "bank.BankImport.fields.account_id": "银行账户",
   "bank.BankImport.fields.company_code": "公司代码",
   "bank.BankImport.fields.company_code.short": "公司代码",
