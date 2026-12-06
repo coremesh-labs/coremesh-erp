@@ -150,6 +150,8 @@ func (m *Module) hint() *crud.Entity {
 				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hintPattern}}},
 			{Key: "exclude", Label: "Ausschließen: Werte aus Object.Feld", Help: "Z. B. BankAccount.iban – eigene Konten", Type: tText,
 				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hintPattern}}},
+			{Key: "exclude_values", Label: "Ausschließen: feste Werte", Help: "Treffer, die nie zählen, mit ; getrennt – z. B. Geburtsdaten (19.10.1966) beim Dokumentdatum; Daten gleich in jeder Schreibweise", Type: tText, Wide: true,
+				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hintPattern}}},
 			{Key: "source", Label: "Quelle", Help: "Object, z. B. BankTransaction", Type: tText,
 				ShowIf: &metamodel.Condition{Field: "kind", Values: []string{hintLookup, hintMatch}}},
 			{Key: "match", Label: "Suche: Feld=Wert; …", Help: "Platzhalter wie {hint.iban}, {company_code}", Type: tText,

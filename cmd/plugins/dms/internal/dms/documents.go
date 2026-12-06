@@ -146,6 +146,8 @@ func (m *Module) document() *crud.Entity {
 				Lookup: &metamodel.Lookup{Object: forwardObject, ValueField: "code", LabelFields: []string{"name"}}},
 			{Key: "rename_name", Label: "Neuer Name", Help: "Leer = nach Muster aus Ablage, Bezügen und Kopf", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "rename_account", Label: "Neue Ablage", Help: "Leer = bleibt", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
+			{Key: "redate_date", Label: "Richtiges Dokumentdatum", Help: "Datum, das auf dem Dokument steht (z. B. Bescheiddatum); Aufbewahrungsfrist, Titel und Name richten sich danach", Type: tDate, ActionOnly: true, Required: true},
+			{Key: "redate_title", Label: "Neuer Titel", Help: "Leer = altes Datum im Titel durch das neue ersetzt, sonst bleibt der Titel", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "restart_workflow", Label: "Workflow", Help: "Leer = der des Eingangsverzeichnisses", Type: tText, ActionOnly: true, Ref: refWorkflow},
 		},
 		Sections: []metamodel.SectionDefinition{
@@ -197,6 +199,8 @@ func (m *Module) document() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "handOut", Label: "Herausgeben …", Record: true, Fields: []string{"forward_target"},
 				Confirm: "Dokument gehört nicht ins Archiv? Die Datei zieht aus dem Archiv in das Weiterleitungsziel, die Bezüge entfallen; das Dokument bleibt als „weitergeleitet“ nachvollziehbar."},
 				Handle: m.handOutAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "redate", Label: "Dokumentdatum berichtigen …", Record: true, Fields: []string{"redate_date", "redate_title"}},
+				Handle: m.redateAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "reopen", Label: "Wieder aufnehmen", Record: true,
 				Confirm: "Verworfenes Dokument wieder aufnehmen? Dieselbe Datei muss wieder in einem Eingang liegen; der Workflow beginnt von vorn."}, Handle: m.reopenAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "relocate", Label: "Ablageort korrigieren", Record: true,
@@ -320,7 +324,7 @@ func (m *Module) decorateDocument(ctx context.Context, rec crud.Record) error {
 // (in Listen und Detailansicht ausgeblendet; die Aktionen prüfen selbst noch einmal).
 //
 //	Eingang:   Weiter/Zurück nur bei wartendem Schritt; nicht Löschen nach Fristablauf, Wieder aufnehmen
-//	abgelegt:  Bezug, Text erkennen, Objekt mit KI anlegen, Ablageort korrigieren, Herausgeben; Löschen erst nach Ablauf der Frist
+//	abgelegt:  Bezug, Text erkennen, Objekt mit KI anlegen, Ablageort korrigieren, Herausgeben, Datum berichtigen; Löschen erst nach Ablauf der Frist
 //	verworfen, weitergeleitet: nur Wieder aufnehmen
 func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 	inbox := []string{"continue", "back", "startOver", "file", "handover", "restart", "discard", "forward"}
@@ -332,7 +336,7 @@ func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 	}
 	switch status {
 	case stInbox:
-		add("remove", "reopen", "relocate", "rename", "handOut")
+		add("remove", "reopen", "relocate", "rename", "handOut", "redate")
 		if wfStatus != wfWaiting {
 			add("continue", "back")
 		}
@@ -344,10 +348,10 @@ func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 		}
 	case stDiscarded, stForwarded:
 		add(inbox...)
-		add("remove", "addRef", "recognize", "aiCreateLater", "relocate", "rename", "handOut")
+		add("remove", "addRef", "recognize", "aiCreateLater", "relocate", "rename", "handOut", "redate")
 	default:
 		add(inbox...)
-		add("remove", "reopen", "addRef", "recognize", "aiCreateLater", "relocate", "rename", "handOut")
+		add("remove", "reopen", "addRef", "recognize", "aiCreateLater", "relocate", "rename", "handOut", "redate")
 	}
 	return out
 }
@@ -1127,20 +1131,8 @@ func (m *Module) renameAction(ctx context.Context, req sdk.Request) (sdk.Respons
 			return sdk.Response{}, err
 		}
 	}
-	if dt, err := m.docTypeOf(ctx, d.DocType); err == nil {
-		refs, _ := m.activeRefs(ctx, d.ID)
-		for _, r := range refs {
-			// Erst den Verweis am Bezug leeren, dann am Ziel entfernen: Das Event
-			// Documents.detach beendet sonst den Bezug, der gerade erneuert wird.
-			if _, err := m.db.Exec(ctx, `UPDATE dms__document_ref SET doc_ref_id = NULL WHERE document_id = ? AND line_no = ?`, d.ID, r.Line); err != nil {
-				return sdk.Response{}, err
-			}
-			m.detachRef(ctx, r)
-			r.DocRefID = ""
-			if err := m.attachRef(ctx, d, dt, r); err != nil {
-				m.log.WarnContext(ctx, "Verweis nicht erneuert", "object", r.Object, "key", r.Key, "err", err.Error())
-			}
-		}
+	if err := m.renewRefs(ctx, d); err != nil {
+		return sdk.Response{}, err
 	}
 	m.refreshSearch(ctx, d.ID)
 	line := "Neu benannt: " + oldName + " → " + name
@@ -1149,6 +1141,28 @@ func (m *Module) renameAction(ctx context.Context, req sdk.Request) (sdk.Respons
 	}
 	m.appendLog(ctx, d.ID, line)
 	return sdk.Response{Payload: map[string]any{"message": line, "name": name, "location": loc}}, nil
+}
+
+// renewRefs: Verweise an den Bezügen neu schreiben (Name, Titel, Datum von heute).
+func (m *Module) renewRefs(ctx context.Context, d *docRow) error {
+	dt, err := m.docTypeOf(ctx, d.DocType)
+	if err != nil {
+		return nil
+	}
+	refs, _ := m.activeRefs(ctx, d.ID)
+	for _, r := range refs {
+		// Erst den Verweis am Bezug leeren, dann am Ziel entfernen: Das Event
+		// Documents.detach beendet sonst den Bezug, der gerade erneuert wird.
+		if _, err := m.db.Exec(ctx, `UPDATE dms__document_ref SET doc_ref_id = NULL WHERE document_id = ? AND line_no = ?`, d.ID, r.Line); err != nil {
+			return err
+		}
+		m.detachRef(ctx, r)
+		r.DocRefID = ""
+		if err := m.attachRef(ctx, d, dt, r); err != nil {
+			m.log.WarnContext(ctx, "Verweis nicht erneuert", "object", r.Object, "key", r.Key, "err", err.Error())
+		}
+	}
+	return nil
 }
 
 // sameBase: name ist base mit Zählzusatz (_2, _3 …) aus uniqueName.
