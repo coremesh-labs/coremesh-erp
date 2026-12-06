@@ -568,3 +568,49 @@ func TestUndoImport(t *testing.T) {
 	_, err := e.call(importObject, "undo", map[string]any{"id": "1000|GIRO-0002"})
 	expect(t, err, sdk.ErrInvalidArgument, "gebuchte Umsätze")
 }
+
+// TestSplit (0.16.0): Sammelauftrag in einzelne Umsätze aufteilen.
+func TestSplit(t *testing.T) {
+	e := setup(t)
+	e.must(setupObject, "setupCompany", map[string]any{"company": 1000})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "giro", "designation": "Girokonto", "iban": testIBAN,
+		"currency": "EUR", "gl_account": "1800", "format": "coba"})
+	e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": february, "file_name": "feb.csv"}})
+	x := e.txn(1)
+	amtOf := func(no int) int64 {
+		var v int64
+		e.h.db.QueryRow(`SELECT amount FROM bank__transaction WHERE txn_no = ?`, no).Scan(&v)
+		return v
+	}
+	amt := amtOf(1)
+	abs := amt
+	if abs < 0 {
+		abs = -abs
+	}
+	_, err := e.call(txnObject, "split", map[string]any{"id": "1000|GIRO|1", "data": map[string]any{"split_lines": "1,00; A"}})
+	expect(t, err, sdk.ErrInvalidArgument, "zwei Zeilen")
+	_, err = e.call(txnObject, "split", map[string]any{"id": "1000|GIRO|1", "data": map[string]any{"split_lines": "1,00; A\n1,00; B"}})
+	expect(t, err, sdk.ErrInvalidArgument, "Summe")
+	lines := fmt.Sprintf("1,00; Erster; Teil eins\n%s; Zweiter", formatAmount(abs-100, 2))
+	r := e.must(txnObject, "split", map[string]any{"id": "1000|GIRO|1", "data": map[string]any{"split_lines": lines}})
+	nos := fmt.Sprint(r["txn_nos"])
+	if nos != "[1 6]" {
+		t.Fatalf("Teile: %v", r)
+	}
+	sign := int64(1)
+	if amt < 0 {
+		sign = -1
+	}
+	if a := e.txn(1); amtOf(1) != sign*100 || a["counterparty_name"] != "Erster" || a["status"] != stOpen {
+		t.Fatalf("Teil 1: %v", a)
+	}
+	b := e.txn(6)
+	if amtOf(6) != sign*(abs-100) || b["counterparty_name"] != "Zweiter" || b["booking_date"] != x["booking_date"] {
+		t.Fatalf("Teil 2: %v", b)
+	}
+	// erneutes Einlesen erkennt den Umsatz weiter
+	r = e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": february, "file_name": "feb.csv"}})
+	if toInt(r["rows_new"]) != 0 {
+		t.Fatalf("erneut eingelesen: %v", r)
+	}
+}
