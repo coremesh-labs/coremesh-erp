@@ -4,6 +4,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/hook"
@@ -484,5 +485,28 @@ func TestChangePartner(t *testing.T) {
 	e.must("Contract", changePartnerAction, map[string]any{"id": "1000|" + id, "data": map[string]any{"new_partner_id": "BP9", "partner_change_date": "2026-10-22"}})
 	if c := e.must("Contract", "get", map[string]any{"id": "1000|" + id}); c["partner_id"] != "BP9" {
 		t.Fatalf("Kopf: %v", c["partner_id"])
+	}
+}
+
+// TestTermEnd (0.62.0): Laufzeit ab Beginn der Regel, Verlängerungszeiträume.
+func TestTermEnd(t *testing.T) {
+	d := func(s string) time.Time { v, _ := time.Parse(time.DateOnly, s); return v }
+	for _, c := range []struct {
+		start            string
+		minimum, renewal int
+		notice, want     string
+	}{
+		{"2025-04-01", 24, 1, "2026-12-31", "2027-03-31"},  // Gas: Erstlaufzeit, dann monatlich
+		{"2025-04-01", 24, 1, "2027-05-31", "2027-05-31"},  // danach jeder Monat
+		{"2026-01-01", 60, 60, "2030-12-31", "2030-12-31"}, // Fernwärme 5 + 5 Jahre
+		{"2026-01-01", 60, 60, "2031-01-31", "2035-12-31"},
+		{"2025-01-01", 0, 12, "2027-01-31", "2027-12-31"}, // nur zum Jahresende
+		{"2026-01-01", 24, 0, "2026-05-31", "2027-12-31"}, // nur Mindestlaufzeit
+		{"2026-01-01", 24, 0, "2028-05-31", "2028-05-31"},
+		{"2026-01-01", 0, 0, "2026-05-31", "2026-05-31"},
+	} {
+		if got := termEnd(c.start, c.minimum, c.renewal, d(c.notice)).Format(time.DateOnly); got != c.want {
+			t.Errorf("%+v: %s", c, got)
+		}
 	}
 }
