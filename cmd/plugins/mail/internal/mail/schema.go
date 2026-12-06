@@ -218,7 +218,9 @@ table "mail__outgoing" {
 	// seit 0.9.0: QR-Codes unter dem Text (JSON)
 	"qr_codes",
 	// seit 0.18.0: Rückmeldung an das anlegende Modul (Object, Daten als JSON)
-	"origin_object", "origin_data") + optNum("open_count") + `
+	"origin_object", "origin_data",
+	// seit 0.19.0: Anhänge aus dem DMS (Dokument-IDs, eine je Zeile)
+	"attachments") + optNum("open_count") + `
   primary_key { columns = [column.company_code, column.out_id] }
   index "mail__outgoing_track" {
     columns = [column.company_code, column.track_id]
