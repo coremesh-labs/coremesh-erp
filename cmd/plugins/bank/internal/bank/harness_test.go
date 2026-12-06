@@ -29,6 +29,7 @@ type testHost struct {
 	failPost string                      // Vorerfassung mit diesem Kopftext scheitert
 	bankIBAN string                      // IBAN des Partners P9 (PartnerBankDetail)
 	reversed []string                    // stornierte Belege (LedgerPosting.reverse)
+	dmsDocs  []map[string]any            // seit 0.17.0: Dokumente im DMS (id, name, title, doc_date, ref, text)
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -96,6 +97,21 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		return sdk.Response{Payload: map[string]any{"items": items}}, nil
 	}
 	switch req.Object + "." + req.Action {
+	case "DmsDocument.list":
+		var items []any
+		for _, d := range h.dmsDocs {
+			if d["ref"] == q["ref"] {
+				items = append(items, d)
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "DmsDocument.text":
+		for _, d := range h.dmsDocs {
+			if d["id"] == p["id"] {
+				return sdk.Response{Payload: map[string]any{"id": d["id"], "text": d["text"]}}, nil
+			}
+		}
+		return sdk.Response{}, sdk.ErrNotFound
 	case "Account.Check":
 		return sdk.Response{Payload: map[string]any{"allowed": true}}, nil
 	case "Account.Granted":

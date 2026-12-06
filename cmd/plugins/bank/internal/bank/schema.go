@@ -43,6 +43,31 @@ table "bank__format" {
   column "debit_values" {
     type = text` + opt + `
   }
+  # seit 0.17.0: Art CSV oder TEXT (Kontoauszug als Text, z. B. PDF aus dem DMS)
+  column "kind" {
+    type    = text
+    default = "CSV"
+  }
+  # TEXT: Zeile, mit der ein Umsatz beginnt (benannte Gruppen = Spalten)
+  column "record_pattern" {
+    type = text` + opt + `
+  }
+  # TEXT: Zeilen, die einen Umsatz beenden bzw. nicht dazugehören
+  column "stop_pattern" {
+    type = text` + opt + `
+  }
+  # TEXT: Anfangs- und Endbestand (Gruppe amount) – Prüfung der Summe
+  column "opening_pattern" {
+    type = text` + opt + `
+  }
+  column "closing_pattern" {
+    type = text` + opt + `
+  }
+  # TEXT: Umsätze mit Betrag 0 (z. B. Rechnungsabschluss ohne Zinsen) auslassen
+  column "skip_zero" {
+    type    = boolean
+    default = false
+  }
   column "is_active" {
     type    = boolean
     default = true
@@ -179,6 +204,10 @@ table "bank__import" {
     type = date` + opt + `
   }
   column "message" {
+    type = text` + opt + `
+  }
+  # seit 0.17.0: eingelesenes Dokument aus dem DMS (Kontoauszug als PDF)
+  column "document_id" {
     type = text` + opt + `
   }
   primary_key { columns = [column.company_code, column.import_id] }

@@ -210,7 +210,8 @@ func (m *Module) document() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "remove", Label: "Nach Fristablauf löschen", Record: true,
 				Confirm: "Dokument endgültig aus dem Archiv löschen? Nur nach Ablauf der Ablagefrist möglich."}, Handle: m.removeAction},
 		},
-		Routes: map[string]module.HandlerFunc{metamodel.ContentAction: m.contentAction, "store": m.storeAction, "fileAccounts": m.fileAccountsAction, "transfer": m.transferAction},
+		Routes: map[string]module.HandlerFunc{metamodel.ContentAction: m.contentAction, "store": m.storeAction, "fileAccounts": m.fileAccountsAction, "transfer": m.transferAction,
+			"text": m.textAction},
 	}
 }
 
@@ -471,6 +472,24 @@ func (m *Module) contentAction(ctx context.Context, req sdk.Request) (sdk.Respon
 		name = d.FileName
 	}
 	return sdk.Response{Payload: metamodel.Content{Content: base64.StdEncoding.EncodeToString(b), ContentType: d.ContentType, FileName: name}}, nil
+}
+
+// textAction (seit 0.45.0): DmsDocument.text {id} – der erkannte Text eines
+// Dokuments (Text-Ebene bzw. Texterkennung), z. B. für den Bankimport eines
+// Kontoauszugs als PDF. Ohne erkannten Text leer.
+func (m *Module) textAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	d, err := m.readableDoc(ctx, in.ID)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	return sdk.Response{Payload: map[string]any{"id": d.ID, "name": d.Name, "doc_date": d.DocDate,
+		"text": m.text(ctx, `SELECT text FROM dms__document_text WHERE document_id = ?`, d.ID)}}, nil
 }
 
 // --- Einlesen --------------------------------------------------------------------------

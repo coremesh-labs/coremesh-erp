@@ -45,6 +45,9 @@ func (m *Module) account() *crud.Entity {
 			// Eingaben der Aktion „Kontoauszug einlesen …“
 			{Key: "import_format", Label: "Importformat", Help: "Leer = Vorschlag des Bankkontos", Type: tText, ActionOnly: true, Lookup: lookupFormat},
 			{Key: "file", Label: "Datei", Help: "CSV, camt.052/053 als XML oder ZIP", Type: tFile, Required: true, ActionOnly: true, Binary: true},
+			// Eingabe der Aktion „Auszüge aus dem DMS einlesen …“ (seit 0.17.0)
+			{Key: "dms_docs", Label: "Kontoauszüge", Help: "Dokumente im DMS mit Bezug auf dieses Bankkonto, die noch nicht eingelesen sind – " +
+				"in der Reihenfolge des Dokumentdatums eingelesen", Type: metamodel.TypeSelect, Multiple: true, Required: true, ActionOnly: true},
 		}, cashFields()...),
 		Sections: []metamodel.SectionDefinition{
 			{Key: "umsaetze", Title: "Umsätze", Relation: &metamodel.Relation{Object: txnObject, ForeignKey: "account_id", Match: match,
@@ -54,11 +57,14 @@ func (m *Module) account() *crud.Entity {
 			{Key: "dokumente", Title: "Dokumente", Collapsed: true, Documents: true},
 		},
 		Access:   &crud.Access{Records: true, CompanyCode: "company_code"},
-		Validate: m.checkAccount,
-		Decorate: m.decorateAccount,
+		Validate:  m.checkAccount,
+		Decorate:  m.decorateAccount,
+		FormState: m.accountFormState,
 		Actions: append([]crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "importFile", Label: "Kontoauszug einlesen …", Record: true,
 				Fields: []string{"import_format", "file"}}, Handle: m.importAction},
+			{ActionConfig: metamodel.ActionConfig{Name: actImportDMS, Label: "Auszüge aus dem DMS einlesen …", Record: true, FormState: true,
+				Fields: []string{"import_format", "dms_docs"}}, Handle: m.importDMSAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "match", Label: "Zuordnen", Record: true,
 				Confirm: "Offene Umsätze maschinell zuordnen (Regeln, Verwendungszweck, Rechnungen, IBAN, Name)?"}, Handle: m.matchAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "post", Label: "Buchen …", Record: true,
@@ -229,7 +235,7 @@ func (m *Module) importFile(ctx context.Context, a *accountRow, formatCode, file
 }
 
 // importTexts: CSV nach Importformat bzw. camt (am Inhalt erkannt, auch mehrere Dateien aus einem ZIP).
-func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fileName string, texts []string) (sdk.Response, error) {
+func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fileName string, texts []string, docID ...string) (sdk.Response, error) {
 	if err := requireWrite(ctx, accountObject, "importFile", a.CC); err != nil {
 		return sdk.Response{}, err
 	}
@@ -349,8 +355,9 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 		}
 		msg := fmt.Sprintf("%d Umsätze gelesen, %d neu, %d schon vorhanden", len(rows), len(newRows), len(rows)-len(newRows))
 		_, err = m.db.Exec(ctx, `INSERT INTO bank__import (company_code, import_id, account_id, format, file_name, imported_at, imported_by, rows_read,
-			rows_new, rows_duplicate, date_from, date_to, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.CC, importID, a.ID, formatCode,
-			nilIfEmpty(fileName), now(), nilIfEmpty(sdk.CallFromContext(ctx).UserID), len(rows), len(newRows), len(rows)-len(newRows), from, to, msg)
+			rows_new, rows_duplicate, date_from, date_to, message, document_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.CC, importID, a.ID, formatCode,
+			nilIfEmpty(fileName), now(), nilIfEmpty(sdk.CallFromContext(ctx).UserID), len(rows), len(newRows), len(rows)-len(newRows), from, to, msg,
+			nilIfEmpty(strings.Join(docID, "")))
 		return err
 	})
 	if err != nil {
@@ -418,12 +425,16 @@ func first(s []string, n int) []string {
 
 // --- Einrichtung -------------------------------------------------------------------
 
-// defaultFormats: Vorschläge für Importformate (Kontoumsätze als CSV).
+// defaultFormats: Vorschläge für Importformate (Kontoumsätze als CSV; seit 0.17.0
+// auch Kontoauszüge als Text, z. B. das PDF der DKB im DMS).
 var defaultFormats = []struct {
 	code, name, delimiter, dateFormat, decimal string
 	newestFirst                                bool
 	columns                                    []columnDef
 	patterns                                   map[string]string
+	// Text (seit 0.17.0)
+	kind, record, stop, opening, closing string
+	skipZero                             bool
 }{
 	{code: "COBA", name: "Commerzbank – Umsätze als CSV", delimiter: ";", dateFormat: "DD.MM.YYYY", decimal: ",", newestFirst: true,
 		columns: []columnDef{
@@ -442,6 +453,30 @@ var defaultFormats = []struct {
 		patterns: map[string]string{
 			"end_to_end_ref": `End-to-End-Ref\.:\s*(\S+)`, "mandate_ref": `Mandatsref\.?:\s*(\S+)`,
 			"creditor_id": `Gläubiger-ID:\s*(\S+)`, "customer_ref": `Kundenreferenz:\s*(\S+)`,
+		}},
+	{code: "DKB", name: "DKB – Umsatzliste als CSV (Banking)", delimiter: ";", dateFormat: "DD.MM.YY", decimal: ",", newestFirst: true, skipZero: true,
+		columns: []columnDef{
+			{Target: "booking_date", Source: "Buchungsdatum"}, {Target: "value_date", Source: "Wertstellung"},
+			{Target: "transaction_type", Source: "Umsatztyp"}, {Target: "amount", Source: "Betrag (€)"},
+			{Target: "counterparty_name", Source: "Zahlungsempfänger*in", Transform: "TRIM"},
+			{Target: "counterparty_iban", Source: "IBAN", Transform: "IBAN"},
+			{Target: "purpose", Source: "Verwendungszweck", Transform: "TRIM"},
+			{Target: "booking_text", Source: "Zahlungspflichtige*r", Transform: "TRIM"},
+			{Target: "creditor_id", Source: "Gläubiger-ID"}, {Target: "mandate_ref", Source: "Mandatsreferenz"},
+			{Target: "customer_ref", Source: "Kundenreferenz"},
+		}},
+	{code: "DKB_PDF", name: "DKB – Kontoauszug (PDF im DMS)", delimiter: ";", dateFormat: "DD.MM.YYYY", decimal: ",", kind: kindText, skipZero: true,
+		record:  `^\s{0,8}(?P<booking_date>\d\d\.\d\d\.\d{4})\s+(?P<booking_text>\S.*?)\s{2,}(?P<amount>-?[\d.]+,\d\d)\s*$`,
+		stop:    `Kontostand am|siehe Anlage|Anzahl Anlagen|Dispositionskredit|Gesamtumsatzsummen|Seite \d+ von \d+|Deutsche Kreditbank AG|Rechnungsabschluss|Hinweise zum Kontoauszug`,
+		opening: `Kontostand am [\d.]+, Auszug Nr\.\s*\d+\s+(?P<amount>-?[\d.]+,\d\d)`,
+		closing: `Kontostand am [\d.]+ um [\d:]+ Uhr\s+(?P<amount>-?[\d.]+,\d\d)`,
+		columns: []columnDef{
+			{Target: "booking_date", Source: "booking_date"}, {Target: "value_date", Source: "booking_text", Transform: "EXTRACT"},
+			{Target: "booking_text", Source: "booking_text", Transform: "EXTRACT"}, {Target: "transaction_type", Source: "booking_text", Transform: "EXTRACT"},
+			{Target: "amount", Source: "amount"}, {Target: "purpose", Source: detailColumn, Transform: "TRIM"},
+		},
+		patterns: map[string]string{
+			"value_date": `Wert:\s*(\d\d\.\d\d\.\d{4})`, "booking_text": `^(.*?)(?:\s*/\s*Wert:.*)?$`, "transaction_type": `^(.*?)(?:\s*/\s*Wert:.*)?$`,
 		}},
 }
 
@@ -463,9 +498,14 @@ func (m *Module) setupCompanyAction(ctx context.Context, req sdk.Request) (sdk.R
 			if len(res.Rows) > 0 {
 				continue
 			}
+			kind := f.kind
+			if kind == "" {
+				kind = kindCSV
+			}
 			if _, err := m.db.Exec(ctx, `INSERT INTO bank__format (company_code, code, name, delimiter, skip_lines, no_header, date_format, decimal_separator,
-				newest_first, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, f.code, f.name, f.delimiter, 0, false, f.dateFormat, f.decimal,
-				f.newestFirst, true); err != nil {
+				newest_first, is_active, kind, record_pattern, stop_pattern, opening_pattern, closing_pattern, skip_zero)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, f.code, f.name, f.delimiter, 0, false, f.dateFormat, f.decimal,
+				f.newestFirst, true, kind, nilIfEmpty(f.record), nilIfEmpty(f.stop), nilIfEmpty(f.opening), nilIfEmpty(f.closing), f.skipZero); err != nil {
 				return err
 			}
 			for i, c := range f.columns {

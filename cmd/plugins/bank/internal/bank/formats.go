@@ -41,6 +41,49 @@ var dateFormatOptions = []metamodel.Option{
 	{Value: "DD/MM/YYYY", Label: "TT/MM/JJJJ"}, {Value: "MM/DD/YYYY", Label: "MM/TT/JJJJ"}, {Value: "YYYYMMDD", Label: "JJJJMMTT"},
 }
 
+// Art des Importformats (seit 0.17.0).
+const (
+	kindCSV  = "CSV"
+	kindText = "TEXT"
+	// detailColumn: Folgezeilen eines Umsatzes im Text-Format
+	detailColumn = "detail"
+)
+
+var kindOptions = []metamodel.Option{{Value: kindCSV, Label: "CSV-Datei"}, {Value: kindText, Label: "Text (Kontoauszug als PDF)"}}
+
+var isText = &metamodel.Condition{Field: "kind", Values: []string{kindText}}
+
+// checkTextFormat: Art und reguläre Ausdrücke des Text-Formats.
+func checkTextFormat(rec crud.Record) error {
+	kind := trimUpper(rec["kind"])
+	if kind == "" {
+		kind = kindCSV
+	}
+	if kind != kindCSV && kind != kindText {
+		return crud.Invalid("Art %q unbekannt (CSV oder TEXT)", kind)
+	}
+	rec["kind"] = kind
+	labels := map[string]string{"record_pattern": "Umsatzzeile", "stop_pattern": "Ende eines Umsatzes", "opening_pattern": "Anfangsbestand", "closing_pattern": "Endbestand"}
+	for _, k := range []string{"record_pattern", "stop_pattern", "opening_pattern", "closing_pattern"} {
+		v := strings.TrimSpace(crud.Str(rec[k]))
+		rec[k] = nilIfEmpty(v)
+		if v == "" {
+			continue
+		}
+		re, err := regexp.Compile(v)
+		if err != nil {
+			return crud.Invalid("%s: %v", labels[k], err)
+		}
+		if (k == "opening_pattern" || k == "closing_pattern") && re.SubexpIndex("amount") < 0 && re.NumSubexp() < 1 {
+			return crud.Invalid("%s: Gruppe (?P<amount>…) für den Betrag fehlt", labels[k])
+		}
+	}
+	if kind == kindText && rec["record_pattern"] == nil {
+		return crud.Invalid("Art Text: „Umsatzzeile“ ist Pflicht")
+	}
+	return nil
+}
+
 var ibanStartRe = regexp.MustCompile(`\b[A-Z]{2}[0-9]{2}`)
 
 func (m *Module) format() *crud.Entity {
@@ -59,6 +102,22 @@ func (m *Module) format() *crud.Entity {
 			{Key: "date_format", Label: "Datumsformat", Type: tSel, Options: dateFormatOptions, Group: "Werte"},
 			{Key: "decimal_separator", Label: "Dezimaltrennzeichen", Help: ", oder .", Type: tText, Group: "Werte"},
 			{Key: "debit_values", Label: "Werte der Spalte Soll/Haben für Belastungen", Help: "Z. B. S,Soll,D", Type: tText, Group: "Werte"},
+			// seit 0.17.0: Kontoauszug als Text (PDF im DMS)
+			{Key: "kind", Label: "Art", Help: "CSV: Umsätze als Datei mit Spalten. Text: Kontoauszug als Text, z. B. ein PDF im DMS – " +
+				"jede Zeile, auf die „Umsatzzeile“ passt, beginnt einen Umsatz; die Zeilen darunter sind sein Text (Spalte detail).",
+				Type: tSel, Options: kindOptions, Listable: true, Group: "Datei"},
+			{Key: "record_pattern", Label: "Umsatzzeile", Help: "Regulärer Ausdruck für die erste Zeile eines Umsatzes. Benannte Gruppen (?P<name>…) " +
+				"sind die Spalten, z. B. booking_date, booking_text, amount; die Folgezeilen stehen in der Spalte detail.",
+				Type: tText, Group: "Text", ShowIf: isText},
+			{Key: "stop_pattern", Label: "Ende eines Umsatzes", Help: "Regulärer Ausdruck für Zeilen, die nicht mehr zum Umsatz gehören " +
+				"(Kontostand, Seitenwechsel, Hinweise der Bank) – bis zur nächsten Umsatzzeile zählt nichts.",
+				Type: tText, Group: "Text", ShowIf: isText},
+			{Key: "opening_pattern", Label: "Anfangsbestand", Help: "Regulärer Ausdruck mit Gruppe (?P<amount>…): Kontostand vor den Umsätzen. " +
+				"Mit Endbestand prüft das Einlesen: Anfangsbestand + Umsätze = Endbestand.", Type: tText, Group: "Text", ShowIf: isText},
+			{Key: "closing_pattern", Label: "Endbestand", Help: "Regulärer Ausdruck mit Gruppe (?P<amount>…): Kontostand nach den Umsätzen (letzter Treffer).",
+				Type: tText, Group: "Text", ShowIf: isText},
+			{Key: "skip_zero", Label: "Umsätze mit Betrag 0 auslassen", Help: "Z. B. Rechnungsabschluss ohne Zinsen und Entgelte, Pflichtinformation der Bank",
+				Type: tBool, Group: "Werte"},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Sections: []metamodel.SectionDefinition{
@@ -86,7 +145,7 @@ func (m *Module) format() *crud.Entity {
 				return crud.Invalid("Zeilen überspringen: 0 oder mehr")
 			}
 			rec["debit_values"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["debit_values"])))
-			return nil
+			return checkTextFormat(rec)
 		},
 	}
 }
@@ -137,6 +196,128 @@ func (m *Module) column() *crud.Entity {
 	}
 }
 
+// --- Kontoauszug als Text (seit 0.17.0) ------------------------------------------------
+
+// parseText: Zeilen des Auszugs; eine Umsatzzeile beginnt einen Umsatz (Gruppen =
+// Spalten), die Folgezeilen bis zur nächsten Umsatzzeile bzw. einer Endzeile sind
+// seine Spalte detail. Mit Anfangs- und Endbestand prüft es die Summe.
+func (f *formatDef) parseText(text string, decimals int) ([]parsedRow, []string, error) {
+	names := []string{}
+	index := map[string]int{}
+	for _, n := range f.Record.SubexpNames() {
+		if n != "" && index[n] == 0 && n != detailColumn {
+			index[strings.ToLower(n)] = len(names)
+			names = append(names, n)
+		}
+	}
+	index[detailColumn] = len(names)
+	var records [][]string
+	var lines []int
+	open := false
+	opening, closing := "", ""
+	for n, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if f.Opening != nil && opening == "" {
+			if v := groupValue(f.Opening, line); v != "" {
+				opening = v
+			}
+		}
+		if f.Closing != nil {
+			if v := groupValue(f.Closing, line); v != "" {
+				closing = v
+			}
+		}
+		if m := f.Record.FindStringSubmatch(line); m != nil {
+			rec := make([]string, len(names)+1)
+			for i, g := range f.Record.SubexpNames() {
+				if j, ok := index[strings.ToLower(g)]; ok && g != "" && i < len(m) {
+					rec[j] = strings.TrimSpace(m[i])
+				}
+			}
+			records, lines, open = append(records, rec), append(lines, n+1), true
+			continue
+		}
+		if f.Stop != nil && f.Stop.MatchString(line) {
+			open = false
+			continue
+		}
+		if t := strings.Join(strings.Fields(line), " "); open && t != "" {
+			rec := records[len(records)-1]
+			rec[len(names)] = strings.TrimSpace(rec[len(names)] + " " + t)
+		}
+	}
+	f2 := *f
+	f2.SkipZero = false // erst nach der Summenprüfung
+	rows, errs, err := f2.mapRecords(records, index, 1, decimals)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range rows { // Zeile im Text statt Nummer des Datensatzes
+		if k := rows[i].Line - 1; k >= 0 && k < len(lines) {
+			rows[i].Line = lines[k]
+		}
+	}
+	if opening != "" && closing != "" && len(errs) == 0 {
+		o, err1 := parseDecimal(signed(opening), f.DecimalSep, decimals)
+		c, err2 := parseDecimal(signed(closing), f.DecimalSep, decimals)
+		if err1 == nil && err2 == nil {
+			sum := o
+			for _, r := range rows {
+				sum += r.Amount
+			}
+			if sum != c {
+				return nil, nil, crud.Invalid("Auszug unvollständig gelesen: Anfangsbestand %s + Umsätze = %s, laut Auszug Endbestand %s – Importformat %s prüfen",
+					opening, formatMinor(sum, decimals), closing, f.Code)
+			}
+		}
+	}
+	return f.dropZero(rows), errs, nil
+}
+
+// groupValue: Gruppe amount (sonst die erste) eines Treffers.
+func groupValue(re *regexp.Regexp, line string) string {
+	m := re.FindStringSubmatch(line)
+	if m == nil {
+		return ""
+	}
+	if i := re.SubexpIndex("amount"); i > 0 {
+		return strings.TrimSpace(m[i])
+	}
+	if len(m) > 1 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+// signed: „1.234,56-“ bzw. „1.234,56 +“ (nachgestelltes Vorzeichen) als Zahl mit Vorzeichen vorn.
+func signed(v string) string {
+	v = strings.TrimSpace(v)
+	switch {
+	case strings.HasSuffix(v, "-"):
+		return "-" + strings.TrimSpace(strings.TrimSuffix(v, "-"))
+	case strings.HasSuffix(v, "+"):
+		return strings.TrimSpace(strings.TrimSuffix(v, "+"))
+	}
+	return v
+}
+
+func formatMinor(v int64, decimals int) string {
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	s := strconv.FormatInt(v, 10)
+	if decimals > 0 {
+		for len(s) <= decimals {
+			s = "0" + s
+		}
+		s = s[:len(s)-decimals] + "," + s[len(s)-decimals:]
+	}
+	if neg {
+		s = "-" + s
+	}
+	return s
+}
+
 // --- Datei lesen -----------------------------------------------------------------
 
 type formatDef struct {
@@ -145,6 +326,10 @@ type formatDef struct {
 	NoHeader, NewestFirst                   bool
 	DebitValues                             []string
 	Columns                                 []columnDef
+	// Text (seit 0.17.0)
+	Kind                           string
+	Record, Stop, Opening, Closing *regexp.Regexp
+	SkipZero                       bool
 }
 
 type columnDef struct {
@@ -154,8 +339,9 @@ type columnDef struct {
 }
 
 func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, error) {
-	res, err := m.db.Query(ctx, `SELECT code, delimiter, skip_lines, no_header, date_format, decimal_separator, newest_first, debit_values
-		FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, cc, code, true)
+	res, err := m.db.Query(ctx, `SELECT code, delimiter, skip_lines, no_header, date_format, decimal_separator, newest_first, debit_values,
+		COALESCE(kind, 'CSV'), COALESCE(record_pattern, ''), COALESCE(stop_pattern, ''), COALESCE(opening_pattern, ''), COALESCE(closing_pattern, ''),
+		COALESCE(skip_zero, ?) FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, cc, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +351,17 @@ func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, e
 	r := res.Rows[0]
 	f := &formatDef{Code: crud.Str(r[0]), Delimiter: crud.Str(r[1]), SkipLines: int(toInt(r[2])), NoHeader: crud.AsBool(r[3]),
 		DateFormat: crud.Str(r[4]), DecimalSep: crud.Str(r[5]), NewestFirst: crud.AsBool(r[6])}
+	f.Kind, f.SkipZero = crud.Str(r[8]), crud.AsBool(r[13])
+	for i, re := range []**regexp.Regexp{&f.Record, &f.Stop, &f.Opening, &f.Closing} {
+		if p := crud.Str(r[9+i]); p != "" {
+			if *re, err = regexp.Compile(p); err != nil {
+				return nil, crud.Invalid("Importformat %s: regulärer Ausdruck %q: %v", code, p, err)
+			}
+		}
+	}
+	if f.Kind == kindText && f.Record == nil {
+		return nil, crud.Invalid("Importformat %s (Text): „Umsatzzeile“ fehlt", code)
+	}
 	for _, v := range strings.Split(crud.Str(r[7]), ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			f.DebitValues = append(f.DebitValues, strings.ToUpper(v))
@@ -227,6 +424,9 @@ func (f *formatDef) headerLine(records [][]string) int {
 // parse liest die Datei nach dem Format; Fehler je Zeile (Zeilennummer der Datei).
 func (f *formatDef) parse(text string, decimals int) ([]parsedRow, []string, error) {
 	text = strings.TrimPrefix(text, "\ufeff")
+	if f.Kind == kindText {
+		return f.parseText(text, decimals)
+	}
 	r := csv.NewReader(strings.NewReader(text))
 	r.Comma = []rune(f.Delimiter)[0]
 	r.LazyQuotes, r.FieldsPerRecord = true, -1
@@ -259,6 +459,29 @@ func (f *formatDef) parse(text string, decimals int) ([]parsedRow, []string, err
 		}
 		records, first = records[h+1:], first+h+1
 	}
+	rows, errs, err := f.mapRecords(records, index, first, decimals)
+	if err != nil {
+		return nil, nil, err
+	}
+	return f.dropZero(rows), errs, nil
+}
+
+// dropZero: Umsätze mit Betrag 0 auslassen, wenn das Format es will.
+func (f *formatDef) dropZero(rows []parsedRow) []parsedRow {
+	if !f.SkipZero {
+		return rows
+	}
+	kept := rows[:0]
+	for _, r := range rows {
+		if r.Amount != 0 {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// mapRecords: Datensätze (Spalten nach Kopfzeile bzw. Nummer) in Umsätze.
+func (f *formatDef) mapRecords(records [][]string, index map[string]int, first, decimals int) ([]parsedRow, []string, error) {
 	col := func(src string) (int, bool) {
 		if n, err := strconv.Atoi(src); err == nil && n >= 1 {
 			return n - 1, true
