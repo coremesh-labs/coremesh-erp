@@ -234,8 +234,11 @@ func (m *Module) openPayables(ctx context.Context, cc, to string, auto map[strin
 	var out []*payment
 	invoices := map[string]map[string]map[string]any{} // Lieferant → Beleg → Rechnung
 	for _, it := range listOf(resp.Payload) {
-		minor := toInt(it["open_minor"])
-		if minor >= 0 {
+		minor := toInt(it["open_minor"]) // offener Betrag ohne Vorzeichen; Seite laut amount_minor
+		if minor < 0 {
+			minor = -minor
+		}
+		if toInt(it["amount_minor"]) >= 0 || minor == 0 {
 			continue // Soll: Zahlung oder Gutschrift
 		}
 		contract := crud.Str(it["contract_id"])
@@ -244,7 +247,7 @@ func (m *Module) openPayables(ctx context.Context, cc, to string, auto map[strin
 			continue
 		}
 		p := &payment{Due: crud.Str(it["posting_date"]), Partner: crud.Str(it["partner_id"]), Contract: contract,
-			Currency: firstNonEmpty(crud.Str(it["currency"]), "EUR"), Minor: -minor, Amount: strings.TrimPrefix(crud.Str(it["open"]), "-")}
+			Currency: firstNonEmpty(crud.Str(it["currency"]), "EUR"), Minor: minor, Amount: strings.TrimPrefix(crud.Str(it["open"]), "-")}
 		doc, text := crud.Str(it["document_number"]), strings.TrimSpace(crud.Str(it["item_text"]))
 		p.Source = "Beleg " + doc
 		if inv := m.invoiceOfDoc(ctx, cc, p.Partner, doc, invoices); inv != nil {
