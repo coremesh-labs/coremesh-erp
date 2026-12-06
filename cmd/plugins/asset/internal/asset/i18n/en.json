@@ -1,4 +1,5 @@
 {
+  "asset.Asset.actions.changeType": "Change object type …",
   "asset.Asset.fields.asset_id": "Object",
   "asset.Asset.fields.asset_id.help": "ID; empty = next free, e.g. AU001",
   "asset.Asset.fields.asset_id.short": "Asset",
@@ -19,6 +20,8 @@
   "asset.Asset.fields.manufacturer.short": "Manufacturer",
   "asset.Asset.fields.model": "Model / type",
   "asset.Asset.fields.model.short": "Model",
+  "asset.Asset.fields.new_type": "New object type",
+  "asset.Asset.fields.new_type.help": "The object ID stays so that postings, contracts and documents still match; the prefix of the new type applies only to new objects. Components must fit the new type.",
   "asset.Asset.fields.note": "Note",
   "asset.Asset.fields.purchase_date": "Acquired on",
   "asset.Asset.fields.purchase_price": "Purchase price",

@@ -1,4 +1,5 @@
 {
+  "asset.Asset.actions.changeType": "更改对象类型 …",
   "asset.Asset.fields.asset_id": "对象",
   "asset.Asset.fields.asset_id.help": "ID；留空 = 下一个可用，例如 AU001",
   "asset.Asset.fields.asset_id.short": "对象",
@@ -19,6 +20,8 @@
   "asset.Asset.fields.manufacturer.short": "制造商",
   "asset.Asset.fields.model": "型号 / 类型",
   "asset.Asset.fields.model.short": "型号",
+  "asset.Asset.fields.new_type": "新对象类型",
+  "asset.Asset.fields.new_type.help": "对象编号保持不变，以便记账、合同和文档继续匹配；新类型的前缀仅适用于新对象。组成部分必须与新类型相符。",
   "asset.Asset.fields.note": "备注",
   "asset.Asset.fields.purchase_date": "购置日期",
   "asset.Asset.fields.purchase_price": "购买价格",
