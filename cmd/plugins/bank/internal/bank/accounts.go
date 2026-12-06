@@ -56,7 +56,7 @@ func (m *Module) account() *crud.Entity {
 				Columns: []string{"import_id", "file_name", "imported_at", "rows_read", "rows_new", "rows_duplicate", "date_from", "date_to"}}},
 			{Key: "dokumente", Title: "Dokumente", Collapsed: true, Documents: true},
 		},
-		Access:   &crud.Access{Records: true, CompanyCode: "company_code"},
+		Access:    &crud.Access{Records: true, CompanyCode: "company_code"},
 		Validate:  m.checkAccount,
 		Decorate:  m.decorateAccount,
 		FormState: m.accountFormState,
