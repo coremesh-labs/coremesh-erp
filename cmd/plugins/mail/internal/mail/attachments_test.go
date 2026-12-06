@@ -24,7 +24,10 @@ func TestAttachFromDMS(t *testing.T) {
 		{"id": "DOC-FREMD", "company_code": "1000", "name": "Fremd.pdf", "data": "X"},
 	}
 	var sent []byte
-	w.m.smtp = func(_ context.Context, _ mailbox.Sender, _ string, _ []string, raw []byte) error { sent = raw; return nil }
+	w.m.smtp = func(_ context.Context, _ mailbox.Sender, _ string, _ []string, raw []byte) error {
+		sent = raw
+		return nil
+	}
 	mb := w.must(mailboxObject, "get", map[string]any{"id": "2000|FAUST"})
 	mb["smtp_host"], mb["smtp_port"] = "127.0.0.1", 25
 	delete(mb, "password")
