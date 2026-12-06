@@ -66,6 +66,9 @@ table "dms__hint" {
   column "exclude" {
     type = text` + opt + `
   }
+  column "exclude_values" {
+    type = text` + opt + `
+  }
   column "source" {
     type = text` + opt + `
   }

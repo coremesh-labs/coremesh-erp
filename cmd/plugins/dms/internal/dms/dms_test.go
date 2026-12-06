@@ -742,3 +742,48 @@ func TestHandOut(t *testing.T) {
 		t.Fatalf("Archivdatei sollte weg sein: %v", err)
 	}
 }
+
+// TestRedate (0.44.0): Dokumentdatum eines abgelegten Dokuments berichtigen –
+// Titel, Frist und Name folgen, alter Wert im Protokoll.
+func TestRedate(t *testing.T) {
+	e := setup(t)
+	e.company()
+	e.create(inboxObject, map[string]any{"company_code": "2000", "code": "post", "name": "Post", "path": e.in})
+	if err := os.WriteFile(filepath.Join(e.in, "bescheid.pdf"), pdf("Bescheid Faust"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.must(scanObject, "scan", map[string]any{"company": "2000", "inbox": "post"})
+	id := items(e.must(docObject, "list", map[string]any{"query": map[string]any{"inbox": "POST"}}))[0]["id"].(string)
+	_, err := e.call(docObject, "redate", map[string]any{"id": id, "data": map[string]any{"redate_date": "2024-06-24"}})
+	expect(t, err, sdk.ErrInvalidArgument, "Nur abgelegte")
+	e.must(docObject, "update", map[string]any{"id": id, "data": map[string]any{"title": "Bescheid 1966-10-19", "doc_type": "INVOICE",
+		"file_account": "4.2.0", "doc_date": "1966-10-19", "retention": "Y3"}})
+	e.must(docObject, "file", map[string]any{"id": id})
+	before := e.must(docObject, "get", map[string]any{"id": id})
+	e.must(docObject, "redate", map[string]any{"id": id, "data": map[string]any{"redate_date": "24.06.2024"}})
+	d := e.must(docObject, "get", map[string]any{"id": id})
+	if dateOf(d["doc_date"]) != "2024-06-24" || d["title"] != "Bescheid 2024-06-24" ||
+		!strings.Contains(d["wf_log"].(string), "Dokumentdatum berichtigt: 1966-10-19 → 2024-06-24") {
+		t.Fatalf("berichtigt: %v %v %v", d["doc_date"], d["title"], d["wf_log"])
+	}
+	if fmt.Sprint(d["retain_until"]) <= fmt.Sprint(before["retain_until"]) {
+		t.Fatalf("Frist: %v → %v", before["retain_until"], d["retain_until"])
+	}
+	if _, err := os.Stat(filepath.Join(e.root, fmt.Sprint(d["location"]))); err != nil {
+		t.Fatalf("Datei: %v", err)
+	}
+	msg := e.must(docObject, "redate", map[string]any{"id": id, "data": map[string]any{"redate_date": "2024-06-24"}})["message"]
+	if !strings.Contains(fmt.Sprint(msg), "stimmt") {
+		t.Fatalf("unverändert: %v", msg)
+	}
+}
+
+// TestFixedExcluded (0.44.0): feste Werte der Regel zählen nie, Daten in jeder Schreibweise.
+func TestFixedExcluded(t *testing.T) {
+	h := hintDef{ExcludeValues: "19.10.1966; 1970-01-02"}
+	for v, want := range map[string]bool{"19.10.1966": true, "1966-10-19": true, "2.1.1970": true, "24.06.2024": false} {
+		if got := fixedExcluded(h, v); got != want {
+			t.Errorf("%s: %v", v, got)
+		}
+	}
+}

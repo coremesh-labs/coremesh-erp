@@ -54,11 +54,12 @@ var (
 // hintDef ist ein Eintrag des Katalogs.
 type hintDef struct {
 	Code, Name, Kind, Pattern, Check, Strip, Exclude string
+	ExcludeValues                                    string
 	Source, Match, ValueField, PartnerField, Sort    string
 }
 
 func (m *Module) hintDefs(ctx context.Context) []hintDef {
-	res, err := m.db.Query(ctx, `SELECT code, name, kind, pattern, check_rule, strip, exclude, source, match, value_field, partner_field, sort_field
+	res, err := m.db.Query(ctx, `SELECT code, name, kind, pattern, check_rule, strip, exclude, source, match, value_field, partner_field, sort_field, exclude_values
 		FROM dms__hint WHERE is_active = ? ORDER BY sort_order, code`, true)
 	if err != nil {
 		return nil
@@ -67,7 +68,7 @@ func (m *Module) hintDefs(ctx context.Context) []hintDef {
 	for _, r := range res.Rows {
 		s := func(i int) string { return crud.Str(r[i]) }
 		out = append(out, hintDef{Code: s(0), Name: s(1), Kind: s(2), Pattern: s(3), Check: s(4), Strip: s(5), Exclude: s(6),
-			Source: s(7), Match: s(8), ValueField: s(9), PartnerField: s(10), Sort: s(11)})
+			Source: s(7), Match: s(8), ValueField: s(9), PartnerField: s(10), Sort: s(11), ExcludeValues: s(12)})
 	}
 	return out
 }
@@ -125,9 +126,37 @@ func (m *Module) patternHint(ctx context.Context, h hintDef, text string) string
 				continue
 			}
 		}
+		if fixedExcluded(h, v) {
+			continue
+		}
 		return v
 	}
 	return ""
+}
+
+// fixedExcluded (seit 0.44.0): Treffer steht in den festen Werten der Regel
+// (exclude_values, mit ; getrennt); Daten zählen in jeder Schreibweise gleich.
+func fixedExcluded(h hintDef, v string) bool {
+	norm := func(x string) string {
+		x = strings.ToUpper(stripChars(x, h.Strip))
+		if d, err := parseDate(x, ""); err == nil && d != "" {
+			return d
+		}
+		return x
+	}
+	nv := ""
+	for _, x := range strings.Split(h.ExcludeValues, ";") {
+		if x = strings.TrimSpace(x); x == "" {
+			continue
+		}
+		if nv == "" {
+			nv = norm(v)
+		}
+		if norm(x) == nv {
+			return true
+		}
+	}
+	return false
 }
 
 // excludedValues: Werte aus „Object.Feld“ (z. B. die IBANs der eigenen Konten).
