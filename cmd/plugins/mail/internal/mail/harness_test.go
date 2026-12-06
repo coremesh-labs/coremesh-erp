@@ -3,10 +3,12 @@ package mail
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +36,7 @@ type testHost struct {
 	processes                                []map[string]any  // für Process.list
 	contacts, partners                       []map[string]any  // angelegte Kommunikation bzw. Partner
 	docNo                                    int
+	dmsDocs                                  []map[string]any // seit 0.19.0: abgelegte Dokumente (id, name, title, refs, partner_id, data)
 	// Nachverfolgung: Ablage (Pfad → Inhalt) und wartende Ereignisse
 	trackStore  map[string]string
 	trackEvents []string
@@ -156,7 +159,30 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		p["_doc_id"] = fmt.Sprintf("D%d", h.docNo)
 		h.stored = append(h.stored, p)
 		return sdk.Response{Payload: map[string]any{"id": fmt.Sprintf("D%d", h.docNo), "name": fmt.Sprintf("2000-SV-%04d", h.docNo)}}, nil
+	case "DmsDocument.list":
+		q, _ := p["query"].(map[string]any)
+		var items []any
+		for _, d := range h.dmsDocs {
+			refs, _ := d["refs"].([]string)
+			if (q["ref"] != nil && slices.Contains(refs, fmt.Sprint(q["ref"]))) || (q["partner_id"] != nil && d["partner_id"] == q["partner_id"]) {
+				items = append(items, d)
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "DmsDocument.content":
+		for _, d := range h.dmsDocs {
+			if d["id"] == p["id"] {
+				return sdk.Response{Payload: map[string]any{"content": base64.StdEncoding.EncodeToString([]byte(fmt.Sprint(d["data"]))), "content_type": "application/pdf",
+					"file_name": d["name"]}}, nil
+			}
+		}
+		return sdk.Response{}, sdk.ErrNotFound
 	case "DmsDocument.get":
+		for _, d := range h.dmsDocs {
+			if d["id"] == p["id"] {
+				return sdk.Response{Payload: d}, nil
+			}
+		}
 		for _, st := range h.stored {
 			if st["_doc_id"] == fmt.Sprint(p["id"]) {
 				return sdk.Response{Payload: map[string]any{"id": p["id"], "file_account": st["file_account"]}}, nil

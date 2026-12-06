@@ -83,8 +83,12 @@ func (m *Module) previewOutgoing(ctx context.Context, o *outRow, sent string) st
 		warnings = append(warnings, errText(err))
 		doc = composeHTML(text)
 	}
+	var att []string // seit 0.19.0: Anhänge aus dem DMS
+	for _, id := range o.Attach {
+		att = append(att, m.docLabel(ctx, id))
+	}
 	return previewPage(doc, warnings, []previewHead{{"Von", from}, {"An", o.To}, {"Kopie", o.Cc}, {"Blindkopie", o.Bcc}, {"Antwort an", replyTo},
-		{"Gesendet", sent}, {"Betreff", o.Subject}})
+		{"Gesendet", sent}, {"Betreff", o.Subject}, {"Anhänge", strings.Join(att, "; ")}})
 }
 
 // outgoingPreviewAction (metamodel.PreviewAction): Vorschau im Editor mit den Eingaben.
@@ -104,8 +108,9 @@ func (m *Module) outgoingPreviewAction(ctx context.Context, req sdk.Request) (sd
 		}
 	}
 	if o.ID != "" { // seit 0.9.0: QR-Codes des gespeicherten Entwurfs
-		if r, _ := m.one(ctx, "SELECT COALESCE(qr_codes, '') FROM mail__outgoing WHERE out_id = ?", o.ID); r != nil {
+		if r, _ := m.one(ctx, "SELECT COALESCE(qr_codes, ''), COALESCE(attachments, '') FROM mail__outgoing WHERE out_id = ?", o.ID); r != nil {
 			o.QR = parseQR(crud.Str(r[0]))
+			o.Attach = attachIDs(crud.Str(r[1])) // seit 0.19.0
 		}
 	}
 	return sdk.Response{Payload: map[string]any{"html": m.previewOutgoing(ctx, o, "")}}, nil

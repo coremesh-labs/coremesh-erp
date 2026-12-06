@@ -65,6 +65,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "body", Label: "Text", Type: metamodel.TypeMarkdown, Required: true, Snippets: snippetObject, Preview: true},
 			{Key: "qr_info", Label: "QR-Codes", Help: "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link",
 				Type: tArea, ReadOnly: true, Virtual: true, Wide: true},
+			attachFields[0], attachFields[1], attachFields[2], attachFields[3],
 			{Key: "process_id", Label: "Bezug: Vorgang", Help: "Verlaufseintrag, im DMS am Vorgang", Short: "Vorgang", Type: tText, Listable: true, Lookup: lookupProcess, Group: "Bezug"},
 			{Key: "contract_id", Label: "Bezug: Vertrag", Help: "Im DMS am Vertrag", Short: "Vertrag", Type: tText, Lookup: lookupContract, Group: "Bezug"},
 			{Key: "empfang", Label: "Empfang", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
@@ -91,13 +92,13 @@ func (m *Module) outgoing() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "ansicht", Title: "Ansicht", Viewer: true, ListPreview: true},
 			{Key: "mail", Title: "Mail", Fields: []string{"company_code", "out_id", "datum", "status", "error", "mailbox", "partner_id", "recipients", "cc", "bcc", "subject",
-				"process_id", "contract_id"}},
+				"anhaenge", "process_id", "contract_id"}},
 			{Key: "text", Title: "Eingegebener Text", Collapsed: true, Fields: []string{"body", "qr_info"}},
 			{Key: "versand", Title: "Versand und Empfang", Fields: []string{"sent_at", "sent_by", "document_name", "empfang", "confirmed_at", "confirm_note", "mdn_at", "mdn_by", "mdn_note",
 				"protokoll"}},
 			{Key: "technik", Title: "Technische Angaben", Collapsed: true, Fields: []string{"created_at", "message_ident", "in_reply_to", "track_id"}},
 		},
-		Actions: []crud.Action{
+		Actions: append([]crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "send", Label: "Senden", Icon: "icon-send", Record: true,
 				Confirm: "Mail jetzt senden? Danach lässt sie sich nicht mehr ändern."}, Handle: m.sendAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "copy", Label: "Als neuen Entwurf kopieren", Icon: "icon-copy", Record: true}, Handle: m.copyOutgoingAction},
@@ -106,7 +107,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "trackPoll", Label: "Bestätigungen abholen", Icon: "icon-refresh"}, Handle: m.trackPollAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "fileDoc", Label: "Im DMS ablegen …", Icon: "icon-archive", Record: true, Fields: []string{"file_account_pick"}},
 				Handle: m.fileOutgoingAction},
-		},
+		}, m.attachActions()...),
 		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
 		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction, metamodel.ContentAction: m.outgoingContentAction, "compose": m.composeAction},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
@@ -125,6 +126,13 @@ func (m *Module) outgoing() *crud.Entity {
 				qi = append(qi, strings.TrimSpace(q.Caption+" "+q.Text))
 			}
 			rec["qr_info"] = strings.Join(qi, "\n")
+			var att []string // seit 0.19.0
+			if r, _ := m.one(ctx, "SELECT COALESCE(attachments, '') FROM mail__outgoing WHERE company_code = ? AND out_id = ?", rec["company_code"], rec["out_id"]); r != nil {
+				for _, id := range attachIDs(crud.Str(r[0])) {
+					att = append(att, m.docLabel(ctx, id))
+				}
+			}
+			rec["anhaenge"] = strings.Join(att, "\n")
 			for _, k := range []string{"confirmed_at", "mdn_at"} {
 				if d, err := time.Parse(time.RFC3339, crud.Str(rec[k])); err == nil {
 					rec[k] = germanTime(d)
@@ -133,7 +141,9 @@ func (m *Module) outgoing() *crud.Entity {
 			hidden := []any{}
 			if crud.Str(rec["status"]) == outSent {
 				rec["_locked"] = true
-				hidden = append(hidden, "send", "discard")
+				hidden = append(hidden, "send", "discard", actAttach, actDetach)
+			} else if len(att) == 0 {
+				hidden = append(hidden, actDetach)
 			}
 			if crud.Str(rec["status"]) != outSent || crud.Str(rec["document_id"]) != "" {
 				hidden = append(hidden, "fileDoc")
@@ -202,6 +212,10 @@ func (m *Module) newOutID(ctx context.Context, cc string) string {
 // outgoingFormState: Postfach vorschlagen; Partner gewählt → seine Mailadresse nach „An“.
 func (m *Module) outgoingFormState(ctx context.Context, req metamodel.FormStateRequest) (metamodel.FormState, error) {
 	st := metamodel.FormState{Fields: map[string]metamodel.FieldState{}}
+	if req.Mode == "action" && (req.Action == actAttach || req.Action == actDetach) {
+		m.attachFormState(ctx, req, &st)
+		return st, nil
+	}
 	cc := req.Values["company_code"]
 	if req.Mode == "create" && req.Values["mailbox"] == "" && cc != "" {
 		if r, err := m.one(ctx, "SELECT code FROM mail__mailbox WHERE company_code = ? AND is_active = ? AND smtp_host IS NOT NULL ORDER BY sort_order, code", cc, true); err == nil && r != nil {
@@ -262,6 +276,7 @@ type outRow struct {
 	CC, ID, Mailbox, Status, Partner, To, Cc, Bcc, Subject, Body string
 	Contract, Process, InReplyTo, Refs, ReplyMsg                 string
 	QR                                                           []qrItem // seit 0.9.0
+	Attach                                                       []string // seit 0.19.0: Dokument-IDs im DMS
 }
 
 func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
@@ -271,7 +286,7 @@ func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
 	}
 	r, err := m.one(ctx, `SELECT mailbox, status, COALESCE(partner_id, ''), COALESCE(recipients, ''), COALESCE(cc, ''), COALESCE(bcc, ''), COALESCE(subject, ''),
 		COALESCE(body, ''), COALESCE(contract_id, ''), COALESCE(process_id, ''), COALESCE(in_reply_to, ''), COALESCE(refs_ident, ''), COALESCE(reply_msg, ''),
-		COALESCE(qr_codes, '') FROM mail__outgoing WHERE company_code = ? AND out_id = ?`, cc, oid)
+		COALESCE(qr_codes, ''), COALESCE(attachments, '') FROM mail__outgoing WHERE company_code = ? AND out_id = ?`, cc, oid)
 	if err != nil {
 		return nil, err
 	}
@@ -283,6 +298,7 @@ func (m *Module) loadOutgoing(ctx context.Context, id string) (*outRow, error) {
 		*p = crud.Str(r[i])
 	}
 	o.QR = parseQR(crud.Str(r[13]))
+	o.Attach = attachIDs(crud.Str(r[14]))
 	return o, nil
 }
 
@@ -335,6 +351,9 @@ func (m *Module) composeOutgoing(ctx context.Context, o *outRow, b *box, trackID
 		return nil, "", nil, crud.Invalid("Mail %s: %v", o.ID, err)
 	}
 	text = out.Text
+	if out.Files, _, err = m.attachFiles(ctx, o); err != nil {
+		return nil, "", nil, err
+	}
 	raw, err := out.Build()
 	if err != nil {
 		return nil, "", nil, crud.Invalid("Mail %s: %v", o.ID, err)
@@ -427,6 +446,9 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 	}
 	now := m.now()
 	done := []string{"Gesendet an " + strings.Join(out.Recipients(), ", ")}
+	if n := len(out.Files); n > 0 {
+		done[0] += fmt.Sprintf(" mit %d Anhang/Anhängen", n)
+	}
 	upd := map[string]any{"status": outSent, "sent_at": now.UTC().Format(time.RFC3339), "sent_by": nilIfEmpty(userOf(ctx)), "message_ident": out.MessageID,
 		"error": nil, "changed_at": m.stamp()}
 	// DMS und Vorgang – die Mail ist schon unterwegs; Fehler hier nur melden.
@@ -453,6 +475,13 @@ func (m *Module) sendAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		entry := "E-Mail an " + strings.Join(out.Recipients(), ", ") + "\nBetreff: " + o.Subject + "\n\n" + cut(text, entryTextMax)
 		if docName != "" {
 			entry += "\n\nIm DMS: " + docName
+		}
+		if len(out.Files) > 0 { // seit 0.19.0
+			var names []string
+			for _, f := range out.Files {
+				names = append(names, f.Name)
+			}
+			entry += "\nAnhänge: " + strings.Join(names, ", ")
 		}
 		if _, err := m.services.Call(ctx, "Process", "mailEntry", map[string]any{"company_code": o.CC, "object_id": o.Process, "kind": b.EntryKind,
 			"text": entry, "author": firstNonEmpty(b.SenderName, out.From.Email), "ref": "mailout:" + o.ID, "event_at": eventAt(now), "document_id": docID, "own": true}); err != nil {
@@ -548,7 +577,7 @@ func (m *Module) insertDraft(ctx context.Context, o *outRow) (string, error) {
 	err := m.insertRow(ctx, "mail__outgoing", map[string]any{"company_code": o.CC, "out_id": id, "mailbox": o.Mailbox, "status": outDraft,
 		"partner_id": nilIfEmpty(o.Partner), "recipients": nilIfEmpty(o.To), "cc": nilIfEmpty(o.Cc), "bcc": nilIfEmpty(o.Bcc), "subject": nilIfEmpty(o.Subject),
 		"body": nilIfEmpty(o.Body), "contract_id": nilIfEmpty(o.Contract), "process_id": nilIfEmpty(o.Process), "in_reply_to": nilIfEmpty(o.InReplyTo),
-		"refs_ident": nilIfEmpty(o.Refs), "reply_msg": nilIfEmpty(o.ReplyMsg), "created_at": m.stamp(), "created_by": nilIfEmpty(userOf(ctx)), "changed_at": m.stamp()})
+		"refs_ident": nilIfEmpty(o.Refs), "reply_msg": nilIfEmpty(o.ReplyMsg), "attachments": nilIfEmpty(strings.Join(o.Attach, "\n")), "created_at": m.stamp(), "created_by": nilIfEmpty(userOf(ctx)), "changed_at": m.stamp()})
 	return id, err
 }
 
