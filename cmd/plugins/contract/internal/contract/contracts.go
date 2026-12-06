@@ -194,7 +194,7 @@ func (m *Module) contract() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "post", Label: "Buchen …", Record: true, Fields: []string{"post_until"}, FormState: true},
 				Handle: m.postAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "invoiceFromTemplate", Label: "Eingangsrechnung erfassen …", Record: true, FormState: true,
-				Fields: []string{"inv_template", "inv_reference", "inv_date", "inv_amount"},
+				Fields:   []string{"inv_template", "inv_reference", "inv_date", "inv_amount"},
 				Requires: []string{"SupplierInvoice"}}, Handle: m.invoiceFromTemplateAction}, // seit 0.60.1: ohne Beschaffung ausgeblendet
 			{ActionConfig: metamodel.ActionConfig{Name: postInvoiceName, Label: "Rechnung buchen …", Record: true, FormState: true,
 				Fields: []string{"ci_partner", "ci_document", "ci_date", "ci_reference", "ci_amount", "ci_account", "ci_text"},
@@ -632,9 +632,13 @@ func (m *Module) terminateAction(ctx context.Context, req sdk.Request) (sdk.Resp
 
 // earliestEnd: frühestes Vertragsende bei Eingang der Kündigung am received –
 // Monatsende nach der Kündigungsfrist (Eingang nach dem Stichtag des Monats
-// zählt ab dem Folgemonat), nicht vor Ablauf der Mindestlaufzeit.
+// zählt ab dem Folgemonat), nicht vor Ablauf der Mindestlaufzeit. Die Laufzeit
+// zählt seit 0.62.0 ab dem Beginn der Kündigungsregel (z. B. Lieferbeginn, neue
+// Police); mit Verlängerungsoption endet der Vertrag danach nur zum Ende eines
+// Verlängerungszeitraums (z. B. 5 Jahre Fernwärme, 1 Jahr Versicherung).
 func (m *Module) earliestEnd(ctx context.Context, c *contractRow, received string) (string, error) {
-	res, err := m.db.Query(ctx, `SELECT notice_period_months, notice_deadline_day, minimum_duration_months FROM contract__notice_term
+	res, err := m.db.Query(ctx, `SELECT notice_period_months, notice_deadline_day, minimum_duration_months, valid_from,
+		has_renewal_option, renewal_months FROM contract__notice_term
 		WHERE company_code = ? AND contract_id = ? AND valid_from <= ? AND valid_to >= ?`, c.CompanyCode, c.ID, received, received)
 	if err != nil {
 		return "", err
@@ -642,20 +646,48 @@ func (m *Module) earliestEnd(ctx context.Context, c *contractRow, received strin
 	if len(res.Rows) == 0 {
 		return received, nil // ohne Regeln: jederzeit
 	}
-	period, deadline, minimum := int(toInt(res.Rows[0][0])), int(toInt(res.Rows[0][1])), int(toInt(res.Rows[0][2]))
+	row := res.Rows[0]
+	period, deadline, minimum := int(toInt(row[0])), int(toInt(row[1])), int(toInt(row[2]))
+	start, err := crud.ParseDate(row[3])
+	if err != nil || start == "" {
+		start = c.ValidFrom
+	}
+	renewal := 0
+	if crud.AsBool(row[4]) {
+		renewal = int(toInt(row[5]))
+	}
 	r, _ := time.Parse(time.DateOnly, received)
 	months := period
 	if deadline > 0 && r.Day() > deadline {
 		months++
 	}
 	end := time.Date(r.Year(), r.Month()+time.Month(months)+1, 0, 0, 0, 0, 0, time.UTC) // letzter Tag des Monats
-	if minimum > 0 {
-		start, _ := time.Parse(time.DateOnly, c.ValidFrom)
-		if minEnd := start.AddDate(0, minimum, -1); minEnd.After(end) {
-			end = minEnd
-		}
+	return termEnd(start, minimum, renewal, end).Format(time.DateOnly), nil
+}
+
+// termEnd: frühestes zulässiges Ende ab notice (Ende nach der Kündigungsfrist) –
+// Ablauf der Mindestlaufzeit ab start, mit Verlängerung das erste Ende eines
+// Verlängerungszeitraums, das nicht vor notice liegt.
+func termEnd(start string, minimum, renewal int, notice time.Time) time.Time {
+	s, err := time.Parse(time.DateOnly, start)
+	if err != nil || (minimum <= 0 && renewal <= 0) {
+		return notice
 	}
-	return end.Format(time.DateOnly), nil
+	first := minimum
+	if first <= 0 {
+		first = renewal
+	}
+	end := s.AddDate(0, first, -1)
+	if renewal <= 0 {
+		if end.After(notice) {
+			return end
+		}
+		return notice
+	}
+	for k := 1; end.Before(notice) && k < 1200; k++ {
+		end = s.AddDate(0, first+k*renewal, -1)
+	}
+	return end
 }
 
 func nextDay(d string) string {
@@ -690,9 +722,9 @@ func (m *Module) noticeTerm() *crud.Entity {
 			crud.Field{Key: "contract_id", Label: "Vertrag", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: contractLookup},
 			crud.Field{Key: "notice_period_months", Label: "Kündigungsfrist (Monate)", Short: "Kündigung", Type: tNum, Required: true, Listable: true},
 			crud.Field{Key: "notice_deadline_day", Label: "Eingang bis zum … Tag des Monats", Help: "0 = egal", Short: "Stichtag", Type: tNum, Listable: true},
-			crud.Field{Key: "minimum_duration_months", Label: "Mindestlaufzeit (Monate)", Short: "Laufzeit", Type: tNum, Listable: true},
-			crud.Field{Key: "has_renewal_option", Label: "Verlängerungsoption", Short: "Verlängerung", Type: tBool, Listable: true},
-			crud.Field{Key: "renewal_months", Label: "Verlängerung um (Monate)", Type: tNum},
+			crud.Field{Key: "minimum_duration_months", Label: "Mindestlaufzeit (Monate)", Help: "Zählt ab „Gültig ab“ dieser Regel (Beginn der Laufzeit, z. B. Lieferbeginn oder neue Police)", Short: "Laufzeit", Type: tNum, Listable: true},
+			crud.Field{Key: "has_renewal_option", Label: "Verlängerungsoption", Help: "Verlängert sich der Vertrag nach der Mindestlaufzeit um feste Zeiträume, ist eine Kündigung nur zu deren Ende möglich", Short: "Verlängerung", Type: tBool, Listable: true},
+			crud.Field{Key: "renewal_months", Label: "Verlängerung um (Monate)", Help: "Z. B. 12 = jährlich; ohne Mindestlaufzeit zählen die Zeiträume ab „Gültig ab“", Type: tNum},
 		),
 		Access: &crud.Access{Object: "Contract", Records: true, CompanyCode: "company_code"},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
