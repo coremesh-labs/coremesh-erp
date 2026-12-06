@@ -44,7 +44,7 @@ type testHost struct {
 	events       []map[string]any
 	hookVeto     string // Meldung E im Hook contract.activate (check)
 	hookCalls    []string
-	supplierInv  []map[string]any // seit 0.63.0: SupplierInvoice.list / transfer
+	supplierInv  []map[string]any          // seit 0.63.0: SupplierInvoice.list / transfer
 	fromTemplate map[string]any            // letzter Aufruf SupplierInvoice.fromTemplate
 	rendered     map[string]any            // letzter Aufruf Template.render
 	entityTags   map[string][]any          // "<Object>|<id>" → Tag-Werte (Tags.get)
