@@ -33,10 +33,10 @@ func TestPaymentList(t *testing.T) {
 	}
 
 	e.h.openItems = []any{
-		map[string]any{"posting_date": "2026-11-16", "document_number": "1000001493", "partner_id": "AUER", "currency": "EUR", "open_minor": -13864, "open": "138.64", "item_text": "ER-2026-00064 Balkontür"},
-		map[string]any{"posting_date": "2026-12-01", "document_number": "1000001421", "partner_id": "INS", "contract_id": vs, "currency": "EUR", "open_minor": -3998, "open": "39.98", "item_text": "Nachtrag 12/2026"},
-		map[string]any{"posting_date": "2026-12-01", "document_number": "1000001422", "partner_id": "INS", "contract_id": ls, "currency": "EUR", "open_minor": -1000, "open": "10.00", "item_text": "EN 12/2026"},
-		map[string]any{"posting_date": "2026-01-26", "document_number": "1000000114", "partner_id": "INS", "currency": "EUR", "open_minor": 11, "open": "0.11", "item_text": "Überzahlung"},
+		map[string]any{"posting_date": "2026-11-16", "document_number": "1000001493", "partner_id": "AUER", "currency": "EUR", "amount_minor": -13864, "open_minor": 13864, "open": "138.64", "item_text": "ER-2026-00064 Balkontür"},
+		map[string]any{"posting_date": "2026-12-01", "document_number": "1000001421", "partner_id": "INS", "contract_id": vs, "currency": "EUR", "amount_minor": -5000, "open_minor": 3998, "open": "39.98", "item_text": "Nachtrag 12/2026"},
+		map[string]any{"posting_date": "2026-12-01", "document_number": "1000001422", "partner_id": "INS", "contract_id": ls, "currency": "EUR", "amount_minor": -1000, "open_minor": 1000, "open": "10.00", "item_text": "EN 12/2026"},
+		map[string]any{"posting_date": "2026-01-26", "document_number": "1000000114", "partner_id": "INS", "currency": "EUR", "amount_minor": 24370, "open_minor": 11, "open": "0.11", "item_text": "Überzahlung"},
 	}
 	e.h.supplierInv = []map[string]any{{"invoice_id": "ER-2026-00064", "supplier_id": "AUER", "document_number": "1000001493", "reference": "R-77", "due_date": "2026-11-30"}}
 
