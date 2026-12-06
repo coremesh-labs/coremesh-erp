@@ -51,6 +51,11 @@ func (m *Module) asset() *crud.Entity {
 			{Key: "valid_to", Label: "Gültig bis", Type: tDate, Group: "Gültigkeit"},
 			{Key: "changed_at", Label: "Geändert am", Type: tText, ReadOnly: true},
 			{Key: "changed_by", Label: "Geändert von", Type: tText, ReadOnly: true, Lookup: crud.LookupUser},
+			{Key: "new_type", Label: "Neue Objektart", Help: "Die Objekt-ID bleibt, damit Buchungen, Verträge und Dokumente weiter passen; das Kürzel der neuen Art gilt nur für neue Objekte. Bestandteile müssen zur neuen Art passen.",
+				Type: tText, ActionOnly: true, Required: true, Lookup: catalogLookup("AssetType")},
+		},
+		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: "changeType", Label: "Objektart ändern …", Record: true, Fields: []string{"new_type"}}, Handle: m.changeTypeAction},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "bestandteile", Title: "Bestandteile", Relation: &metamodel.Relation{Object: "AssetPart", ForeignKey: "asset_id",

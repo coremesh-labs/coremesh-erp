@@ -97,3 +97,28 @@ func TestAssetTypeCatalog(t *testing.T) {
 		t.Fatalf("Objektart: %v", b)
 	}
 }
+
+// TestChangeType (0.5.0): Objektart nachträglich ändern, ID bleibt.
+func TestChangeType(t *testing.T) {
+	e := setup(t)
+	e.create("Asset", map[string]any{"company_code": "1000", "asset_type": "SONST", "designation": "Pudel aus Bronze (Fausts Studierzimmer)", "valid_from": "2026-01-01"})
+	e.create("Asset", map[string]any{"company_code": "1000", "asset_type": "AUTO", "designation": "Mephistos Mantelwagen", "valid_from": "2026-01-01"})
+	e.create("Asset", map[string]any{"company_code": "1000", "asset_type": "REIFEN", "designation": "Reifen Walpurgisnacht", "valid_from": "2026-01-01"})
+	e.must("AssetPart", "create", map[string]any{"data": map[string]any{"company_code": "1000", "asset_id": "AU001", "part_id": "RS001", "valid_from": "2026-01-01"}})
+	r := e.must("Asset", "changeType", map[string]any{"id": "1000|SO001", "data": map[string]any{"new_type": "geraet"}})
+	if r["asset_type"] != "GERAET" {
+		t.Fatalf("geändert: %v", r)
+	}
+	a := e.must("Asset", "get", map[string]any{"id": "1000|SO001"})
+	if a["asset_type"] != "GERAET" || a["asset_id"] != "SO001" {
+		t.Fatalf("Objekt: %v", a)
+	}
+	_, err := e.call("Asset", "changeType", map[string]any{"id": "1000|SO001", "data": map[string]any{"new_type": "GERAET"}})
+	expect(t, err, sdk.ErrInvalidArgument, "schon")
+	_, err = e.call("Asset", "changeType", map[string]any{"id": "1000|SO001", "data": map[string]any{"new_type": "HEXENKESSEL"}})
+	expect(t, err, sdk.ErrInvalidArgument, "unbekannt")
+	_, err = e.call("Asset", "changeType", map[string]any{"id": "1000|AU001", "data": map[string]any{"new_type": "FAHRRAD"}})
+	expect(t, err, sdk.ErrInvalidArgument, "Bestandteile")
+	_, err = e.call("Asset", "changeType", map[string]any{"id": "1000|RS001", "data": map[string]any{"new_type": "GERAET"}})
+	expect(t, err, sdk.ErrInvalidArgument, "Bestandteil von")
+}

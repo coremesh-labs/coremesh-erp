@@ -1,4 +1,5 @@
 {
+  "asset.Asset.actions.changeType": "Objektart ändern …",
   "asset.Asset.fields.asset_id": "Objekt",
   "asset.Asset.fields.asset_id.help": "ID; leer = nächste freie, z. B. AU001",
   "asset.Asset.fields.asset_id.short": "Objekt",
@@ -19,6 +20,8 @@
   "asset.Asset.fields.manufacturer.short": "Hersteller",
   "asset.Asset.fields.model": "Modell / Typ",
   "asset.Asset.fields.model.short": "Modell",
+  "asset.Asset.fields.new_type": "Neue Objektart",
+  "asset.Asset.fields.new_type.help": "Die Objekt-ID bleibt, damit Buchungen, Verträge und Dokumente weiter passen; das Kürzel der neuen Art gilt nur für neue Objekte. Bestandteile müssen zur neuen Art passen.",
   "asset.Asset.fields.note": "Bemerkung",
   "asset.Asset.fields.purchase_date": "Angeschafft am",
   "asset.Asset.fields.purchase_price": "Kaufpreis",
