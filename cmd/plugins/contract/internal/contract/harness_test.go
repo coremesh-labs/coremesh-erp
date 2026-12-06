@@ -44,6 +44,7 @@ type testHost struct {
 	events       []map[string]any
 	hookVeto     string // Meldung E im Hook contract.activate (check)
 	hookCalls    []string
+	supplierInv  []map[string]any // seit 0.63.0: SupplierInvoice.list / transfer
 	fromTemplate map[string]any            // letzter Aufruf SupplierInvoice.fromTemplate
 	rendered     map[string]any            // letzter Aufruf Template.render
 	entityTags   map[string][]any          // "<Object>|<id>" → Tag-Werte (Tags.get)
@@ -119,6 +120,25 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	}
 	q, _ := p["query"].(map[string]any)
 	switch req.Object + "." + req.Action {
+	case "SupplierInvoice.list":
+		var items []any
+		for _, inv := range h.supplierInv {
+			if inv["supplier_id"] == q["supplier_id"] {
+				items = append(items, inv)
+			}
+		}
+		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "SupplierInvoice.transfer":
+		for _, inv := range h.supplierInv {
+			if "1000|"+fmt.Sprint(inv["invoice_id"]) == fmt.Sprint(p["id"]) {
+				return sdk.Response{Payload: map[string]any{"copy": []any{
+					map[string]any{"label": "An (Empfänger)", "value": "Auerbachs Keller"},
+					map[string]any{"label": "IBAN", "value": "DE75 5121 0800 1245 1261 99", "copy": "DE75512108001245126199"},
+					map[string]any{"label": "BIC", "value": "SOGEDEFFXXX"},
+					map[string]any{"label": "Verwendungszweck", "value": "Rechnung " + fmt.Sprint(inv["reference"])}}}}, nil
+			}
+		}
+		return sdk.Response{}, sdk.ErrNotFound
 	case "SystemEvent.Push":
 		h.events = append(h.events, p)
 		return sdk.Response{Payload: map[string]any{"subscribers": 0}}, nil
