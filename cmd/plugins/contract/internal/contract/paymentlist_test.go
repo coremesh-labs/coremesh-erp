@@ -32,6 +32,17 @@ func TestPaymentList(t *testing.T) {
 		}
 	}
 
+	// Rechnungsvorlage (Abrechnungsweg Eingangsrechnung): keine Fälligkeit in der Liste
+	if _, err := e.call("ContractType", "update", map[string]any{"id": "1000|DL", "data": map[string]any{"billing_mode": "INVOICE"}}); err != nil {
+		t.Fatal(err)
+	}
+	hw := e.create("Contract", map[string]any{"company_code": "1000", "contract_type": "DL", "designation": "Hauswart Studierzimmer",
+		"partner_id": "INS", "external_number": "HW-1", "valid_from": "2026-01-01"})["contract_id"].(string)
+	cond(hw, "201,73", "MONTHLY", "2026-01-01", "9999-12-31")
+	if _, err := e.call("Contract", "activate", map[string]any{"id": "1000|" + hw}); err != nil {
+		t.Fatal(err)
+	}
+
 	e.h.openItems = []any{
 		map[string]any{"posting_date": "2026-11-16", "document_number": "1000001493", "partner_id": "AUER", "currency": "EUR", "amount_minor": -13864, "open_minor": 13864, "open": "138.64", "item_text": "ER-2026-00064 Balkontür"},
 		map[string]any{"posting_date": "2026-12-01", "document_number": "1000001421", "partner_id": "INS", "contract_id": vs, "currency": "EUR", "amount_minor": -5000, "open_minor": 3998, "open": "39.98", "item_text": "Nachtrag 12/2026"},

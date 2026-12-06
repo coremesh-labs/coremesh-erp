@@ -27,6 +27,8 @@ import (
 //   - Noch nicht gebuchte Fälligkeiten der Verträge, die wir bezahlen (Richtung
 //     Verbindlichkeit), bis „Fällig bis“ – Betrag nach den am Fälligkeitstag gültigen
 //     Konditionen (z. B. der neue Jahresbeitrag ab 01.01.).
+//   - Verträge, deren Konditionen nur Rechnungsvorlagen sind (Abrechnungsweg Eingangs-
+//     rechnung, z. B. Hausmeister), erscheinen über ihre Eingangsrechnungen, nicht als Fälligkeit.
 //   - Nicht aufgeführt: Verträge mit Zahlweg, der selbst zahlt (Katalog Zahlwege:
 //     „Mandat“ = Lastschrift, „Dauerauftrag“); ihre Zahl steht in der Meldung.
 //
@@ -339,6 +341,12 @@ func (m *Module) duePayables(ctx context.Context, cc, today, to string, auto map
 		id := crud.Str(r[0])
 		if auto[id] != "" {
 			skipped[id] = true
+			continue
+		}
+		// seit 0.63.2: nur Rechnungsvorlagen (Abrechnungsweg Eingangsrechnung) – gezahlt wird
+		// die Eingangsrechnung, sie steht unter den offenen Posten
+		if m.text(ctx, `SELECT COUNT(*) FROM contract__condition k `+templateJoins+` WHERE k.company_code = ? AND k.contract_id = ?
+			AND NOT `+templateSQL+` AND NOT `+memoSQL+` AND k.valid_to >= ? AND k.valid_from <= ?`, cc, id, today, to) == "0" {
 			continue
 		}
 		c, err := m.contractOf(ctx, cc, id)

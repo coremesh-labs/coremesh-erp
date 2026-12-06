@@ -36,7 +36,7 @@ func (e *env) txn(no int) map[string]any {
 
 func TestBankImportMatchPost(t *testing.T) {
 	e := setup(t)
-	if r := e.must(setupObject, "setupCompany", map[string]any{"company": 1000}); r["formats"] != 1 {
+	if r := e.must(setupObject, "setupCompany", map[string]any{"company": 1000}); r["formats"] != 3 {
 		t.Fatalf("Einrichtung: %v", r)
 	}
 	expect(t, e.try(accountObject, map[string]any{"company_code": "1000", "account_id": "x", "designation": "x", "iban": "DE89370400440532013001",
