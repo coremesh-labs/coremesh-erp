@@ -194,6 +194,9 @@ func (m *Module) document() *crud.Entity {
 				Confirm: "Dokument endgültig verwerfen? Die Datei im Eingang wird gelöscht; erneut eingelesen gilt sie als verworfen."}, Handle: m.discardAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "forward", Label: "Weiterleiten …", Record: true, Fields: []string{"forward_target"},
 				Confirm: "Dokument weiterleiten? Die Datei zieht in das Weiterleitungsziel um; das Dokument bleibt als „weitergeleitet“ nachvollziehbar."}, Handle: m.forwardAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "handOut", Label: "Herausgeben …", Record: true, Fields: []string{"forward_target"},
+				Confirm: "Dokument gehört nicht ins Archiv? Die Datei zieht aus dem Archiv in das Weiterleitungsziel, die Bezüge entfallen; das Dokument bleibt als „weitergeleitet“ nachvollziehbar."},
+				Handle: m.handOutAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "reopen", Label: "Wieder aufnehmen", Record: true,
 				Confirm: "Verworfenes Dokument wieder aufnehmen? Dieselbe Datei muss wieder in einem Eingang liegen; der Workflow beginnt von vorn."}, Handle: m.reopenAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "relocate", Label: "Ablageort korrigieren", Record: true,
@@ -317,7 +320,7 @@ func (m *Module) decorateDocument(ctx context.Context, rec crud.Record) error {
 // (in Listen und Detailansicht ausgeblendet; die Aktionen prüfen selbst noch einmal).
 //
 //	Eingang:   Weiter/Zurück nur bei wartendem Schritt; nicht Löschen nach Fristablauf, Wieder aufnehmen
-//	abgelegt:  Bezug, Text erkennen, Objekt mit KI anlegen, Ablageort korrigieren; Löschen erst nach Ablauf der Frist
+//	abgelegt:  Bezug, Text erkennen, Objekt mit KI anlegen, Ablageort korrigieren, Herausgeben; Löschen erst nach Ablauf der Frist
 //	verworfen, weitergeleitet: nur Wieder aufnehmen
 func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 	inbox := []string{"continue", "back", "startOver", "file", "handover", "restart", "discard", "forward"}
@@ -329,7 +332,7 @@ func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 	}
 	switch status {
 	case stInbox:
-		add("remove", "reopen", "relocate", "rename")
+		add("remove", "reopen", "relocate", "rename", "handOut")
 		if wfStatus != wfWaiting {
 			add("continue", "back")
 		}
@@ -341,10 +344,10 @@ func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 		}
 	case stDiscarded, stForwarded:
 		add(inbox...)
-		add("remove", "addRef", "recognize", "aiCreateLater", "relocate", "rename")
+		add("remove", "addRef", "recognize", "aiCreateLater", "relocate", "rename", "handOut")
 	default:
 		add(inbox...)
-		add("remove", "reopen", "addRef", "recognize", "aiCreateLater", "relocate", "rename")
+		add("remove", "reopen", "addRef", "recognize", "aiCreateLater", "relocate", "rename", "handOut")
 	}
 	return out
 }

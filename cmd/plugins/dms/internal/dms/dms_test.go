@@ -707,3 +707,38 @@ func TestFileByHandEndsWorkflow(t *testing.T) {
 		t.Fatalf("nach dem Ablegen: %v %v %v %v", doc["status"], doc["wf_status"], doc["wf_step"], doc["wf_question"])
 	}
 }
+
+// TestHandOut (0.43.0): ein abgelegtes Dokument, das nicht ins Archiv gehört,
+// zieht in ein Weiterleitungsziel; Archivdatei weg, Status „weitergeleitet“.
+func TestHandOut(t *testing.T) {
+	e := setup(t)
+	e.company()
+	e.create(inboxObject, map[string]any{"company_code": "2000", "code": "post", "name": "Post", "path": e.in})
+	dir := filepath.Join(e.in, "uebergabe")
+	e.create(forwardObject, map[string]any{"company_code": "2000", "code": "kunde", "name": "Übergabe Kunde", "path": dir})
+	if err := os.WriteFile(filepath.Join(e.in, "kunde.pdf"), pdf("Kunde"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.must(scanObject, "scan", map[string]any{"company": "2000", "inbox": "post"})
+	id := items(e.must(docObject, "list", map[string]any{"query": map[string]any{"inbox": "POST"}}))[0]["id"].(string)
+	_, err := e.call(docObject, "handOut", map[string]any{"id": id, "data": map[string]any{"forward_target": "kunde"}})
+	expect(t, err, sdk.ErrInvalidArgument, "im Eingang")
+	e.must(docObject, "update", map[string]any{"id": id, "data": map[string]any{"title": "Kunde", "doc_type": "INVOICE",
+		"file_account": "4.2.0", "doc_date": "2020-03-01", "retention": "Y3"}})
+	e.must(docObject, "file", map[string]any{"id": id})
+	loc := e.must(docObject, "get", map[string]any{"id": id})["location"].(string)
+	if _, err := os.Stat(filepath.Join(e.root, loc)); err != nil {
+		t.Fatalf("abgelegt: %v", err)
+	}
+	e.must(docObject, "handOut", map[string]any{"id": id, "data": map[string]any{"forward_target": "kunde"}})
+	d := e.must(docObject, "get", map[string]any{"id": id})
+	if d["status"] != stForwarded || !strings.Contains(d["wf_log"].(string), "herausgegeben an KUNDE") {
+		t.Fatalf("herausgegeben: %v", d)
+	}
+	if b, err := os.ReadFile(d["forwarded_to"].(string)); err != nil || string(b) != string(pdf("Kunde")) {
+		t.Fatalf("Datei im Ziel: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, loc)); !os.IsNotExist(err) {
+		t.Fatalf("Archivdatei sollte weg sein: %v", err)
+	}
+}

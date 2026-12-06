@@ -150,6 +150,8 @@
   "dms.DmsDocument.actions.file.confirm": "Dokument im Archiv ablegen? Danach ist die Datei nur lesbar und der Kopf fest.",
   "dms.DmsDocument.actions.forward": "Weiterleiten …",
   "dms.DmsDocument.actions.forward.confirm": "Dokument weiterleiten? Die Datei zieht in das Weiterleitungsziel um; das Dokument bleibt als „weitergeleitet“ nachvollziehbar.",
+  "dms.DmsDocument.actions.handOut": "Herausgeben …",
+  "dms.DmsDocument.actions.handOut.confirm": "Dokument gehört nicht ins Archiv? Die Datei zieht aus dem Archiv in das Weiterleitungsziel, die Bezüge entfallen; das Dokument bleibt als „weitergeleitet“ nachvollziehbar.",
   "dms.DmsDocument.actions.handover": "An Eingang übergeben …",
   "dms.DmsDocument.actions.recognize": "Text erkennen",
   "dms.DmsDocument.actions.recognize.confirm": "Text des Dokuments erkennen (pdftotext, sonst Texterkennung)?",
