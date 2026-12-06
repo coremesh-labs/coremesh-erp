@@ -150,6 +150,8 @@
   "dms.DmsDocument.actions.file.confirm": "File the document in the archive? Afterwards the file is read-only and the header is fixed.",
   "dms.DmsDocument.actions.forward": "Forward …",
   "dms.DmsDocument.actions.forward.confirm": "Forward the document? The file moves to the forwarding target; the document remains traceable as “forwarded”.",
+  "dms.DmsDocument.actions.handOut": "Hand out …",
+  "dms.DmsDocument.actions.handOut.confirm": "Document does not belong in the archive? The file moves from the archive to the forwarding target and its references are removed; the document stays traceable as “forwarded”.",
   "dms.DmsDocument.actions.handover": "Hand over to inbox …",
   "dms.DmsDocument.actions.recognize": "Recognize text",
   "dms.DmsDocument.actions.recognize.confirm": "Recognize the document text (pdftotext, otherwise OCR)?",

@@ -150,6 +150,8 @@
   "dms.DmsDocument.actions.file.confirm": "将文档归档？之后文件只读，抬头数据固定。",
   "dms.DmsDocument.actions.forward": "转发 …",
   "dms.DmsDocument.actions.forward.confirm": "转发文档？文件将移至转发目标；文档保留为“已转发”以便追溯。",
+  "dms.DmsDocument.actions.handOut": "移出 …",
+  "dms.DmsDocument.actions.handOut.confirm": "文档不属于归档？文件将从归档移至转发目标，关联将被移除；文档以“已转发”状态保留记录。",
   "dms.DmsDocument.actions.handover": "移交至收件目录 …",
   "dms.DmsDocument.actions.recognize": "识别文本",
   "dms.DmsDocument.actions.recognize.confirm": "识别文档文本（pdftotext，否则 OCR）？",
