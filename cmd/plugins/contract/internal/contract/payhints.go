@@ -45,13 +45,15 @@ func (m *Module) paymentHintSetting() *crud.Entity {
 				Help: "Verträge mit Richtung Verbindlichkeit: Das Dashboard zeigt gebuchte, noch nicht ausgeglichene Sollstellungen, die in so vielen Tagen fällig werden oder schon fällig sind."},
 			{Key: "receivable_days", Label: "Wir erhalten: Hinweis … Tage nach der Fälligkeit", Short: "Tage danach", Type: tNum, Required: true, Listable: true,
 				Help: "Verträge mit Richtung Forderung: Das Dashboard zeigt gebuchte Sollstellungen, die seit so vielen Tagen fällig und nicht bezahlt sind."},
+			{Key: "list_days", Label: "Zahlungsliste: Vertragszahlungen der nächsten … Tage", Short: "Zahlungsliste", Type: tNum, Listable: true,
+				Help: "Vorschlag für „Fällig bis“ der Zahlungsliste: heute plus so viele Tage. Leer = 30."},
 		},
 		Access: &crud.Access{Records: true, CompanyCode: "company_code"},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, payHintObject, action, crud.Str(rec["company_code"]))
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
-			if toInt(rec["payable_days"]) < 0 || toInt(rec["receivable_days"]) < 0 {
+			if toInt(rec["payable_days"]) < 0 || toInt(rec["receivable_days"]) < 0 || toInt(rec["list_days"]) < 0 {
 				return crud.Invalid("Tage der Zahlungshinweise sind nicht negativ")
 			}
 			return nil

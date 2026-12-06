@@ -608,6 +608,11 @@ table "contract__payment_hint" {
     type    = bigint
     default = 3
   }
+  # seit 0.63.0: Zahlungsliste – Vertragszahlungen der nächsten … Tage (leer = 30)
+  column "list_days" {
+    type = bigint
+    null = true
+  }
   primary_key { columns = [column.company_code] }
 }
 
