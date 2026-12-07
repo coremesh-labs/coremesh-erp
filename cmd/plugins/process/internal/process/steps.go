@@ -353,7 +353,7 @@ func (m *Module) removePartnerAction(ctx context.Context, req sdk.Request) (sdk.
 func (m *Module) entry() *crud.Entity {
 	return &crud.Entity{
 		Object: entryObject, Title: "Verlauf", Icon: "icon-message", Table: "process__entry", Section: "Vorgänge", CreateOnly: true,
-		Keys: []string{"company_code", "process_id", "entry_no"}, Order: "company_code, process_id, " + entryOrder + " DESC",
+		Keys: []string{"company_code", "process_id", "entry_no"}, Order: "company_code, process_id, " + entryOrderDesc,
 		Filters: []string{"company_code", "process_id", "kind", "user_id"}, Search: []string{"text"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Immutable: true, Lookup: lookupCC},
@@ -367,6 +367,14 @@ func (m *Module) entry() *crud.Entity {
 			{Key: "user_id", Label: "Benutzer", Type: tText, Listable: true, ReadOnly: true, Lookup: crud.LookupUser},
 		},
 		Access: access(),
+		// seit 0.25.0: ältere Einträge ohne Zeitpunkt des Ereignisses zeigen „Erfasst am“
+		// (Kopfzeile im Verlauf, Reihenfolge wie entryOrder)
+		Decorate: func(_ context.Context, rec crud.Record) error {
+			if crud.Str(rec["event_at"]) == "" {
+				rec["event_at"] = rec["entry_at"]
+			}
+			return nil
+		},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
 		},
@@ -448,6 +456,10 @@ func (m *Module) systemEntry(ctx context.Context, cc, id, text string) error {
 // entryOrder: Reihenfolge im Verlauf – nach dem Zeitpunkt des Ereignisses, dann der Nummer
 // (Einträge vor 0.10.0 ohne event_at: Zeitpunkt der Erfassung).
 const entryOrder = "COALESCE(event_at, entry_at), entry_no"
+
+// entryOrderDesc (seit 0.25.0): neueste zuerst – Liste und Abschnitt Verlauf am Vorgang.
+// Vorher stand DESC nur an der Nummer, der Verlauf lief damit nach Zeit aufsteigend.
+const entryOrderDesc = "COALESCE(event_at, entry_at) DESC, entry_no DESC"
 
 // eventTime: Eingabe „Zeitpunkt des Ereignisses“ (Ortszeit) → RFC3339 UTC; leer = "".
 // Nicht in der Zukunft (eine Stunde Spielraum für die Uhr).

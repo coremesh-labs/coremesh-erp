@@ -39,6 +39,20 @@ func TestEventTime(t *testing.T) {
 	if strings.Join(got, "|") != want {
 		t.Fatalf("Reihenfolge:\n got %s\nwant %s", strings.Join(got, "|"), want)
 	}
+	// seit 0.25.0: Liste bzw. Abschnitt Verlauf am Vorgang – neueste zuerst
+	lst := e.must(entryObject, "list", map[string]any{"query": map[string]any{"company_code": "1000", "process_id": "SM-2026-0001"}})
+	var desc []string
+	for _, it := range lst["items"].([]any) {
+		if r := it.(map[string]any); r["kind"] != "SYSTEM" {
+			if r["event_at"] == nil || r["event_at"] == "" {
+				t.Fatalf("ohne Zeitpunkt: %v", r)
+			}
+			desc = append(desc, r["text"].(string))
+		}
+	}
+	if w := "Uhr des Geräts falsch|heute: Handwerker bestellt|gestern offline geschrieben|Nachtrag: Anruf Frau Marthe"; strings.Join(desc, "|") != w {
+		t.Fatalf("Liste neueste zuerst:\n got %s\nwant %s", strings.Join(desc, "|"), w)
+	}
 	// Objektdaten für die App: gleiche Reihenfolge, Zeitpunkt des Ereignisses, Nachtrag mit „erfasst“
 	out := e.must(processObject, "exportData", map[string]any{"id": id,
 		"umfang": map[string]any{"code": "MIETER", "name": "Mieter", "verlauf": "OEFFENTLICH"}})
