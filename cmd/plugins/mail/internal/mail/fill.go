@@ -54,6 +54,7 @@ type fillResult struct {
 	Gone                   int // seit 0.3.1: aus der Liste, weil im Postfach nicht mehr vorhanden
 	Partners               int // seit 0.3.4: offenen Mails Partner nachgetragen
 	Replies                int // seit 0.10.0: Antworten zum Vorgang abgelegt
+	MDNs                   int // seit 0.19.1: Lesebestätigungen den gesendeten Mails zugeordnet
 	Folders                []string
 	Errors                 []string
 }
@@ -77,6 +78,9 @@ func (r fillResult) text() string {
 	}
 	if r.Replies > 0 {
 		s += fmt.Sprintf(", %d Antwort(en) zum Vorgang abgelegt", r.Replies)
+	}
+	if r.MDNs > 0 {
+		s += fmt.Sprintf(", %d Lesebestätigung(en) zugeordnet", r.MDNs)
 	}
 	if len(r.Folders) > 0 {
 		s += " – " + strings.Join(r.Folders, ", ")
@@ -121,6 +125,13 @@ func (m *Module) fillAndMove(ctx context.Context, cc, code string) (fillResult, 
 			m.log.Info(fmt.Sprintf("%s: %d Antwort(en) zum Vorgang abgelegt", code, n))
 			res.Replies = n
 		}
+	}
+	// seit 0.19.1: Lesebestätigungen bei jedem Abruf zuordnen und ablegen – auch beim Abruf von
+	// Hand (vorher nur im Takt des Zeitgebers; Postfächer ohne Abruftakt blieben liegen)
+	if n, e := m.scanMDN(ctx); e != nil {
+		m.log.Warn("Lesebestätigungen zuordnen", "mailbox", cc+"|"+code, "error", e)
+	} else {
+		res.MDNs = n
 	}
 	if e == nil && b.AfterFile == afterMove && b.DeleteAllowed {
 		if n, failed, e := m.moveFiled(ctx, cc, code); e != nil {
