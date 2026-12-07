@@ -67,12 +67,12 @@ func TestMDNProtocol(t *testing.T) {
 		"--b1\r\nContent-Type: message/disposition-notification\r\n\r\nReporting-UA: GMX\r\nFinal-Recipient: rfc822;marthe@example.org\r\n" +
 		"Original-Message-ID: <" + ident + ">\r\nDisposition: manual-action/MDN-sent-manually; displayed\r\n\r\n--b1--\r\n"
 	w.srv.Add("INBOX", []byte(mdn), time.Date(2026, 11, 8, 6, 2, 34, 0, time.UTC))
-	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
 	w.h.needAccount = false // mit Vorgang findet das DMS die Ablage (Ordner je Vorgang)
 	before := len(w.h.entries)
-	r = w.must(outgoingObject, "trackPoll", map[string]any{})
-	if !strings.Contains(r["message"].(string), "1 Lesebestätigung(en) per Mail zugeordnet") {
-		t.Fatalf("zuordnen: %v", r["message"])
+	// seit 0.19.1 ordnet schon der Abruf (auch von Hand) die Lesebestätigung zu
+	r = w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if !strings.Contains(r["message"].(string), "1 Lesebestätigung(en) zugeordnet") {
+		t.Fatalf("zuordnen beim Abruf: %v", r["message"])
 	}
 	o = w.must(outgoingObject, "get", map[string]any{"id": id})
 	if o["mdn_note"] != "gelesen" || o["mdn_by"] != "marthe@example.org" || !strings.Contains(o["protokoll"].(string), "Lesebestätigung per Mail: gelesen (marthe@example.org)") {
@@ -113,7 +113,6 @@ func TestMDNProtocol(t *testing.T) {
 	w.srv.Add("INBOX", []byte(strings.NewReplacer("Kontaktdaten Pflege", "Zweite", "mdn-1@", "mdn-2@", "<"+w.str("SELECT message_ident FROM mail__outgoing WHERE subject = 'Kontaktdaten Pflege'")+">", "<"+ident+">").Replace(mdn)),
 		time.Date(2026, 11, 8, 7, 0, 0, 0, time.UTC))
 	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
-	w.must(outgoingObject, "trackPoll", map[string]any{})
 	last = w.h.stored[len(w.h.stored)-1]
 	if n := w.str("SELECT COUNT(*) FROM mail__message WHERE subject = 'Gelesen: Zweite'"); n != "0" || last["file_account"] != "7.1.2" || last["content_type"] != "message/rfc822" {
 		t.Fatalf("ohne Vorgang: %s / %v", n, last)
