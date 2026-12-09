@@ -85,6 +85,9 @@ type settings struct {
 	VectorWeight float64 `json:"vector_weight"`
 	// EmbedBatch: so viele Abschnitte je Aufruf des Sprachmodells.
 	EmbedBatch int `json:"embed_batch"`
+	// StopWords: Füllwörter, mit Leerzeichen getrennt (nicht gesucht, solange andere
+	// Begriffe bleiben); leer = deutsche Vorgabe.
+	StopWords *string `json:"stop_words"`
 }
 
 // Module ist das Modul Suche.
@@ -177,6 +180,11 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	}
 	if m.cfg.VectorWeight <= 0 {
 		m.cfg.VectorWeight = 1
+	}
+	if m.cfg.StopWords == nil {
+		setStopWords(defaultStopWords)
+	} else {
+		setStopWords(*m.cfg.StopWords)
 	}
 	if m.cfg.EmbedBatch <= 0 {
 		m.cfg.EmbedBatch = 4 // klein: Suchanfragen warten nicht lange hinter dem Hintergrund

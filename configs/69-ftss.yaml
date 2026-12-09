@@ -6,7 +6,7 @@
 # Seit 0.2.0 auch Vektoren (Suche nach Bedeutung) über das Modul Sprachmodell (70-llm.yaml).
 plugins:
   ftss:
-    version: 0.2.1
+    version: 0.2.2
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -25,6 +25,7 @@ plugins:
           chunk_overlap: 40                # Überlappung der Abschnitte (Wörter)
           min_similarity: 0.5              # so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein
           vector_hits: 50                  # Treffer nach Bedeutung höchstens
+          # stop_words: "der die das …"     # Füllwörter (nicht gesucht, solange andere Begriffe bleiben; +wort sucht sie); fehlt = deutsche Vorgabe
   # Suchfeld in der Seitenleiste: öffnet die Trefferliste mit ?q=
   webserver:
     settings:
