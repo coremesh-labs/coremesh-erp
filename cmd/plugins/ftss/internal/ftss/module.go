@@ -68,6 +68,23 @@ type settings struct {
 	Near *int `json:"near"`
 	// Sync: Ereignisse und Abgleich im Aufruf statt im Hintergrund (Tests).
 	Sync bool `json:"sync"`
+
+	// Suche nach Bedeutung (seit 0.2.0, vector.go).
+	// Vectors: Abschnitte über das Modul Sprachmodell in Vektoren umrechnen und mitsuchen.
+	Vectors *bool `json:"vectors"`
+	// EmbedModel: Modell (Schlüssel im Katalog des Moduls Sprachmodell); leer = erstes aktives.
+	EmbedModel string `json:"embed_model"`
+	// ChunkWords, ChunkOverlap: Größe der Abschnitte und Überlappung (Wörter).
+	ChunkWords   int `json:"chunk_words"`
+	ChunkOverlap int `json:"chunk_overlap"`
+	// MinSimilarity: so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein.
+	MinSimilarity float64 `json:"min_similarity"`
+	// VectorHits: so viele Treffer nach Bedeutung höchstens; VectorWeight: ihr Gewicht
+	// gegenüber dem Volltext beim Zusammenführen.
+	VectorHits   int     `json:"vector_hits"`
+	VectorWeight float64 `json:"vector_weight"`
+	// EmbedBatch: so viele Abschnitte je Aufruf des Sprachmodells.
+	EmbedBatch int `json:"embed_batch"`
 }
 
 // Module ist das Modul Suche.
@@ -89,6 +106,8 @@ type Module struct {
 	stop chan struct{}
 	wg   sync.WaitGroup
 	last map[string]time.Time // letzter Abgleich je Quelle (Takt)
+
+	vec vecState // Suche nach Bedeutung
 }
 
 // job: ein Datensatz neu einlesen (Key) oder eine Quelle abgleichen (Key leer).
@@ -143,6 +162,24 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	if m.cfg.Near == nil {
 		n := 10
 		m.cfg.Near = &n
+	}
+	if m.cfg.ChunkWords <= 0 {
+		m.cfg.ChunkWords = 200
+	}
+	if m.cfg.ChunkOverlap <= 0 {
+		m.cfg.ChunkOverlap = 40
+	}
+	if m.cfg.MinSimilarity <= 0 {
+		m.cfg.MinSimilarity = 0.5
+	}
+	if m.cfg.VectorHits <= 0 {
+		m.cfg.VectorHits = 50
+	}
+	if m.cfg.VectorWeight <= 0 {
+		m.cfg.VectorWeight = 1
+	}
+	if m.cfg.EmbedBatch <= 0 {
+		m.cfg.EmbedBatch = 16
 	}
 	ix, err := openIndex(ctx, m.cfg.IndexFile)
 	if err != nil {
@@ -260,7 +297,7 @@ func (m *Module) entryEntity() *crud.Entity {
 			{Key: "title", Label: "Titel", Type: tText, Listable: true, ReadOnly: true, Wide: true,
 				Help: "Ein Klick öffnet den Datensatz in seinem Modul."},
 			{Key: "excerpt", Label: "Auszug", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Wide: true,
-				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge; -Begriff schließt Treffer mit diesem Begriff aus (+Begriff ist erlaubt)."},
+				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge; -Begriff schließt Treffer mit diesem Begriff aus (+Begriff ist erlaubt). Ohne +, - und Anführungszeichen sucht die Suche zusätzlich nach Bedeutung (Modul Sprachmodell): solche Treffer beginnen mit ≈ und der Ähnlichkeit in Prozent."},
 			{Key: "doc_date", Label: "Datum", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "open_object", Label: "Object", Type: tText, ReadOnly: true},
@@ -283,13 +320,27 @@ func (m *Module) searchRank(ctx context.Context, q string) ([]any, error) {
 	if ix == nil {
 		return nil, fmt.Errorf("%w: Suchindex nicht geöffnet", sdk.ErrUnavailable)
 	}
-	return ix.rank(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near)
+	ft, err := ix.rank(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near)
+	if err != nil {
+		return nil, err
+	}
+	return fuse(ft, m.vecRank(ctx, ix, q), m.cfg.VectorWeight, m.cfg.MaxHits), nil
 }
 
 func (m *Module) decorateEntry(ctx context.Context, rec crud.Record) error {
 	txt := crud.Str(rec["text"])
 	if q := crud.SearchQuery(ctx); q != "" {
 		rec["excerpt"] = snippet(txt, terms(q), 200)
+		// Treffer nach Bedeutung ohne die Wörter der Suche: Auszug aus dem passenden Abschnitt.
+		if !strings.Contains(crud.Str(rec["excerpt"]), "«") {
+			if h, ok := m.vecHitOf(q, toInt64(rec["id"])); ok {
+				t := h.text
+				if _, rest, ok := strings.Cut(t, "\n"); ok {
+					t = rest // ohne den Titel davor
+				}
+				rec["excerpt"] = fmt.Sprintf("≈ %.0f %% · %s", h.sim*100, clip(t, 0, 200))
+			}
+		}
 	} else {
 		rec["excerpt"] = clip(txt, 0, 160)
 	}
@@ -379,6 +430,20 @@ func (m *Module) checkEntry(ctx context.Context, _ string, rec crud.Record) erro
 	return fmt.Errorf("%w: Treffer %v", sdk.ErrPermissionDenied, rec["id"])
 }
 
+func toInt64(v any) int64 {
+	switch x := v.(type) {
+	case int64:
+		return x
+	case int:
+		return int64(x)
+	case float64:
+		return int64(x)
+	}
+	var n int64
+	_, _ = fmt.Sscan(crud.Str(v), &n)
+	return n
+}
+
 func containsStr(xs []string, s string) bool {
 	for _, x := range xs {
 		if x == s {
@@ -447,6 +512,7 @@ func systemCtx() context.Context {
 func (m *Module) start() {
 	m.jobs = make(chan job, 10000)
 	m.stop = make(chan struct{})
+	m.startVectors()
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()

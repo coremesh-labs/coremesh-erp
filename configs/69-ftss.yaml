@@ -3,9 +3,10 @@
 # welchen Feldern eingelesen werden, steht im Katalog „Suchquellen“ (Einstellungen).
 # Der Index ist eine eigene SQLite-Datei (FTS5), nicht Teil der Datenbank und der
 # Sicherung: Er entsteht aus den Quellen neu (bei neuer Fassung des Moduls von selbst).
+# Seit 0.2.0 auch Vektoren (Suche nach Bedeutung) über das Modul Sprachmodell (70-llm.yaml).
 plugins:
   ftss:
-    version: 0.1.2
+    version: 0.2.0
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -17,6 +18,13 @@ plugins:
           max_hits: 200                    # Treffer je Suche höchstens
           title_weight: 5                  # Treffer im Titel zählen so viel mehr als im Text
           near: 10                         # Begriffe höchstens so viele Wörter auseinander: Treffer zuerst
+          # Suche nach Bedeutung (seit 0.2.0) über das Modul Sprachmodell (llm); ohne llm nur Volltext
+          vectors: true                    # Abschnitte in Vektoren umrechnen (im Hintergrund) und mitsuchen
+          # embed_model: QWEN3_EMBED_06B   # Modell aus dem Katalog des Moduls llm; leer = erstes aktive
+          chunk_words: 200                 # Wörter je Abschnitt
+          chunk_overlap: 40                # Überlappung der Abschnitte (Wörter)
+          min_similarity: 0.5              # so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein
+          vector_hits: 50                  # Treffer nach Bedeutung höchstens
   # Suchfeld in der Seitenleiste: öffnet die Trefferliste mit ?q=
   webserver:
     settings:
