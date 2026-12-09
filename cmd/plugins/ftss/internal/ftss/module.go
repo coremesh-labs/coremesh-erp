@@ -260,7 +260,7 @@ func (m *Module) entryEntity() *crud.Entity {
 			{Key: "title", Label: "Titel", Type: tText, Listable: true, ReadOnly: true, Wide: true,
 				Help: "Ein Klick öffnet den Datensatz in seinem Modul."},
 			{Key: "excerpt", Label: "Auszug", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Wide: true,
-				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge."},
+				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge; -Begriff schließt Treffer mit diesem Begriff aus (+Begriff ist erlaubt)."},
 			{Key: "doc_date", Label: "Datum", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "open_object", Label: "Object", Type: tText, ReadOnly: true},
