@@ -72,7 +72,7 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			return sdk.Response{}, fmt.Errorf("%w: Doc %s", sdk.ErrNotFound, id)
 		}
 		out := maps.Clone(d)
-		out["_labels"] = map[string]any{"partner": "Bäurich, Michael"}
+		out["_labels"] = map[string]any{"partner": "Hexenküche, Valentin"}
 		return sdk.Response{Payload: out}, nil
 	case "DocText.get":
 		t, ok := h.texts[id]
@@ -240,7 +240,7 @@ func (e *env) doc(id, cc, title, body, date string) {
 
 func TestSearchAfterSync(t *testing.T) {
 	e := setup(t)
-	e.doc("d1", "2000", "261207 HV 5202 einfacher Umlaufbeschluss Jahresabrechnung 2022", "Sehr geehrte Eigentümer, anbei der Umlaufbeschluss.", "2026-12-07")
+	e.doc("d1", "2000", "HV 0001 einfacher Umlaufbeschluss Jahresabrechnung 2022", "Sehr geehrte Eigentümer, anbei der Umlaufbeschluss.", "2026-12-07")
 	e.doc("d2", "2000", "Protokoll Eigentümerversammlung 2026", "TOP 3: Beschluss über die Jahresabrechnung", "2026-10-12")
 	e.doc("d3", "2000", "Wirtschaftsplan 2027", "Hausgeld je Einheit", "2026-10-12")
 	e.h.texts["d3"] = "Erkannter Text: Straße der Einheit, Instandhaltungsrücklage"
@@ -274,7 +274,7 @@ func TestSearchAfterSync(t *testing.T) {
 		}
 	}
 	// Bezeichnung eines Verweises (Partner) ist durchsuchbar.
-	if got, _ := e.search("Bäurich"); len(got) != 3 {
+	if got, _ := e.search("Hexenküche"); len(got) != 3 {
 		t.Errorf("Partnername: %v", got)
 	}
 	if got, _ := e.search("nirgendwo"); len(got) != 0 {
@@ -389,22 +389,22 @@ func TestSnippet(t *testing.T) {
 	if !strings.Contains(s, "«Straße»") || !strings.HasPrefix(s, "… ") || !strings.HasSuffix(s, " …") {
 		t.Fatalf("%q", s)
 	}
-	if s := snippet("Bäurich, Michael", terms("baeurich"), 60); s != "«Bäurich», Michael" {
+	if s := snippet("Hexenküche, Valentin", terms("hexenkueche"), 60); s != "«Hexenküche», Valentin" {
 		t.Fatalf("%q", s)
 	}
 }
 
 func TestNearAndPhraseRankFirst(t *testing.T) {
 	e := setup(t)
-	far := "Hausgeld " + strings.Repeat("Füllwort ", 60) + "Friedrichshafner " + strings.Repeat("Füllwort ", 60) + "2022"
+	far := "Hausgeld " + strings.Repeat("Füllwort ", 60) + "Blocksberger " + strings.Repeat("Füllwort ", 60) + "2022"
 	e.doc("d1", "2000", "Protokoll", far, "2026-01-01")
-	e.doc("d2", "2000", "Schreiben", "Die Hausgeldabrechnung 2022 der WEG Friedrichshafner Str. 99", "2025-01-01")
+	e.doc("d2", "2000", "Schreiben", "Die Hausgeldabrechnung 2022 der WEG Blocksberger Str. 7", "2025-01-01")
 	e.sync()
-	got, first := e.search("Hausgeld Friedrichshafner 2022")
+	got, first := e.search("Hausgeld Blocksberger 2022")
 	if len(got) != 2 || got[0] != "Schreiben" {
 		t.Fatalf("nah beieinander zuerst: %v", got)
 	}
-	if ex := fmt.Sprint(first["excerpt"]); !strings.Contains(ex, "«Hausgeld") || !strings.Contains(ex, "«2022»") || !strings.Contains(ex, "«Friedrichshafner»") {
+	if ex := fmt.Sprint(first["excerpt"]); !strings.Contains(ex, "«Hausgeld") || !strings.Contains(ex, "«2022»") || !strings.Contains(ex, "«Blocksberger»") {
 		t.Errorf("Auszug mit allen Begriffen: %q", ex)
 	}
 	// Wortfolge in Anführungszeichen.
@@ -417,7 +417,7 @@ func TestNearAndPhraseRankFirst(t *testing.T) {
 }
 
 func TestTermsWithQuotes(t *testing.T) {
-	if got := terms(`Hausgeld "Friedrichshafner Straße 99" 2022`); !slices.Equal(got, []string{"hausgeld", "friedrichshafner strasse 99", "2022"}) {
+	if got := terms(`Hausgeld "Blocksberger Straße 7" 2022`); !slices.Equal(got, []string{"hausgeld", "blocksberger strasse 7", "2022"}) {
 		t.Fatalf("%q", got)
 	}
 }
@@ -426,23 +426,23 @@ func TestNumbersWholeFirst(t *testing.T) {
 	e := setup(t)
 	e.doc("d1", "2000", "Einladung", "Datei VV_20221120_Einladung Hausgeld", "2022-11-20")
 	e.doc("d2", "2000", "Abrechnung", "Hausgeld 2022", "2023-01-01")
-	e.doc("d3", "2000", "Zähler", "Zählernummer 23445095", "2023-01-01")
+	e.doc("d3", "2000", "Zähler", "Zählernummer 98765431", "2023-01-01")
 	e.sync()
 	if got, _ := e.search("hausgeld 2022"); len(got) == 0 || got[0] != "Abrechnung" {
 		t.Fatalf("ganze Zahl zuerst: %v", got)
 	}
-	if got, _ := e.search("2344509"); !slices.Equal(got, []string{"Zähler"}) {
+	if got, _ := e.search("9876543"); !slices.Equal(got, []string{"Zähler"}) {
 		t.Fatalf("Teil einer Nummer: %v", got)
 	}
 }
 
 func TestPlusMinus(t *testing.T) {
 	e := setup(t)
-	e.doc("d1", "2000", "WEG Einladung", "Hausgeld 2022 Friedrichshafner", "2022-11-20")
-	e.doc("d2", "2000", "Abrechnung", "Hausgeld 2022 Friedrichshafner", "2023-01-01")
-	e.doc("d3", "2000", "Einladungen", "Hausgeldabrechnung 2022 Friedrichshafner", "2023-02-01")
+	e.doc("d1", "2000", "WEG Einladung", "Hausgeld 2022 Blocksberger", "2022-11-20")
+	e.doc("d2", "2000", "Abrechnung", "Hausgeld 2022 Blocksberger", "2023-01-01")
+	e.doc("d3", "2000", "Einladungen", "Hausgeldabrechnung 2022 Blocksberger", "2023-02-01")
 	e.sync()
-	if got, _ := e.search("+Hausgeld +2022 +Friedrichshaf -Einladung"); !slices.Equal(got, []string{"Abrechnung"}) {
+	if got, _ := e.search("+Hausgeld +2022 +Blocksber -Einladung"); !slices.Equal(got, []string{"Abrechnung"}) {
 		t.Fatalf("+/-: %v", got)
 	}
 	if got, _ := e.search(`hausgeld -"WEG Einladung"`); len(got) != 2 {
