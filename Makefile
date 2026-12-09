@@ -25,7 +25,7 @@ build: tectonic llama
 	go build -o $(BIN_DIR)/plugins/ma/mail-0.19.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/mail
 	go build -o $(BIN_DIR)/plugins/le/legal-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
 	go build -o $(BIN_DIR)/plugins/ft/ftss-0.2.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ftss
-	go build -o $(BIN_DIR)/plugins/ll/llm-0.1.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/llm
+	go build -o $(BIN_DIR)/plugins/ll/llm-0.1.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/llm
 
 # llama.cpp (llama-server) zum Einbetten in das Plugin llm laden – nur für $(GOOS)-$(GOARCH).
 llama:

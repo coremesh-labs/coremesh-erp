@@ -132,7 +132,7 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	}
 	m.set.Bind(env.DB)
 	if on(m.cfg.Autostart, true) {
-		go m.reconcile(context.WithoutCancel(ctx))
+		go m.reconcile()
 	}
 	m.log.InfoContext(ctx, "Modul bereit", "dir", m.cfg.Dir, "models", m.cfg.ModelsDir)
 	return nil

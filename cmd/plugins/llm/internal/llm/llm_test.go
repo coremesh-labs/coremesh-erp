@@ -210,7 +210,7 @@ func TestServerLifecycle(t *testing.T) {
 	if _, err := e.call(serviceObject, "embed", map[string]any{"texts": []string{"a"}}); !errors.Is(err, sdk.ErrUnavailable) {
 		t.Fatalf("vor dem Start: %v", err)
 	}
-	e.m.reconcileOnce(context.Background())
+	e.m.reconcileOnce(e.ctx)
 	e.waitReady("EMB", "CHAT")
 
 	res := e.must(serviceObject, "embed", map[string]any{"texts": []string{"ab", "abcd"}, "query": true})
@@ -245,7 +245,7 @@ func TestServerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(e.m.cfg.ModelsDir, "mm.gguf"), []byte("MM"), 0o644)
-	e.m.reconcileOnce(context.Background())
+	e.m.reconcileOnce(e.ctx)
 	e.waitReady("VL")
 	if r := e.must(serviceObject, "chat", map[string]any{"model": "VL", "prompt": "Was steht da?", "images": img}); r["text"] != "Bild erhalten (2 Teile, mmproj true)" {
 		t.Errorf("Bild: %v", r["text"])
@@ -280,7 +280,7 @@ func TestServerLifecycle(t *testing.T) {
 	// Inaktiv: Server wird beendet.
 	e.db.Exec(`UPDATE llm__model SET is_active = 0 WHERE code = 'EMB'`)
 	embPID := readPID(t, filepath.Join(e.m.cfg.Dir, "EMB.pid"))
-	e.m.reconcileOnce(context.Background())
+	e.m.reconcileOnce(e.ctx)
 	if e.m.runner("EMB") != nil || alive(embPID) {
 		t.Error("inaktives Modell läuft weiter")
 	}

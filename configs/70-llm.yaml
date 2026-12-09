@@ -4,7 +4,9 @@
 # nach models_dir (einmalig, mit Prüfsumme; bleiben bei Updates erhalten).
 plugins:
   llm:
-    version: 0.1.0
+    version: 0.1.1
+    # Katalog lesen und Server betreuen im Hintergrund: eigene Systemanfragen an den Host.
+    ingress: true
     databases:
       main: { access: write }        # Tabelle llm__model via DBSchema.Init
     settings:
