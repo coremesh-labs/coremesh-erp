@@ -4,7 +4,7 @@
   "ftss.FtssEntry.fields.doc_date": "Datum",
   "ftss.FtssEntry.fields.entity_key": "Schlüssel",
   "ftss.FtssEntry.fields.excerpt": "Auszug",
-  "ftss.FtssEntry.fields.excerpt.help": "Stelle des Treffers im Text; der gefundene Begriff steht in « ».",
+  "ftss.FtssEntry.fields.excerpt.help": "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge.",
   "ftss.FtssEntry.fields.id": "Nummer",
   "ftss.FtssEntry.fields.indexed_at": "Eingelesen am",
   "ftss.FtssEntry.fields.open_object": "Object",

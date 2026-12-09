@@ -378,7 +378,7 @@ func TestIndexRecreatedOnNewSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ix.close()
-	if ids, _ := ix.rank(ctx, "hallo", 10, 5); len(ids) != 0 {
+	if ids, _ := ix.rank(ctx, "hallo", 10, 5, 10); len(ids) != 0 {
 		t.Fatalf("alte Einträge nach neuem Aufbau: %v", ids)
 	}
 }
@@ -391,5 +391,33 @@ func TestSnippet(t *testing.T) {
 	}
 	if s := snippet("Bäurich, Michael", terms("baeurich"), 60); s != "«Bäurich», Michael" {
 		t.Fatalf("%q", s)
+	}
+}
+
+func TestNearAndPhraseRankFirst(t *testing.T) {
+	e := setup(t)
+	far := "Hausgeld " + strings.Repeat("Füllwort ", 60) + "Friedrichshafner " + strings.Repeat("Füllwort ", 60) + "2022"
+	e.doc("d1", "2000", "Protokoll", far, "2026-01-01")
+	e.doc("d2", "2000", "Schreiben", "Die Hausgeldabrechnung 2022 der WEG Friedrichshafner Str. 99", "2025-01-01")
+	e.sync()
+	got, first := e.search("Hausgeld Friedrichshafner 2022")
+	if len(got) != 2 || got[0] != "Schreiben" {
+		t.Fatalf("nah beieinander zuerst: %v", got)
+	}
+	if ex := fmt.Sprint(first["excerpt"]); !strings.Contains(ex, "«Hausgeld") || !strings.Contains(ex, "«2022»") || !strings.Contains(ex, "«Friedrichshafner»") {
+		t.Errorf("Auszug mit allen Begriffen: %q", ex)
+	}
+	// Wortfolge in Anführungszeichen.
+	if got, _ := e.search(`"Hausgeldabrechnung 2022"`); !slices.Equal(got, []string{"Schreiben"}) {
+		t.Fatalf("Wortfolge: %v", got)
+	}
+	if got, _ := e.search("„2022 Hausgeldabrechnung“"); len(got) != 0 {
+		t.Fatalf("Wortfolge umgekehrt: %v", got)
+	}
+}
+
+func TestTermsWithQuotes(t *testing.T) {
+	if got := terms(`Hausgeld "Friedrichshafner Straße 99" 2022`); !slices.Equal(got, []string{"hausgeld", "friedrichshafner strasse 99", "2022"}) {
+		t.Fatalf("%q", got)
 	}
 }

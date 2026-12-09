@@ -5,7 +5,7 @@
 # Sicherung: Er entsteht aus den Quellen neu (bei neuer Fassung des Moduls von selbst).
 plugins:
   ftss:
-    version: 0.1.0
+    version: 0.1.1
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -16,6 +16,7 @@ plugins:
           index_file: data/ftss/index.db   # relativ zum Arbeitsverzeichnis des Hosts
           max_hits: 200                    # Treffer je Suche höchstens
           title_weight: 5                  # Treffer im Titel zählen so viel mehr als im Text
+          near: 10                         # Begriffe höchstens so viele Wörter auseinander: Treffer zuerst
   # Suchfeld in der Seitenleiste: öffnet die Trefferliste mit ?q=
   webserver:
     settings:
