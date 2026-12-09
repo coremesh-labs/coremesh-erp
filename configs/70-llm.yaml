@@ -1,0 +1,17 @@
+# Sprachmodell (Modul llm): lokale Sprachmodelle mit dem eingebetteten llama.cpp-Server.
+# Welche Modelle laufen, steht im Katalog „Modelle“ (Einstellungen); Vorschlag: Qwen3-Embedding
+# 0.6B (Vektoren) und Qwen3 4B (Antworten). Die Modelldateien lädt das Modul beim ersten Start
+# nach models_dir (einmalig, mit Prüfsumme; bleiben bei Updates erhalten).
+plugins:
+  llm:
+    version: 0.1.0
+    databases:
+      main: { access: write }        # Tabelle llm__model via DBSchema.Init
+    settings:
+      modules:
+        llm:
+          dir: data/llm              # ausgepacktes llama.cpp, PID-Dateien
+          models_dir: data/models    # Modelldateien (GGUF)
+          # threads: 8               # Standard: Hälfte der Prozessorkerne je Modell
+          # download: false          # Modelldateien nicht selbst laden (nur vorhandene nutzen)
+          # server_path: /usr/local/bin/llama-server   # eigener Server statt des eingebetteten

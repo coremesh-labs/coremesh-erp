@@ -5,9 +5,9 @@ GOARCH  ?= $(shell go env GOARCH)
 EXT     := $(if $(filter windows,$(GOOS)),.exe,)
 BIN_DIR := bin
 
-.PHONY: build test run tectonic pwa-bundle
+.PHONY: build test run tectonic llama pwa-bundle
 
-build: tectonic
+build: tectonic llama
 	go build -o $(BIN_DIR)/plugins/le/ledger-0.42.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ledger
 	go build -o $(BIN_DIR)/plugins/re/realestate-0.8.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/realestate
 	go build -o $(BIN_DIR)/plugins/as/asset-0.5.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/asset
@@ -25,6 +25,11 @@ build: tectonic
 	go build -o $(BIN_DIR)/plugins/ma/mail-0.19.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/mail
 	go build -o $(BIN_DIR)/plugins/le/legal-0.4.1-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/legal
 	go build -o $(BIN_DIR)/plugins/ft/ftss-0.1.2-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/ftss
+	go build -o $(BIN_DIR)/plugins/ll/llm-0.1.0-$(GOOS)-$(GOARCH)$(EXT) ./cmd/plugins/llm
+
+# llama.cpp (llama-server) zum Einbetten in das Plugin llm laden – nur für $(GOOS)-$(GOARCH).
+llama:
+	tools/fetch-llama.sh $(GOOS) $(GOARCH)
 
 # Tectonic (LaTeX → PDF) zum Einbetten in das Plugin template laden (mit Wiederholungen).
 tectonic:

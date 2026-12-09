@@ -74,6 +74,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Eingebettetes Programm: llama.cpp
+
+Das Plugin `llm` enthält **llama.cpp** (Programm `llama-server` mit seinen Bibliotheken `libllama`,
+`libggml*`, `libmtmd`; Version laut `tools/fetch-llama.sh`, derzeit b13132) unverändert aus den
+offiziellen Release-Archiven, je Plattform nur das eigene Archiv. Es wird zur Laufzeit als eigener
+Prozess gestartet (Aggregation, kein Linken). Quelltext: https://github.com/ggml-org/llama.cpp
+
+Die **Modelldateien** (z. B. Qwen3 von Alibaba, Apache-2.0) sind nicht enthalten: Das Plugin lädt
+sie beim ersten Start von der im Katalog „Modelle“ genannten Herkunft; Lizenz je Modell im Katalog.
+
+```
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Lizenztexte
 
 ### dario.cat/mergo v1.0.1 – LICENSE
