@@ -97,11 +97,13 @@ func (m *Module) sourceEntity() *crud.Entity {
 			{Key: "entries", Label: "Einträge", Type: tNum, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "synced_at", Label: "Zuletzt abgeglichen", Short: "Abgleich am", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
 			{Key: "sync_error", Label: "Fehler beim Abgleich", Type: tText, ReadOnly: true, Virtual: true},
+			{Key: "vectors", Label: "Vektoren", Type: tText, Listable: true, ReadOnly: true, Virtual: true,
+				Help: "Abschnitte, die für die Suche nach Bedeutung schon gerechnet sind, von allen. Das Rechnen läuft im Hintergrund über das Modul Sprachmodell."},
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "quelle", Title: "Quelle", Fields: []string{"code", "name", "object", "read_action", "open_object", "sort_order", "is_active"}},
 			{Key: "felder", Title: "Felder", Fields: []string{"title_fields", "text_fields", "extra_reads", "date_field", "company_field", "text_max"}},
-			{Key: "abgleich", Title: "Abgleich", Fields: []string{"sync_minutes", "entries", "synced_at", "sync_error"}},
+			{Key: "abgleich", Title: "Abgleich", Fields: []string{"sync_minutes", "entries", "synced_at", "sync_error", "vectors"}},
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "rebuild", Kind: metamodel.KindCustom, Label: "Neu aufbauen", Record: true, Bulk: true,
@@ -129,6 +131,16 @@ func (m *Module) sourceEntity() *crud.Entity {
 			if ix := m.index(); ix != nil {
 				at, n, e := ix.state(ctx, crud.Str(rec["code"]))
 				rec["synced_at"], rec["entries"], rec["sync_error"] = at, n, e
+				if m.vectorsOn() {
+					done, total := ix.vecProgress(ctx, crud.Str(rec["code"]), m.currentModel(ctx, ix))
+					v := fmt.Sprintf("%d / %d", done, total)
+					m.vec.mu.Lock()
+					if note := m.vec.note; note != "" && done < total {
+						v += " – " + note
+					}
+					m.vec.mu.Unlock()
+					rec["vectors"] = v
+				}
 			}
 			return nil
 		},

@@ -1,5 +1,5 @@
 // Command ftss ist das Plugin „Suche“ (Modul ftss, internal/ftss): eine
-// Volltextsuche über die Inhalte anderer Module (Dokumente, Mails, Vorgänge,
+// Volltextsuche (seit 0.2.0 auch nach Bedeutung) über die Inhalte anderer Module (Dokumente, Mails, Vorgänge,
 // Beschlüsse …). Welche Objects mit welchen Feldern durchsucht werden, steht im
 // Katalog der Suchquellen; der Index ist eine eigene SQLite-Datei (FTS5) und
 // wird aus den Quellen neu aufgebaut.
@@ -12,7 +12,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/ftss/internal/ftss"
 )
 
-const version = "0.1.2"
+const version = "0.2.0"
 
 func main() {
 	plugin.Main(module.NewPlugin(

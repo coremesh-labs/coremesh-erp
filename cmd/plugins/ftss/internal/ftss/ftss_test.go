@@ -3,29 +3,52 @@ package ftss
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"maps"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"ariga.io/atlas/sql/schema"
 	"ariga.io/atlas/sql/sqlite"
 	_ "modernc.org/sqlite"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 )
 
 // testHost: Datenbank des Hosts (SQLite), ein Quell-Object „Doc“ mit erkanntem Text
 // „DocText“ als Attrappe und Rechte je "Object.action" (ohne Eintrag: alles).
 type testHost struct {
-	db    *sql.DB
-	docs  map[string]map[string]any
-	texts map[string]string
-	rules map[string][]sdk.GrantRule
-	reads int // Aufrufe von Doc.get
+	db     *sql.DB
+	docs   map[string]map[string]any
+	texts  map[string]string
+	rules  map[string][]sdk.GrantRule
+	reads  int  // Aufrufe von Doc.get
+	noLlm  bool // Modul Sprachmodell fehlt
+	embeds int  // Aufrufe von Llm.embed
+}
+
+// fakeVector: Vektor aus den Wörtern (je Wort eine Stelle; gleichbedeutende Wörter
+// gleiche Stelle) – spielt das Sprachmodell.
+func fakeVector(t string) []float64 {
+	syn := map[string]string{"hausgeldabrechnung": "abrechnung", "jahresabrechnung": "abrechnung", "wohngeldabrechnung": "abrechnung"}
+	v := make([]float64, 32)
+	for _, w := range strings.FieldsFunc(crud.FoldText(t), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if s, ok := syn[w]; ok {
+			w = s
+		}
+		h := fnv.New32a()
+		h.Write([]byte(w))
+		v[h.Sum32()%32]++
+	}
+	return v
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -74,6 +97,27 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		out := maps.Clone(d)
 		out["_labels"] = map[string]any{"partner": "Hexenküche, Valentin"}
 		return sdk.Response{Payload: out}, nil
+	case "Llm.embed":
+		if h.noLlm {
+			return sdk.Response{}, fmt.Errorf("%w: Llm.embed", sdk.ErrUnimplemented)
+		}
+		h.embeds++
+		var vs [][]float32
+		for _, t := range p["texts"].([]string) {
+			f := fakeVector(t)
+			var n float64
+			for _, x := range f {
+				n += x * x
+			}
+			v := make([]float32, len(f))
+			for i, x := range f {
+				if n > 0 {
+					v[i] = float32(x / math.Sqrt(n))
+				}
+			}
+			vs = append(vs, v)
+		}
+		return sdk.Response{Payload: map[string]any{"model": "FAKE", "vectors": vs}}, nil
 	case "DocText.get":
 		t, ok := h.texts[id]
 		if !ok {
@@ -454,5 +498,69 @@ func TestPlusMinus(t *testing.T) {
 	inc, exc := parseQuery(`+Hausgeld -"WEG  Einladung" „Str. 99“ x-y`)
 	if !slices.Equal(inc, []string{"hausgeld", "str 99", "x", "y"}) || !slices.Equal(exc, []string{"weg einladung"}) {
 		t.Fatalf("parseQuery: %q / %q", inc, exc)
+	}
+}
+
+func TestVectors(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "2000", "Jahresabrechnung 2022", "Abrechnung der Kosten und Vorschüsse", "2023-11-27")
+	e.doc("d2", "2000", "Einladung", "Tagesordnung der Versammlung", "2023-03-01")
+	e.sync()
+	if err := e.m.embedAll(e.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Volltext findet „Hausgeldabrechnung“ nicht – nach Bedeutung schon.
+	got, first := e.search("Hausgeldabrechnung")
+	if !slices.Equal(got, []string{"Jahresabrechnung 2022"}) {
+		t.Fatalf("nach Bedeutung: %v", got)
+	}
+	if ex := fmt.Sprint(first["excerpt"]); !strings.HasPrefix(ex, "≈ ") || !strings.Contains(ex, "Abrechnung der Kosten") {
+		t.Errorf("Auszug: %q", ex)
+	}
+	// Genaue Suche (+, -, "…"): ohne Vektoren.
+	if got, _ := e.search("+Hausgeldabrechnung"); len(got) != 0 {
+		t.Errorf("genaue Suche: %v", got)
+	}
+	// Stand an der Quelle.
+	if v := e.must(sourceObject, "get", map[string]any{"id": "DOC"})["vectors"]; v != "2 / 2" {
+		t.Errorf("Vektoren an der Quelle: %v", v)
+	}
+	// Geänderter Text: Abschnitte neu, nur dieser Eintrag wird neu gerechnet.
+	n := e.h.embeds
+	e.doc("d2", "2000", "Einladung", "Tagesordnung: Wohngeldabrechnung", "2023-03-01")
+	e.sync()
+	if err := e.m.embedAll(e.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e.h.embeds != n+1 {
+		t.Errorf("Aufrufe für einen geänderten Eintrag: %d", e.h.embeds-n)
+	}
+	e.m.vec.mu.Lock()
+	e.m.vec.cache = nil
+	e.m.vec.mu.Unlock()
+	if got, _ := e.search("Hausgeldabrechnung"); len(got) != 2 {
+		t.Errorf("nach Änderung: %v", got)
+	}
+	// Ohne Modul Sprachmodell: nur Volltext, ohne Fehler.
+	e.h.noLlm = true
+	if err := e.m.embedAll(e.ctx, nil); err != nil && !errors.Is(err, sdk.ErrUnimplemented) {
+		t.Fatal(err)
+	}
+	if got, _ := e.search("Tagesordnung"); !slices.Equal(got, []string{"Einladung"}) {
+		t.Errorf("ohne Sprachmodell: %v", got)
+	}
+}
+
+func TestChunkSplit(t *testing.T) {
+	text := strings.TrimSpace(strings.Repeat("wort ", 450))
+	cs := chunkSplit("Titel", text, 200, 40)
+	if len(cs) != 3 || !strings.HasPrefix(cs[0], "Titel\nwort") {
+		t.Fatalf("%d Abschnitte: %q", len(cs), cs[0][:20])
+	}
+	if got := chunkSplit("Nur Titel", "", 200, 40); !slices.Equal(got, []string{"Nur Titel"}) {
+		t.Errorf("ohne Text: %q", got)
+	}
+	if !exactQuery("23445095") || !exactQuery("a -b") || !exactQuery(`"x y"`) || exactQuery("Hausgeld 2022") {
+		t.Error("exactQuery")
 	}
 }

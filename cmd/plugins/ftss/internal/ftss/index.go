@@ -29,12 +29,15 @@ import (
 //   - words: FTS5 über title_n, text_n (Wörter, Präfixsuche „umlauf*“).
 //   - tri:   FTS5 mit Trigrammen (Wortteile, „beschluss“ in „Umlaufbeschluss“).
 //   - meta:  Stand je Quelle (letzter Abgleich, Fehler).
+//   - chunk: Abschnitte der Einträge mit ihrem Vektor (seit Fassung 2, siehe vector.go);
+//     ändert sich Titel oder Text eines Eintrags, fallen seine Abschnitte weg und
+//     entstehen neu.
 //
 // Passt indexSchema nicht zur Datei (neue Fassung des Moduls), wird sie gelöscht und
 // neu angelegt; der nächste Abgleich füllt sie wieder.
 
 // indexSchema: Fassung des Aufbaus der Datei.
-const indexSchema = "1"
+const indexSchema = "2"
 
 var indexDDL = []string{
 	`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`,
@@ -54,6 +57,18 @@ var indexDDL = []string{
 		indexed_at TEXT NOT NULL DEFAULT '',
 		UNIQUE (source_code, entity_key))`,
 	`CREATE TABLE source_state (source_code TEXT PRIMARY KEY, synced_at TEXT, entries INTEGER, error TEXT)`,
+	`CREATE TABLE chunk (
+		id INTEGER PRIMARY KEY,
+		entry_id INTEGER NOT NULL,
+		seq INTEGER NOT NULL,
+		text TEXT NOT NULL,
+		model TEXT NOT NULL DEFAULT '',
+		v BLOB)`,
+	`CREATE INDEX chunk_entry ON chunk (entry_id)`,
+	`CREATE INDEX chunk_model ON chunk (model)`,
+	`CREATE TRIGGER chunk_ad AFTER DELETE ON entry BEGIN DELETE FROM chunk WHERE entry_id = old.id; END`,
+	`CREATE TRIGGER chunk_au AFTER UPDATE OF title, text ON entry WHEN old.title <> new.title OR old.text <> new.text
+		BEGIN DELETE FROM chunk WHERE entry_id = old.id; END`,
 }
 
 // ftsIndexes: Volltext-Verzeichnisse über entry (Name → Zerlegung).
