@@ -1,0 +1,402 @@
+package ftss
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+)
+
+// Der Index ist eine eigene SQLite-Datei des Moduls, nicht die Datenbank des Hosts:
+// Er ist abgeleitet (aus den Quellen jederzeit neu aufzubauen), gehört nicht in die
+// Sicherung und braucht FTS5 – auch wenn die Hauptdaten in PostgreSQL liegen.
+//
+//   - entry: ein Eintrag je Datensatz einer Quelle; title/text zur Anzeige,
+//     title_n/text_n gefaltet (klein, ä → ae, ß → ss) für die Suche.
+//   - words: FTS5 über title_n, text_n (Wörter, Präfixsuche „umlauf*“).
+//   - tri:   FTS5 mit Trigrammen (Wortteile, „beschluss“ in „Umlaufbeschluss“).
+//   - meta:  Stand je Quelle (letzter Abgleich, Fehler).
+//
+// Passt indexSchema nicht zur Datei (neue Fassung des Moduls), wird sie gelöscht und
+// neu angelegt; der nächste Abgleich füllt sie wieder.
+
+// indexSchema: Fassung des Aufbaus der Datei.
+const indexSchema = "1"
+
+var indexDDL = []string{
+	`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`,
+	`CREATE TABLE entry (
+		id INTEGER PRIMARY KEY,
+		source_code TEXT NOT NULL,
+		entity_key TEXT NOT NULL,
+		company_code TEXT NOT NULL DEFAULT '',
+		open_object TEXT NOT NULL DEFAULT '',
+		title TEXT NOT NULL DEFAULT '',
+		text TEXT NOT NULL DEFAULT '',
+		doc_date TEXT,
+		title_n TEXT NOT NULL DEFAULT '',
+		text_n TEXT NOT NULL DEFAULT '',
+		row_hash TEXT NOT NULL DEFAULT '',
+		hash TEXT NOT NULL DEFAULT '',
+		indexed_at TEXT NOT NULL DEFAULT '',
+		UNIQUE (source_code, entity_key))`,
+	`CREATE TABLE source_state (source_code TEXT PRIMARY KEY, synced_at TEXT, entries INTEGER, error TEXT)`,
+}
+
+// ftsIndexes: Volltext-Verzeichnisse über entry (Name → Zerlegung).
+var ftsIndexes = [][2]string{{"words", "unicode61 remove_diacritics 2"}, {"tri", "trigram"}}
+
+func ftsDDL() []string {
+	var out []string
+	for _, f := range ftsIndexes {
+		n, tok := f[0], f[1]
+		out = append(out,
+			fmt.Sprintf(`CREATE VIRTUAL TABLE %s USING fts5(title_n, text_n, content='entry', content_rowid='id', tokenize='%s')`, n, tok),
+			fmt.Sprintf(`CREATE TRIGGER %s_ai AFTER INSERT ON entry BEGIN INSERT INTO %s(rowid, title_n, text_n) VALUES (new.id, new.title_n, new.text_n); END`, n, n),
+			fmt.Sprintf(`CREATE TRIGGER %s_ad AFTER DELETE ON entry BEGIN INSERT INTO %s(%s, rowid, title_n, text_n) VALUES ('delete', old.id, old.title_n, old.text_n); END`, n, n, n),
+			fmt.Sprintf(`CREATE TRIGGER %s_au AFTER UPDATE ON entry BEGIN INSERT INTO %s(%s, rowid, title_n, text_n) VALUES ('delete', old.id, old.title_n, old.text_n); INSERT INTO %s(rowid, title_n, text_n) VALUES (new.id, new.title_n, new.text_n); END`, n, n, n, n),
+		)
+	}
+	return out
+}
+
+// index ist die geöffnete Indexdatei.
+type index struct {
+	path string
+	db   *sql.DB
+	mu   sync.Mutex // Schreiben nacheinander (Ereignisse, Abgleich)
+}
+
+// openIndex öffnet die Datei und legt sie bei fehlender oder alter Fassung neu an.
+func openIndex(ctx context.Context, path string) (*index, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, fmt.Errorf("Suchindex %s: %w", path, err)
+	}
+	ix, err := openFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var v string
+	_ = ix.db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'schema'`).Scan(&v)
+	if v == indexSchema {
+		return ix, nil
+	}
+	// Neu anlegen: Datei löschen (auch -wal, -shm) und Aufbau einspielen.
+	ix.db.Close()
+	for _, suf := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(path + suf); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("Suchindex %s: %w", path, err)
+		}
+	}
+	if ix, err = openFile(path); err != nil {
+		return nil, err
+	}
+	for _, s := range append(append(indexDDL, ftsDDL()...), `INSERT INTO meta (key, value) VALUES ('schema', '`+indexSchema+`')`) {
+		if _, err := ix.db.ExecContext(ctx, s); err != nil {
+			ix.db.Close()
+			return nil, fmt.Errorf("Suchindex anlegen: %w", err)
+		}
+	}
+	return ix, nil
+}
+
+func openFile(path string) (*index, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=synchronous(NORMAL)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("Suchindex %s: %w", path, err)
+	}
+	return &index{path: path, db: db}, nil
+}
+
+func (ix *index) close() error {
+	if ix == nil || ix.db == nil {
+		return nil
+	}
+	return ix.db.Close()
+}
+
+// --- module.DB über die Indexdatei (für die Übersicht der Treffer) -------------------
+
+type indexDB struct{ ix func() *index }
+
+func (d indexDB) Name() string { return "ftss-index" }
+
+func (d indexDB) Query(ctx context.Context, q string, args ...any) (*sdk.QueryResult, error) {
+	ix := d.ix()
+	if ix == nil {
+		return nil, fmt.Errorf("%w: Suchindex nicht geöffnet", sdk.ErrUnavailable)
+	}
+	rows, err := ix.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, _ := rows.Columns()
+	out := &sdk.QueryResult{Columns: cols}
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		for i, v := range vals {
+			if b, ok := v.([]byte); ok {
+				vals[i] = string(b)
+			}
+		}
+		out.Rows = append(out.Rows, vals)
+	}
+	return out, rows.Err()
+}
+
+func (d indexDB) Exec(context.Context, string, ...any) (sdk.ExecResult, error) {
+	return sdk.ExecResult{}, fmt.Errorf("%w: Treffer entstehen nur aus den Quellen", sdk.ErrPermissionDenied)
+}
+
+func (d indexDB) InTx(ctx context.Context, _ *sql.TxOptions, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+// --- Schreiben ------------------------------------------------------------------------
+
+// entry ist ein Eintrag des Index.
+type entry struct {
+	Source, Key, Company, Open string
+	Title, Text, Date          string
+	RowHash, Hash              string
+}
+
+// put legt den Eintrag an oder ersetzt ihn (gleiche Quelle und Schlüssel).
+func (ix *index) put(ctx context.Context, e entry, now string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	_, err := ix.db.ExecContext(ctx, `INSERT INTO entry (source_code, entity_key, company_code, open_object, title, text, doc_date, title_n, text_n, row_hash, hash, indexed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (source_code, entity_key) DO UPDATE SET company_code = excluded.company_code, open_object = excluded.open_object,
+			title = excluded.title, text = excluded.text, doc_date = excluded.doc_date, title_n = excluded.title_n, text_n = excluded.text_n,
+			row_hash = excluded.row_hash, hash = excluded.hash, indexed_at = excluded.indexed_at`,
+		e.Source, e.Key, e.Company, e.Open, e.Title, e.Text, nullIfEmpty(e.Date), fold(e.Title), fold(e.Text), e.RowHash, e.Hash, now)
+	return err
+}
+
+func (ix *index) remove(ctx context.Context, source, key string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	_, err := ix.db.ExecContext(ctx, `DELETE FROM entry WHERE source_code = ? AND entity_key = ?`, source, key)
+	return err
+}
+
+// hashes: Schlüssel → (row_hash, hash) der Einträge einer Quelle.
+func (ix *index) hashes(ctx context.Context, source string) (map[string][2]string, error) {
+	rows, err := ix.db.QueryContext(ctx, `SELECT entity_key, row_hash, hash FROM entry WHERE source_code = ?`, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][2]string{}
+	for rows.Next() {
+		var k, rh, h string
+		if err := rows.Scan(&k, &rh, &h); err != nil {
+			return nil, err
+		}
+		out[k] = [2]string{rh, h}
+	}
+	return out, rows.Err()
+}
+
+// setRowHash merkt den Zeilenstand eines unveränderten Eintrags.
+func (ix *index) setRowHash(ctx context.Context, source, key, rowHash string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	_, err := ix.db.ExecContext(ctx, `UPDATE entry SET row_hash = ? WHERE source_code = ? AND entity_key = ?`, rowHash, source, key)
+	return err
+}
+
+// clearSource entfernt alle Einträge einer Quelle (Quelle gelöscht oder inaktiv).
+func (ix *index) clearSource(ctx context.Context, source string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	if _, err := ix.db.ExecContext(ctx, `DELETE FROM entry WHERE source_code = ?`, source); err != nil {
+		return err
+	}
+	_, err := ix.db.ExecContext(ctx, `DELETE FROM source_state WHERE source_code = ?`, source)
+	return err
+}
+
+// forget setzt die Zeilenstände einer Quelle zurück: Der nächste Abgleich liest alle neu.
+func (ix *index) forget(ctx context.Context, source string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	_, err := ix.db.ExecContext(ctx, `UPDATE entry SET row_hash = '', hash = '' WHERE source_code = ?`, source)
+	return err
+}
+
+func (ix *index) setState(ctx context.Context, source, at string, errText string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	_, err := ix.db.ExecContext(ctx, `INSERT INTO source_state (source_code, synced_at, entries, error)
+		VALUES (?, ?, (SELECT COUNT(*) FROM entry WHERE source_code = ?), ?)
+		ON CONFLICT (source_code) DO UPDATE SET synced_at = excluded.synced_at, entries = excluded.entries, error = excluded.error`,
+		source, at, source, nullIfEmpty(errText))
+	return err
+}
+
+// state: letzter Abgleich, Zahl der Einträge und Fehler einer Quelle.
+func (ix *index) state(ctx context.Context, source string) (at string, n int64, errText string) {
+	var a, e sql.NullString
+	var c sql.NullInt64
+	_ = ix.db.QueryRowContext(ctx, `SELECT synced_at, entries, error FROM source_state WHERE source_code = ?`, source).Scan(&a, &c, &e)
+	return a.String, c.Int64, e.String
+}
+
+// --- Suchen ---------------------------------------------------------------------------
+
+// rank liefert die ids der Treffer in Rangfolge: zuerst Wortsuche (Präfix je
+// Begriff, alle Begriffe), dann Treffer nur über Wortteile (Trigramme). Titel zählen
+// stärker als Text (weights).
+func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight float64) ([]any, error) {
+	terms := terms(q)
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	seen := map[int64]bool{}
+	var out []any
+	add := func(index, match string) error {
+		if match == "" || len(out) >= limit {
+			return nil
+		}
+		rows, err := ix.db.QueryContext(ctx, fmt.Sprintf(`SELECT rowid FROM %s WHERE %s MATCH ? ORDER BY bm25(%s, ?, 1.0) LIMIT ?`, index, index, index),
+			match, titleWeight, limit)
+		if err != nil {
+			return fmt.Errorf("Suche %q: %w", q, err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			if !seen[id] && len(out) < limit {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+		return rows.Err()
+	}
+	var words, tri []string
+	for _, t := range terms {
+		words = append(words, `"`+t+`"*`)
+		if utf8.RuneCountInString(t) >= 3 {
+			tri = append(tri, `"`+t+`"`)
+		}
+	}
+	if err := add("words", strings.Join(words, " AND ")); err != nil {
+		return nil, err
+	}
+	// Wortteile nur, wenn jeder Begriff mindestens drei Zeichen hat (sonst fände
+	// die Trigrammsuche zu wenig Einschränkung).
+	if len(tri) == len(terms) {
+		if err := add("tri", strings.Join(tri, " AND ")); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// terms: gefaltete Suchbegriffe (Buchstaben und Ziffern; alles andere trennt).
+func terms(q string) []string {
+	f := fold(q)
+	parts := strings.FieldsFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range parts {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// fold: wie die Suche des SDK (crud.FoldText) – klein, ä → ae, ß → ss.
+func fold(s string) string { return crud.FoldText(s) }
+
+// snippet: Auszug aus text um den ersten Treffer eines Begriffs, Treffer in « ».
+// Gefaltet wird Zeichen für Zeichen, damit die Stellen im Original bleiben.
+func snippet(text string, terms []string, width int) string {
+	if text == "" {
+		return ""
+	}
+	var folded strings.Builder
+	var origAt []int // Byte im gefalteten Text → Byte im Original
+	for i, r := range text {
+		f := fold(string(r))
+		for range len(f) {
+			origAt = append(origAt, i)
+		}
+		folded.WriteString(f)
+	}
+	origAt = append(origAt, len(text))
+	ft := folded.String()
+	start, end := -1, -1
+	for _, t := range terms {
+		if p := strings.Index(ft, t); p >= 0 && (start < 0 || p < start) {
+			start, end = origAt[p], origAt[p+len(t)]
+		}
+	}
+	if start < 0 {
+		return clip(text, 0, width)
+	}
+	from := max(0, start-width/2)
+	for from > 0 && !utf8.RuneStart(text[from]) {
+		from--
+	}
+	to := min(len(text), end+width/2)
+	for to < len(text) && !utf8.RuneStart(text[to]) {
+		to++
+	}
+	out := text[from:start] + "«" + text[start:end] + "»" + text[end:to]
+	out = strings.Join(strings.Fields(out), " ")
+	if from > 0 {
+		out = "… " + out
+	}
+	if to < len(text) {
+		out += " …"
+	}
+	return out
+}
+
+func clip(s string, from, width int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= width {
+		return s
+	}
+	r := []rune(s)
+	return string(r[from:width]) + " …"
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
