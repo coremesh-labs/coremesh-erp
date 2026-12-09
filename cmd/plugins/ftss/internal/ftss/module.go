@@ -179,7 +179,7 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 		m.cfg.VectorWeight = 1
 	}
 	if m.cfg.EmbedBatch <= 0 {
-		m.cfg.EmbedBatch = 16
+		m.cfg.EmbedBatch = 4 // klein: Suchanfragen warten nicht lange hinter dem Hintergrund
 	}
 	ix, err := openIndex(ctx, m.cfg.IndexFile)
 	if err != nil {

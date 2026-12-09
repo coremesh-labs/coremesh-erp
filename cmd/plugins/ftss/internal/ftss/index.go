@@ -438,14 +438,19 @@ func parseQuery(q string) (inc, exc []string) {
 // fold: wie die Suche des SDK (crud.FoldText) – klein, ä → ae, ß → ss.
 func fold(s string) string { return crud.FoldText(s) }
 
-// termRe: ein Begriff im gefalteten Text; die Wörter einer Wortfolge dürfen durch
-// Leerzeichen und Satzzeichen getrennt sein.
+// termRe: ein Begriff im gefalteten Text (Gruppe 1); die Wörter einer Wortfolge dürfen
+// durch Leerzeichen und Satzzeichen getrennt sein. Kurze Begriffe (bis 3 Zeichen, z. B.
+// „im“) nur am Wortanfang – sonst stünde „Sch«im»mel“ im Auszug.
 func termRe(t string) *regexp.Regexp {
 	ws := strings.Split(t, " ")
 	for i, w := range ws {
 		ws[i] = regexp.QuoteMeta(w)
 	}
-	return regexp.MustCompile(strings.Join(ws, `[^\pL\pN]+`))
+	body := "(" + strings.Join(ws, `[^\pL\pN]+`) + ")"
+	if utf8.RuneCountInString(t) <= 3 {
+		body = `(?:^|[^\pL\pN])` + body
+	}
+	return regexp.MustCompile(body)
 }
 
 // snippet: Auszug aus text an der Stelle, an der die meisten Begriffe beieinander
@@ -469,8 +474,8 @@ func snippet(text string, terms []string, width int) string {
 	type hit struct{ term, from, to int } // Stellen im Original
 	var hits []hit
 	for i, t := range terms {
-		for _, loc := range termRe(t).FindAllStringIndex(ft, -1) {
-			hits = append(hits, hit{i, origAt[loc[0]], origAt[loc[1]]})
+		for _, loc := range termRe(t).FindAllStringSubmatchIndex(ft, -1) {
+			hits = append(hits, hit{i, origAt[loc[2]], origAt[loc[3]]})
 		}
 	}
 	if len(hits) == 0 {

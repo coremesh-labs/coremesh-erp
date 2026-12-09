@@ -564,3 +564,9 @@ func TestChunkSplit(t *testing.T) {
 		t.Error("exactQuery")
 	}
 }
+
+func TestSnippetShortTermsAtWordStart(t *testing.T) {
+	if s := snippet("Wasserschaden und Schimmel im Bad", terms("im bad"), 80); !strings.Contains(s, "Schimmel «im» «Bad»") {
+		t.Errorf("%q", s)
+	}
+}
