@@ -94,7 +94,6 @@ func TestDumpGermanTexts(t *testing.T) {
 	}
 }
 
-
 func TestMetamodelTranslations(t *testing.T) {
 	d := describe(t)
 	for _, o := range d.Objects {

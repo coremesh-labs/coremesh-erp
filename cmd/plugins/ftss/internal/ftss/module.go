@@ -63,6 +63,9 @@ type settings struct {
 	MaxHits int `json:"max_hits"`
 	// TitleWeight: so viel zählt ein Treffer im Titel mehr als im Text.
 	TitleWeight float64 `json:"title_weight"`
+	// Near: höchster Abstand (Wörter) zwischen den Begriffen, damit ein Treffer in die
+	// erste Stufe kommt („nah beieinander“); 0 = ohne diese Stufe.
+	Near *int `json:"near"`
 	// Sync: Ereignisse und Abgleich im Aufruf statt im Hintergrund (Tests).
 	Sync bool `json:"sync"`
 }
@@ -136,6 +139,10 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	}
 	if m.cfg.TitleWeight <= 0 {
 		m.cfg.TitleWeight = 5
+	}
+	if m.cfg.Near == nil {
+		n := 10
+		m.cfg.Near = &n
 	}
 	ix, err := openIndex(ctx, m.cfg.IndexFile)
 	if err != nil {
@@ -253,7 +260,7 @@ func (m *Module) entryEntity() *crud.Entity {
 			{Key: "title", Label: "Titel", Type: tText, Listable: true, ReadOnly: true, Wide: true,
 				Help: "Ein Klick öffnet den Datensatz in seinem Modul."},
 			{Key: "excerpt", Label: "Auszug", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Wide: true,
-				Help: "Stelle des Treffers im Text; der gefundene Begriff steht in « »."},
+				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge."},
 			{Key: "doc_date", Label: "Datum", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "open_object", Label: "Object", Type: tText, ReadOnly: true},
@@ -276,17 +283,13 @@ func (m *Module) searchRank(ctx context.Context, q string) ([]any, error) {
 	if ix == nil {
 		return nil, fmt.Errorf("%w: Suchindex nicht geöffnet", sdk.ErrUnavailable)
 	}
-	return ix.rank(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight)
+	return ix.rank(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near)
 }
 
 func (m *Module) decorateEntry(ctx context.Context, rec crud.Record) error {
 	txt := crud.Str(rec["text"])
 	if q := crud.SearchQuery(ctx); q != "" {
-		ts := terms(q)
-		rec["excerpt"] = snippet(txt, ts, 160)
-		if s := snippet(crud.Str(rec["title"]), ts, 200); strings.Contains(s, "«") && !strings.Contains(crud.Str(rec["excerpt"]), "«") {
-			rec["excerpt"] = clip(txt, 0, 160)
-		}
+		rec["excerpt"] = snippet(txt, terms(q), 200)
 	} else {
 		rec["excerpt"] = clip(txt, 0, 160)
 	}

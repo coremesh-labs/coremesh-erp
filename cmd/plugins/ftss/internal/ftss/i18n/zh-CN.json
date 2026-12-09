@@ -4,7 +4,7 @@
   "ftss.FtssEntry.fields.doc_date": "日期",
   "ftss.FtssEntry.fields.entity_key": "键",
   "ftss.FtssEntry.fields.excerpt": "摘录",
-  "ftss.FtssEntry.fields.excerpt.help": "命中在文本中的位置；找到的词用 « » 标出。",
+  "ftss.FtssEntry.fields.excerpt.help": "搜索词同时出现的位置；找到的词用 « » 标出。多个词时必须全部出现；词彼此靠近的命中排在前面。引号中的文本按该词序精确搜索。",
   "ftss.FtssEntry.fields.id": "编号",
   "ftss.FtssEntry.fields.indexed_at": "索引时间",
   "ftss.FtssEntry.fields.open_object": "对象",

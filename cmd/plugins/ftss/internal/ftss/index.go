@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"unicode"
@@ -270,12 +272,17 @@ func (ix *index) state(ctx context.Context, source string) (at string, n int64, 
 
 // --- Suchen ---------------------------------------------------------------------------
 
-// rank liefert die ids der Treffer in Rangfolge: zuerst Wortsuche (Präfix je
-// Begriff, alle Begriffe), dann Treffer nur über Wortteile (Trigramme). Titel zählen
-// stärker als Text (weights).
-func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight float64) ([]any, error) {
-	terms := terms(q)
-	if len(terms) == 0 {
+// rank liefert die ids der Treffer in Rangfolge, in Stufen:
+//
+//  1. alle Begriffe nah beieinander (höchstens near Wörter Abstand) – bei mehreren Begriffen,
+//  2. alle Begriffe irgendwo im Titel oder Text (Wörter mit Präfix, „umlauf*“),
+//  3. alle Begriffe als Wortteile (Trigramme, „beschluss“ in „Umlaufbeschluss“).
+//
+// Innerhalb einer Stufe nach Relevanz (bm25; Titel zählen titleWeight-fach). Text in
+// Anführungszeichen ist eine Wortfolge ("Hausgeldabrechnung 2022").
+func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight float64, near int) ([]any, error) {
+	ts := terms(q)
+	if len(ts) == 0 {
 		return nil, nil
 	}
 	seen := map[int64]bool{}
@@ -303,10 +310,15 @@ func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight floa
 		return rows.Err()
 	}
 	var words, tri []string
-	for _, t := range terms {
+	for _, t := range ts {
 		words = append(words, `"`+t+`"*`)
 		if utf8.RuneCountInString(t) >= 3 {
 			tri = append(tri, `"`+t+`"`)
+		}
+	}
+	if len(ts) > 1 && near > 0 {
+		if err := add("words", fmt.Sprintf("NEAR(%s, %d)", strings.Join(words, " "), near)); err != nil {
+			return nil, err
 		}
 	}
 	if err := add("words", strings.Join(words, " AND ")); err != nil {
@@ -314,7 +326,7 @@ func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight floa
 	}
 	// Wortteile nur, wenn jeder Begriff mindestens drei Zeichen hat (sonst fände
 	// die Trigrammsuche zu wenig Einschränkung).
-	if len(tri) == len(terms) {
+	if len(tri) == len(ts) {
 		if err := add("tri", strings.Join(tri, " AND ")); err != nil {
 			return nil, err
 		}
@@ -322,16 +334,27 @@ func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight floa
 	return out, nil
 }
 
-// terms: gefaltete Suchbegriffe (Buchstaben und Ziffern; alles andere trennt).
+// terms: gefaltete Suchbegriffe (Buchstaben und Ziffern; alles andere trennt). Text in
+// Anführungszeichen bleibt eine Wortfolge (Wörter mit einem Leerzeichen verbunden).
 func terms(q string) []string {
-	f := fold(q)
-	parts := strings.FieldsFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	split := func(s string) []string {
+		return strings.FieldsFunc(fold(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
 	seen := map[string]bool{}
 	var out []string
-	for _, p := range parts {
-		if !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+	add := func(t string) {
+		if t != "" && !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	for i, part := range strings.Split(strings.NewReplacer("„", `"`, "“", `"`, "”", `"`).Replace(q), `"`) {
+		if i%2 == 1 { // in Anführungszeichen
+			add(strings.Join(split(part), " "))
+			continue
+		}
+		for _, w := range split(part) {
+			add(w)
 		}
 	}
 	return out
@@ -340,8 +363,19 @@ func terms(q string) []string {
 // fold: wie die Suche des SDK (crud.FoldText) – klein, ä → ae, ß → ss.
 func fold(s string) string { return crud.FoldText(s) }
 
-// snippet: Auszug aus text um den ersten Treffer eines Begriffs, Treffer in « ».
-// Gefaltet wird Zeichen für Zeichen, damit die Stellen im Original bleiben.
+// termRe: ein Begriff im gefalteten Text; die Wörter einer Wortfolge dürfen durch
+// Leerzeichen und Satzzeichen getrennt sein.
+func termRe(t string) *regexp.Regexp {
+	ws := strings.Split(t, " ")
+	for i, w := range ws {
+		ws[i] = regexp.QuoteMeta(w)
+	}
+	return regexp.MustCompile(strings.Join(ws, `[^\pL\pN]+`))
+}
+
+// snippet: Auszug aus text an der Stelle, an der die meisten Begriffe beieinander
+// stehen; alle Begriffe darin in « ». Gefaltet wird Zeichen für Zeichen, damit die
+// Stellen im Original bleiben.
 func snippet(text string, terms []string, width int) string {
 	if text == "" {
 		return ""
@@ -357,25 +391,58 @@ func snippet(text string, terms []string, width int) string {
 	}
 	origAt = append(origAt, len(text))
 	ft := folded.String()
-	start, end := -1, -1
-	for _, t := range terms {
-		if p := strings.Index(ft, t); p >= 0 && (start < 0 || p < start) {
-			start, end = origAt[p], origAt[p+len(t)]
+	type hit struct{ term, from, to int } // Stellen im Original
+	var hits []hit
+	for i, t := range terms {
+		for _, loc := range termRe(t).FindAllStringIndex(ft, -1) {
+			hits = append(hits, hit{i, origAt[loc[0]], origAt[loc[1]]})
 		}
 	}
-	if start < 0 {
+	if len(hits) == 0 {
 		return clip(text, 0, width)
 	}
-	from := max(0, start-width/2)
+	sort.Slice(hits, func(a, b int) bool { return hits[a].from < hits[b].from })
+	// Fenster ab jedem Treffer: so viele verschiedene Begriffe wie möglich.
+	best, bestN := 0, 0
+	for i, h := range hits {
+		in := map[int]bool{}
+		for _, g := range hits[i:] {
+			if g.to-h.from > width {
+				break
+			}
+			in[g.term] = true
+		}
+		if len(in) > bestN {
+			best, bestN = i, len(in)
+		}
+	}
+	start := hits[best].from
+	end := start
+	for _, g := range hits[best:] {
+		if g.to-start > width {
+			break
+		}
+		end = g.to
+	}
+	from := max(0, start-width/3)
 	for from > 0 && !utf8.RuneStart(text[from]) {
 		from--
 	}
-	to := min(len(text), end+width/2)
+	to := min(len(text), max(end, start+width-width/3))
 	for to < len(text) && !utf8.RuneStart(text[to]) {
 		to++
 	}
-	out := text[from:start] + "«" + text[start:end] + "»" + text[end:to]
-	out = strings.Join(strings.Fields(out), " ")
+	var b strings.Builder
+	pos := from
+	for _, g := range hits {
+		if g.from < pos || g.to > to {
+			continue
+		}
+		b.WriteString(text[pos:g.from] + "«" + text[g.from:g.to] + "»")
+		pos = g.to
+	}
+	b.WriteString(text[pos:to])
+	out := strings.Join(strings.Fields(b.String()), " ")
 	if from > 0 {
 		out = "… " + out
 	}

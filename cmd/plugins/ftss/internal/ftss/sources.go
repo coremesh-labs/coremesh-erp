@@ -146,6 +146,7 @@ var seedSources = sdk.SchemaSeed{Table: "ftss__source", Rows: []map[string]any{
 	seed(50, "LEGAL_RESOLUTION", "Beschluss", "LegalResolution", "title", "text, top, ballot, result, note, collection_id, meeting_no", "resolution_date", "", 120),
 	seed(60, "LEGAL_SOURCE", "Rechtsquelle", "LegalSource", "citation, title", "summary, text, court, file_ref, keywords, note", "decision_date", "", 240),
 	seed(70, "CONTRACT", "Vertrag", "Contract", "contract_id, designation", "external_number, customer_number, contract_type, partner_id, note", "valid_from", "", 240),
+	seed(75, "TECH_OBJECT", "Technisches Objekt", "TechObject", "equipment_id, designation", "numbers, object_class, type_id, ownership, installed, location_id, note", "", "", 240),
 	withCompany(seed(80, "PARTNER", "Geschäftspartner", "BusinessPartner", "name1, name2", "id, search_term, abbreviation, roles", "", "", 240), ""),
 }}
 
