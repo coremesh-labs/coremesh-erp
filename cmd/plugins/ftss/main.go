@@ -12,7 +12,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/ftss/internal/ftss"
 )
 
-const version = "0.1.1"
+const version = "0.1.2"
 
 func main() {
 	plugin.Main(module.NewPlugin(

@@ -281,9 +281,18 @@ func (ix *index) state(ctx context.Context, source string) (at string, n int64, 
 // Innerhalb einer Stufe nach Relevanz (bm25; Titel zählen titleWeight-fach). Text in
 // Anführungszeichen ist eine Wortfolge ("Hausgeldabrechnung 2022").
 func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight float64, near int) ([]any, error) {
-	ts := terms(q)
+	ts, ex := parseQuery(q)
 	if len(ts) == 0 {
-		return nil, nil
+		return nil, nil // nur Ausschlüsse: keine Suche
+	}
+	// Ausschlüsse an jede Stufe: Wörter mit Präfix (Zahlen ganz), Wortfolgen als Folge.
+	var not string
+	for _, t := range ex {
+		if lastIsNumber(t) {
+			not += ` NOT "` + t + `"`
+		} else {
+			not += ` NOT "` + t + `"*`
+		}
 	}
 	seen := map[int64]bool{}
 	var out []any
@@ -311,53 +320,104 @@ func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight floa
 	}
 	var words, tri []string
 	for _, t := range ts {
-		words = append(words, `"`+t+`"*`)
+		// Zahlen als ganze Zahl („2022“ nicht in „20221120“); Teile von Nummern
+		// findet die Stufe der Wortteile.
+		if lastIsNumber(t) {
+			words = append(words, `"`+t+`"`)
+		} else {
+			words = append(words, `"`+t+`"*`)
+		}
 		if utf8.RuneCountInString(t) >= 3 {
 			tri = append(tri, `"`+t+`"`)
 		}
 	}
 	if len(ts) > 1 && near > 0 {
-		if err := add("words", fmt.Sprintf("NEAR(%s, %d)", strings.Join(words, " "), near)); err != nil {
+		if err := add("words", fmt.Sprintf("NEAR(%s, %d)", strings.Join(words, " "), near)+not); err != nil {
 			return nil, err
 		}
 	}
-	if err := add("words", strings.Join(words, " AND ")); err != nil {
+	if err := add("words", "("+strings.Join(words, " AND ")+")"+not); err != nil {
 		return nil, err
 	}
 	// Wortteile nur, wenn jeder Begriff mindestens drei Zeichen hat (sonst fände
 	// die Trigrammsuche zu wenig Einschränkung).
 	if len(tri) == len(ts) {
-		if err := add("tri", strings.Join(tri, " AND ")); err != nil {
+		// Ausschluss auch als Wortteil, sofern mindestens drei Zeichen lang.
+		var triNot string
+		for _, t := range ex {
+			if utf8.RuneCountInString(t) >= 3 {
+				triNot += ` NOT "` + t + `"`
+			}
+		}
+		if err := add("tri", "("+strings.Join(tri, " AND ")+")"+triNot); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-// terms: gefaltete Suchbegriffe (Buchstaben und Ziffern; alles andere trennt). Text in
-// Anführungszeichen bleibt eine Wortfolge (Wörter mit einem Leerzeichen verbunden).
+// lastIsNumber: das (letzte) Wort des Begriffs besteht nur aus Ziffern.
+func lastIsNumber(t string) bool {
+	w := t[strings.LastIndex(t, " ")+1:]
+	return w != "" && strings.Trim(w, "0123456789") == ""
+}
+
+// terms: die gesuchten Begriffe (ohne ausgeschlossene), siehe parseQuery.
 func terms(q string) []string {
+	inc, _ := parseQuery(q)
+	return inc
+}
+
+// parseQuery zerlegt die Suche in Begriffe, die vorkommen müssen, und Begriffe, die
+// nicht vorkommen dürfen (vorangestelltes -). + vor einem Begriff ist erlaubt (alle
+// Begriffe müssen ohnehin vorkommen). Text in Anführungszeichen ("…" oder „…“) ist eine
+// Wortfolge. Gefaltet; Buchstaben und Ziffern, alles andere trennt.
+func parseQuery(q string) (inc, exc []string) {
 	split := func(s string) []string {
 		return strings.FieldsFunc(fold(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	}
 	seen := map[string]bool{}
-	var out []string
-	add := func(t string) {
-		if t != "" && !seen[t] {
-			seen[t] = true
-			out = append(out, t)
+	add := func(t string, minus bool) {
+		if t == "" || seen[t] {
+			return
+		}
+		seen[t] = true
+		if minus {
+			exc = append(exc, t)
+		} else {
+			inc = append(inc, t)
 		}
 	}
-	for i, part := range strings.Split(strings.NewReplacer("„", `"`, "“", `"`, "”", `"`).Replace(q), `"`) {
-		if i%2 == 1 { // in Anführungszeichen
-			add(strings.Join(split(part), " "))
+	rs := []rune(strings.NewReplacer("„", `"`, "“", `"`, "”", `"`).Replace(q))
+	for i := 0; i < len(rs); {
+		if unicode.IsSpace(rs[i]) {
+			i++
 			continue
 		}
-		for _, w := range split(part) {
-			add(w)
+		minus := false
+		if rs[i] == '+' || rs[i] == '-' {
+			minus = rs[i] == '-'
+			i++
 		}
+		if i < len(rs) && rs[i] == '"' {
+			j := i + 1
+			for j < len(rs) && rs[j] != '"' {
+				j++
+			}
+			add(strings.Join(split(string(rs[i+1:j])), " "), minus)
+			i = j + 1
+			continue
+		}
+		j := i
+		for j < len(rs) && !unicode.IsSpace(rs[j]) && rs[j] != '"' {
+			j++
+		}
+		for _, w := range split(string(rs[i:j])) {
+			add(w, minus)
+		}
+		i = j
 	}
-	return out
+	return inc, exc
 }
 
 // fold: wie die Suche des SDK (crud.FoldText) – klein, ä → ae, ß → ss.

@@ -421,3 +421,38 @@ func TestTermsWithQuotes(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestNumbersWholeFirst(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "2000", "Einladung", "Datei VV_20221120_Einladung Hausgeld", "2022-11-20")
+	e.doc("d2", "2000", "Abrechnung", "Hausgeld 2022", "2023-01-01")
+	e.doc("d3", "2000", "Zähler", "Zählernummer 23445095", "2023-01-01")
+	e.sync()
+	if got, _ := e.search("hausgeld 2022"); len(got) == 0 || got[0] != "Abrechnung" {
+		t.Fatalf("ganze Zahl zuerst: %v", got)
+	}
+	if got, _ := e.search("2344509"); !slices.Equal(got, []string{"Zähler"}) {
+		t.Fatalf("Teil einer Nummer: %v", got)
+	}
+}
+
+func TestPlusMinus(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "2000", "WEG Einladung", "Hausgeld 2022 Friedrichshafner", "2022-11-20")
+	e.doc("d2", "2000", "Abrechnung", "Hausgeld 2022 Friedrichshafner", "2023-01-01")
+	e.doc("d3", "2000", "Einladungen", "Hausgeldabrechnung 2022 Friedrichshafner", "2023-02-01")
+	e.sync()
+	if got, _ := e.search("+Hausgeld +2022 +Friedrichshaf -Einladung"); !slices.Equal(got, []string{"Abrechnung"}) {
+		t.Fatalf("+/-: %v", got)
+	}
+	if got, _ := e.search(`hausgeld -"WEG Einladung"`); len(got) != 2 {
+		t.Fatalf("Wortfolge ausschließen: %v", got)
+	}
+	if got, _ := e.search("-Einladung"); len(got) != 0 {
+		t.Fatalf("nur Ausschluss: %v", got)
+	}
+	inc, exc := parseQuery(`+Hausgeld -"WEG  Einladung" „Str. 99“ x-y`)
+	if !slices.Equal(inc, []string{"hausgeld", "str 99", "x", "y"}) || !slices.Equal(exc, []string{"weg einladung"}) {
+		t.Fatalf("parseQuery: %q / %q", inc, exc)
+	}
+}

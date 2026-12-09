@@ -5,7 +5,7 @@
 # Sicherung: Er entsteht aus den Quellen neu (bei neuer Fassung des Moduls von selbst).
 plugins:
   ftss:
-    version: 0.1.1
+    version: 0.1.2
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
