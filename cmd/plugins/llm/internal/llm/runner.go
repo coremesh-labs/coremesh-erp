@@ -19,6 +19,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/llm/internal/llamacpp"
 )
 
@@ -374,35 +377,46 @@ func (m *Module) kick(ctx context.Context) {
 	}
 	go func() {
 		time.Sleep(2 * time.Second)
-		m.reconcileOnce(context.WithoutCancel(ctx))
+		m.reconcileOnce(systemCtx())
 	}()
 }
 
-// reconcile: beim Start übrig gebliebene Server beenden, dann jede Minute abgleichen.
-func (m *Module) reconcile(ctx context.Context) {
+// systemCtx: eigene Systemanfrage für Arbeit im Hintergrund (die Anfrage des Starts
+// gilt danach nicht mehr; ingress: true in der Konfiguration).
+func systemCtx() context.Context {
+	return sdk.WithCall(context.Background(), sdk.CallContext{RequestID: "llm-" + crud.NewID(), Metadata: map[string]string{"ingress": Name}})
+}
+
+// reconcile: beim Start übrig gebliebene Server beenden, dann jede Minute abgleichen
+// (solange der Katalog nicht lesbar ist – z. B. Tabelle noch nicht angelegt – alle 5 s).
+func (m *Module) reconcile() {
 	_ = os.MkdirAll(m.cfg.Dir, 0o755)
 	killStale(m.cfg.Dir, m.log)
 	for {
-		m.reconcileOnce(ctx)
+		err := m.reconcileOnce(systemCtx())
 		m.mu.Lock()
 		closed := m.closed
 		m.mu.Unlock()
 		if closed {
 			return
 		}
-		time.Sleep(time.Minute)
+		if err != nil {
+			time.Sleep(5 * time.Second)
+		} else {
+			time.Sleep(time.Minute)
+		}
 	}
 }
 
 var reconcileMu sync.Mutex
 
-func (m *Module) reconcileOnce(ctx context.Context) {
+func (m *Module) reconcileOnce(ctx context.Context) error {
 	reconcileMu.Lock()
 	defer reconcileMu.Unlock()
 	xs, err := m.models(ctx)
 	if err != nil {
-		m.log.Warn("Sprachmodell: Katalog nicht lesbar", "err", err.Error())
-		return
+		m.log.Debug("Sprachmodell: Katalog nicht lesbar", "err", err.Error())
+		return err
 	}
 	want := map[string]model{}
 	for _, x := range xs {
@@ -413,7 +427,7 @@ func (m *Module) reconcileOnce(ctx context.Context) {
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return
+		return nil
 	}
 	var stop []*runner
 	for code, r := range m.runners {
@@ -431,13 +445,14 @@ func (m *Module) reconcileOnce(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
-		return
+		return nil
 	}
 	for code, x := range want {
 		if _, ok := m.runners[code]; !ok {
 			m.runners[code] = m.newRunner(x)
 		}
 	}
+	return nil
 }
 
 // restart: Server eines Modells neu starten (Aktion „Neu starten“).
@@ -451,7 +466,7 @@ func (m *Module) restart(code string) bool {
 	if ok {
 		r.stop()
 	}
-	m.reconcileOnce(context.Background())
+	_ = m.reconcileOnce(systemCtx())
 	return ok
 }
 
