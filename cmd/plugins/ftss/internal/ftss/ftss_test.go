@@ -1,0 +1,395 @@
+package ftss
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"ariga.io/atlas/sql/schema"
+	"ariga.io/atlas/sql/sqlite"
+	_ "modernc.org/sqlite"
+
+	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
+)
+
+// testHost: Datenbank des Hosts (SQLite), ein Quell-Object „Doc“ mit erkanntem Text
+// „DocText“ als Attrappe und Rechte je "Object.action" (ohne Eintrag: alles).
+type testHost struct {
+	db    *sql.DB
+	docs  map[string]map[string]any
+	texts map[string]string
+	rules map[string][]sdk.GrantRule
+	reads int // Aufrufe von Doc.get
+}
+
+func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
+
+func (h *testHost) Query(ctx context.Context, _ string, q string, args ...any) (*sdk.QueryResult, error) {
+	return indexDB{ix: func() *index { return &index{db: h.db} }}.Query(ctx, q, args...)
+}
+
+func (h *testHost) Exec(ctx context.Context, _ string, q string, args ...any) (sdk.ExecResult, error) {
+	res, err := h.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return sdk.ExecResult{}, err
+	}
+	n, _ := res.RowsAffected()
+	return sdk.ExecResult{RowsAffected: n}, nil
+}
+
+func (h *testHost) BeginTx(context.Context, string, sql.TxOptions) (string, error) { return "tx", nil }
+func (h *testHost) CommitTx(context.Context, string) error                         { return nil }
+func (h *testHost) RollbackTx(context.Context, string) error                       { return nil }
+
+func (h *testHost) grants(object, action string) sdk.GrantSet {
+	if rules, ok := h.rules[object+"."+action]; ok {
+		g := sdk.GrantSet{Rules: rules}
+		for _, r := range rules {
+			g.CompanyCodes = append(g.CompanyCodes, r.CompanyCodes...)
+		}
+		return g
+	}
+	return sdk.GrantSet{CompanyCodeGrant: sdk.CompanyCodeGrant{All: true}, Rules: []sdk.GrantRule{{CompanyCodes: []string{"*"}}}}
+}
+
+func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, error) {
+	p, _ := req.Payload.(map[string]any)
+	if p == nil {
+		_ = sdk.Decode(req.Payload, &p)
+	}
+	id := fmt.Sprint(p["id"])
+	switch req.Object + "." + req.Action {
+	case "Doc.get":
+		h.reads++
+		d, ok := h.docs[id]
+		if !ok {
+			return sdk.Response{}, fmt.Errorf("%w: Doc %s", sdk.ErrNotFound, id)
+		}
+		out := maps.Clone(d)
+		out["_labels"] = map[string]any{"partner": "Bäurich, Michael"}
+		return sdk.Response{Payload: out}, nil
+	case "DocText.get":
+		t, ok := h.texts[id]
+		if !ok {
+			return sdk.Response{}, sdk.ErrNotFound
+		}
+		return sdk.Response{Payload: map[string]any{"document_id": id, "text": t}}, nil
+	case "Account.Check":
+		attrs := sdk.Attrs{}
+		if a, ok := p["attrs"].(map[string]string); ok {
+			maps.Copy(attrs, a)
+		}
+		return sdk.Response{Payload: map[string]any{"allowed": h.grants(fmt.Sprint(p["object"]), fmt.Sprint(p["action"])).Allows(attrs)}}, nil
+	case "Account.Granted":
+		return sdk.Response{Payload: h.grants(fmt.Sprint(p["object"]), fmt.Sprint(p["action"]))}, nil
+	}
+	if req.Object == "SystemEvent" {
+		return sdk.Response{Payload: map[string]any{}}, nil
+	}
+	return sdk.Response{}, fmt.Errorf("%w: %s.%s", sdk.ErrUnimplemented, req.Object, req.Action)
+}
+
+var docCols = []string{"id", "company_code", "title", "body", "partner", "doc_date"}
+
+func (h *testHost) Read(_ context.Context, req sdk.Request, w sdk.RowWriter) (sdk.ReadEnd, error) {
+	if req.Object+"."+req.Action != "Doc.list" {
+		return sdk.ReadEnd{}, sdk.ErrUnimplemented
+	}
+	if err := w.Header(sdk.ReadHeader{Columns: docCols, Metadata: map[string]string{"object": "Doc", "keys": "id"}}); err != nil {
+		return sdk.ReadEnd{}, err
+	}
+	var rows [][]any
+	for _, k := range slices.Sorted(maps.Keys(h.docs)) {
+		var row []any
+		for _, c := range docCols {
+			row = append(row, h.docs[k][c])
+		}
+		rows = append(rows, row)
+	}
+	return sdk.ReadEnd{Rows: int64(len(rows))}, w.Rows(rows)
+}
+
+type env struct {
+	t   *testing.T
+	m   *Module
+	p   *module.Plugin
+	h   *testHost
+	ctx context.Context
+}
+
+func setup(t *testing.T) *env {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	h := &testHost{db: db, docs: map[string]map[string]any{}, texts: map[string]string{}, rules: map[string][]sdk.GrantRule{}}
+	mod := New()
+	p := module.NewPlugin(module.Info{Name: Name, Version: "test"}, mod)
+	if err := p.Err(); err != nil {
+		t.Fatal(err)
+	}
+	hctx := sdk.WithHost(ctx, h)
+	cfg := sdk.Config{Host: h, Settings: map[string]any{"modules": map[string]any{Name: map[string]any{
+		"sync": true, "index_file": filepath.Join(dir, "ftss", "index.db")}}}}
+	if err := p.Configure(hctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { p.Shutdown(ctx) })
+	resp, err := p.Handle(ctx, sdk.Request{Object: sdk.ObjectDBSchema, Action: sdk.ActionInit, Payload: sdk.SchemaInitRequest{Module: Name}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	init := resp.Payload.(sdk.SchemaInitResponse)
+	drv, err := sqlite.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var desired schema.Schema
+	if err := sqlite.EvalHCLBytes([]byte(init.Schema), &desired, nil); err != nil {
+		t.Fatalf("schemaHCL: %v", err)
+	}
+	desired.Name = "main"
+	for _, tb := range desired.Tables {
+		tb.Schema = &desired
+		if !strings.HasPrefix(tb.Name, Name+"__") {
+			t.Fatalf("Tabelle ohne Präfix: %s", tb.Name)
+		}
+	}
+	current, _ := drv.InspectSchema(ctx, "main", nil)
+	changes, err := drv.SchemaDiff(current, &desired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := drv.ApplyChanges(ctx, changes); err != nil {
+		t.Fatal(err)
+	}
+	// Vorschlagswerte wie der Host (hier nur prüfen, dass sie zur Tabelle passen) und eine Testquelle.
+	for _, s := range init.Seed {
+		for _, r := range s.Rows {
+			cols := slices.Sorted(maps.Keys(r))
+			args := make([]any, len(cols))
+			for i, c := range cols {
+				args[i] = r[c]
+			}
+			if _, err := db.Exec(`INSERT INTO `+s.Table+` (`+strings.Join(cols, ", ")+`) VALUES (`+strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")+`)`, args...); err != nil {
+				t.Fatalf("Vorschlagswerte %s: %v", r["code"], err)
+			}
+		}
+	}
+	db.Exec(`UPDATE ftss__source SET is_active = 0`)
+	if _, err := db.Exec(`INSERT INTO ftss__source (code, name, object, title_fields, text_fields, extra_reads, date_field, company_field, sync_minutes, sort_order, is_active)
+		VALUES ('DOC', 'Dokument', 'Doc', 'title', 'body, partner', 'DocText.get', 'doc_date', 'company_code', 60, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	return &env{t: t, m: mod, p: p, h: h, ctx: sdk.WithCall(hctx, sdk.CallContext{RequestID: "test", UserID: "tester"})}
+}
+
+func (e *env) call(object, action string, payload any) (map[string]any, error) {
+	resp, err := e.p.Handle(e.ctx, sdk.Request{Object: object, Action: action, Payload: payload})
+	if err != nil {
+		return nil, err
+	}
+	m, _ := resp.Payload.(map[string]any)
+	return m, nil
+}
+
+func (e *env) must(object, action string, payload any) map[string]any {
+	e.t.Helper()
+	m, err := e.call(object, action, payload)
+	if err != nil {
+		e.t.Fatalf("%s.%s: %v", object, action, err)
+	}
+	return m
+}
+
+// search: Titel der Treffer in Rangfolge (mit Auszug und Link des ersten).
+func (e *env) search(q string) ([]string, map[string]any) {
+	e.t.Helper()
+	res := e.must(entryObject, "list", map[string]any{"query": map[string]any{"q": q}})
+	var titles []string
+	var first map[string]any
+	for _, it := range res["items"].([]any) {
+		r := it.(map[string]any)
+		if first == nil {
+			first = r
+		}
+		titles = append(titles, fmt.Sprint(r["title"]))
+	}
+	return titles, first
+}
+
+func (e *env) sync() {
+	e.t.Helper()
+	e.must(sourceObject, "rebuild", map[string]any{"id": "DOC"})
+}
+
+func (e *env) doc(id, cc, title, body, date string) {
+	e.h.docs[id] = map[string]any{"id": id, "company_code": cc, "title": title, "body": body, "partner": "100093", "doc_date": date}
+}
+
+func TestSearchAfterSync(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "2000", "261207 HV 5202 einfacher Umlaufbeschluss Jahresabrechnung 2022", "Sehr geehrte Eigentümer, anbei der Umlaufbeschluss.", "2026-12-07")
+	e.doc("d2", "2000", "Protokoll Eigentümerversammlung 2026", "TOP 3: Beschluss über die Jahresabrechnung", "2026-10-12")
+	e.doc("d3", "2000", "Wirtschaftsplan 2027", "Hausgeld je Einheit", "2026-10-12")
+	e.h.texts["d3"] = "Erkannter Text: Straße der Einheit, Instandhaltungsrücklage"
+	e.sync()
+
+	if got, first := e.search("umlauf"); !slices.Equal(got, []string{e.h.docs["d1"]["title"].(string)}) {
+		t.Fatalf("Präfix umlauf: %v", got)
+	} else {
+		if ex := fmt.Sprint(first["excerpt"]); !strings.Contains(ex, "«Umlauf") {
+			t.Errorf("Auszug: %q", ex)
+		}
+		if l := first["_links"].(map[string]any)["title"]; l != "/open/Doc/d1" {
+			t.Errorf("Link: %v", l)
+		}
+		if l := first["_labels"].(map[string]any)["source_code"]; l != "Dokument" {
+			t.Errorf("Art: %v", l)
+		}
+	}
+	// Wortteil: „beschluss“ in „Umlaufbeschluss“ (Trigramm) – Wort-Treffer (d2) zuerst.
+	if got, _ := e.search("beschluss"); len(got) != 2 || !strings.HasPrefix(got[0], "Protokoll") {
+		t.Fatalf("Wortteil: %v", got)
+	}
+	// Mehrere Begriffe: alle müssen passen.
+	if got, _ := e.search("jahresabrechnung protokoll"); len(got) != 1 {
+		t.Fatalf("zwei Begriffe: %v", got)
+	}
+	// Umlaute und ß in beide Richtungen, auch im erkannten Text (weitere Texte).
+	for _, q := range []string{"Strasse", "straße", "instandhaltungsruecklage", "Rücklage"} {
+		if got, _ := e.search(q); len(got) != 1 || got[0] != "Wirtschaftsplan 2027" {
+			t.Errorf("%s: %v", q, got)
+		}
+	}
+	// Bezeichnung eines Verweises (Partner) ist durchsuchbar.
+	if got, _ := e.search("Bäurich"); len(got) != 3 {
+		t.Errorf("Partnername: %v", got)
+	}
+	if got, _ := e.search("nirgendwo"); len(got) != 0 {
+		t.Errorf("ohne Treffer: %v", got)
+	}
+	// Ohne Suchbegriff: alle, neueste zuerst.
+	if res := e.must(entryObject, "list", map[string]any{}); len(res["items"].([]any)) != 3 {
+		t.Errorf("Übersicht: %v", res)
+	}
+	src := e.must(sourceObject, "get", map[string]any{"id": "DOC"})
+	if src["entries"] != int64(3) || src["synced_at"] == "" {
+		t.Errorf("Stand der Quelle: %v / %v", src["entries"], src["synced_at"])
+	}
+}
+
+func TestSyncChangesAndDeletes(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "2000", "Alt", "Text", "2026-01-01")
+	e.doc("d2", "2000", "Bleibt", "Text", "2026-01-01")
+	e.sync()
+	reads := e.h.reads
+	// Abgleich ohne Änderung liest nichts neu.
+	e.m.run(systemCtx(), job{Source: "DOC"})
+	if e.h.reads != reads {
+		t.Fatalf("unverändert neu gelesen: %d", e.h.reads-reads)
+	}
+	e.doc("d1", "2000", "Neu", "Text", "2026-01-01")
+	delete(e.h.docs, "d2")
+	e.m.run(systemCtx(), job{Source: "DOC"})
+	if got, _ := e.search("alt"); len(got) != 0 {
+		t.Errorf("alter Titel: %v", got)
+	}
+	if got, _ := e.search("neu"); len(got) != 1 {
+		t.Errorf("neuer Titel: %v", got)
+	}
+	if got, _ := e.search("bleibt"); len(got) != 0 {
+		t.Errorf("gelöscht: %v", got)
+	}
+}
+
+func TestEventRefreshesRecord(t *testing.T) {
+	e := setup(t)
+	e.sync()
+	e.doc("d9", "2000", "Rechnung Dachrinne", "", "2026-12-01")
+	e.must(eventObject, "onEvent", map[string]any{"event": map[string]any{"object": "Doc", "action": "create", "entity_id": "d9", "source": "dms"}})
+	if got, _ := e.search("dachrinne"); len(got) != 1 {
+		t.Fatalf("nach Ereignis: %v", got)
+	}
+	delete(e.h.docs, "d9")
+	e.must(eventObject, "onEvent", map[string]any{"event": map[string]any{"object": "Doc", "action": "delete", "entity_id": "d9", "source": "dms"}})
+	if got, _ := e.search("dachrinne"); len(got) != 0 {
+		t.Fatalf("nach Löschen: %v", got)
+	}
+	// Andere Objects lösen nichts aus.
+	if res := e.must(eventObject, "onEvent", map[string]any{"event": map[string]any{"object": "Other", "action": "create", "entity_id": "x"}}); res["queued"] != 0 {
+		t.Fatalf("fremdes Object: %v", res)
+	}
+}
+
+func TestRightsFollowSourceObject(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "1000", "Vertrag Alpha", "", "2026-01-01")
+	e.doc("d2", "2000", "Vertrag Beta", "", "2026-01-01")
+	e.sync()
+	e.h.rules["Doc.read"] = []sdk.GrantRule{{CompanyCodes: []string{"1000"}}}
+	if got, _ := e.search("vertrag"); !slices.Equal(got, []string{"Vertrag Alpha"}) {
+		t.Fatalf("nur 1000: %v", got)
+	}
+	res := e.must(entryObject, "list", map[string]any{})
+	if n := len(res["items"].([]any)); n != 1 {
+		t.Fatalf("Übersicht nur 1000: %d", n)
+	}
+	// Detail eines fremden Treffers: abgelehnt.
+	var id any
+	for _, it := range e.must(entryObject, "list", map[string]any{"query": map[string]any{"includeHistory": "true"}})["items"].([]any) {
+		id = it.(map[string]any)["id"]
+	}
+	e.h.rules["Doc.read"] = []sdk.GrantRule{}
+	if _, err := e.call(entryObject, "get", map[string]any{"id": id}); err == nil {
+		t.Fatal("ohne Leserecht im Object der Quelle: Detail erlaubt")
+	}
+	if got, _ := e.search("vertrag"); len(got) != 0 {
+		t.Fatalf("ohne Leserecht: %v", got)
+	}
+}
+
+func TestIndexRecreatedOnNewSchema(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "x", "index.db")
+	ix, err := openIndex(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ix.put(ctx, entry{Source: "S", Key: "1", Title: "Hallo"}, "now"); err != nil {
+		t.Fatal(err)
+	}
+	ix.db.Exec(`UPDATE meta SET value = 'alt' WHERE key = 'schema'`)
+	ix.close()
+	ix, err = openIndex(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.close()
+	if ids, _ := ix.rank(ctx, "hallo", 10, 5); len(ids) != 0 {
+		t.Fatalf("alte Einträge nach neuem Aufbau: %v", ids)
+	}
+}
+
+func TestSnippet(t *testing.T) {
+	txt := "Vorwort. " + strings.Repeat("x ", 100) + "Die Straße und der Umlaufbeschluss stehen hier. " + strings.Repeat("y ", 100)
+	s := snippet(txt, terms("strasse"), 60)
+	if !strings.Contains(s, "«Straße»") || !strings.HasPrefix(s, "… ") || !strings.HasSuffix(s, " …") {
+		t.Fatalf("%q", s)
+	}
+	if s := snippet("Bäurich, Michael", terms("baeurich"), 60); s != "«Bäurich», Michael" {
+		t.Fatalf("%q", s)
+	}
+}

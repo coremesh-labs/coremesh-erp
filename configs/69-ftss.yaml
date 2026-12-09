@@ -1,0 +1,22 @@
+# Suche (Modul ftss): Volltextsuche über die Inhalte anderer Module – Dokumente,
+# Mails, Vorgänge, Beschlüsse, Verträge, Geschäftspartner. Welche Objects mit
+# welchen Feldern eingelesen werden, steht im Katalog „Suchquellen“ (Einstellungen).
+# Der Index ist eine eigene SQLite-Datei (FTS5), nicht Teil der Datenbank und der
+# Sicherung: Er entsteht aus den Quellen neu (bei neuer Fassung des Moduls von selbst).
+plugins:
+  ftss:
+    version: 0.1.0
+    # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
+    ingress: true
+    databases:
+      main: { access: write }        # Tabelle ftss__source via DBSchema.Init
+    settings:
+      modules:
+        ftss:
+          index_file: data/ftss/index.db   # relativ zum Arbeitsverzeichnis des Hosts
+          max_hits: 200                    # Treffer je Suche höchstens
+          title_weight: 5                  # Treffer im Titel zählen so viel mehr als im Text
+  # Suchfeld in der Seitenleiste: öffnet die Trefferliste mit ?q=
+  webserver:
+    settings:
+      search: /m/ftss/FtssEntry
