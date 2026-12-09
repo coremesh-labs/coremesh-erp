@@ -566,7 +566,23 @@ func TestChunkSplit(t *testing.T) {
 }
 
 func TestSnippetShortTermsAtWordStart(t *testing.T) {
-	if s := snippet("Wasserschaden und Schimmel im Bad", terms("im bad"), 80); !strings.Contains(s, "Schimmel «im» «Bad»") {
+	if s := snippet("Wasserschaden und Schimmel im Bad", []string{"im", "bad"}, 80); !strings.Contains(s, "Schimmel «im» «Bad»") {
 		t.Errorf("%q", s)
+	}
+}
+
+func TestStopWords(t *testing.T) {
+	setStopWords(defaultStopWords)
+	if got := terms("Wer kümmert sich um die Heizung"); !slices.Equal(got, []string{"kuemmert", "heizung"}) {
+		t.Errorf("%q", got)
+	}
+	if got := terms("die"); !slices.Equal(got, []string{"die"}) {
+		t.Errorf("nur Füllwort: %q", got)
+	}
+	if got := terms("+die Heizung"); !slices.Equal(got, []string{"die", "heizung"}) {
+		t.Errorf("mit +: %q", got)
+	}
+	if got := terms(`"wer die Heizung"`); !slices.Equal(got, []string{"wer die heizung"}) {
+		t.Errorf("Wortfolge: %q", got)
 	}
 }

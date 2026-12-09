@@ -392,6 +392,7 @@ func parseQuery(q string) (inc, exc []string) {
 		return strings.FieldsFunc(fold(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	}
 	seen := map[string]bool{}
+	var skipped []string
 	add := func(t string, minus bool) {
 		if t == "" || seen[t] {
 			return
@@ -409,9 +410,9 @@ func parseQuery(q string) (inc, exc []string) {
 			i++
 			continue
 		}
-		minus := false
+		minus, plus := false, false
 		if rs[i] == '+' || rs[i] == '-' {
-			minus = rs[i] == '-'
+			minus, plus = rs[i] == '-', rs[i] == '+'
 			i++
 		}
 		if i < len(rs) && rs[i] == '"' {
@@ -428,12 +429,52 @@ func parseQuery(q string) (inc, exc []string) {
 			j++
 		}
 		for _, w := range split(string(rs[i:j])) {
+			if !minus && !plus && stopWords()[w] {
+				skipped = append(skipped, w) // Füllwort: nur, wenn sonst nichts bleibt
+				continue
+			}
 			add(w, minus)
 		}
 		i = j
 	}
+	if len(inc) == 0 {
+		for _, w := range skipped {
+			add(w, false)
+		}
+	}
 	return inc, exc
 }
+
+// Füllwörter („wer“, „die“, „um“ …) sucht die Suche nicht mit, solange andere Begriffe
+// bleiben; mit + davor schon. Die Liste kommt aus der Einstellung stop_words.
+var (
+	stopMu  sync.RWMutex
+	stopSet map[string]bool
+)
+
+func stopWords() map[string]bool {
+	stopMu.RLock()
+	defer stopMu.RUnlock()
+	return stopSet
+}
+
+func setStopWords(list string) {
+	set := map[string]bool{}
+	for _, w := range strings.FieldsFunc(fold(list), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		set[w] = true
+	}
+	stopMu.Lock()
+	stopSet = set
+	stopMu.Unlock()
+}
+
+// defaultStopWords: Vorgabe für stop_words (deutsche Füllwörter).
+const defaultStopWords = "der die das den dem des ein eine einen einem einer eines und oder aber auch " +
+	"ist sind war waren wird werden wurde wurden hat haben hatte sein bin bist " +
+	"ich du er sie es wir ihr mich mir dich dir sich uns euch " +
+	"wer was wie wo wann warum wieso welche welcher welches womit wofuer " +
+	"in im ins an am auf aus bei mit nach von vom zu zum zur fuer ueber um unter vor durch gegen ohne bis " +
+	"nicht kein keine noch schon nur sehr so dass da dann denn wenn als ob gibt es gab mal bitte"
 
 // fold: wie die Suche des SDK (crud.FoldText) – klein, ä → ae, ß → ss.
 func fold(s string) string { return crud.FoldText(s) }
