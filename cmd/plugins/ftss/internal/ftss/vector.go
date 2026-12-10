@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 )
@@ -30,25 +31,42 @@ import (
 const llmObject = "Llm"
 
 // chunkSplit zerlegt den Text in Abschnitte von etwa words Wörtern mit overlap Wörtern
-// Überlappung; jeder Abschnitt beginnt mit dem Titel (Zusammenhang für das Modell).
-func chunkSplit(title, text string, words, overlap int) []string {
-	ws := strings.FieldsFunc(text, unicode.IsSpace)
-	title = strings.TrimSpace(title)
-	if len(ws) == 0 {
-		if title == "" {
-			return nil
-		}
-		return []string{title}
-	}
+// Überlappung, höchstens maxChars Zeichen; jeder Abschnitt beginnt mit dem Titel
+// (Zusammenhang für das Modell). Überlange „Wörter“ (Kodierungen, Tabellenzeilen ohne
+// Leerzeichen) werden zerteilt – sonst würde ein Abschnitt zu groß für das Modell.
+func chunkSplit(title, text string, words, overlap, maxChars int) []string {
 	if words <= 0 {
 		words = 200
 	}
 	if overlap < 0 || overlap >= words {
 		overlap = words / 5
 	}
+	if maxChars <= 0 {
+		maxChars = 1500
+	}
+	title = clipRunes(strings.TrimSpace(title), 200)
+	piece := max(20, maxChars/10)
+	var ws []string
+	for _, w := range strings.FieldsFunc(text, unicode.IsSpace) {
+		r := []rune(w)
+		for len(r) > piece {
+			ws, r = append(ws, string(r[:piece])), r[piece:]
+		}
+		ws = append(ws, string(r))
+	}
+	if len(ws) == 0 {
+		if title == "" {
+			return nil
+		}
+		return []string{title}
+	}
 	var out []string
-	for start := 0; start < len(ws); start += words - overlap {
-		end := min(start+words, len(ws))
+	for start := 0; start < len(ws); {
+		end, chars := start, 0
+		for end < len(ws) && end-start < words && (end == start || chars+1+utf8.RuneCountInString(ws[end]) <= maxChars) {
+			chars += 1 + utf8.RuneCountInString(ws[end])
+			end++
+		}
 		c := strings.Join(ws[start:end], " ")
 		if title != "" {
 			c = title + "\n" + c
@@ -57,8 +75,16 @@ func chunkSplit(title, text string, words, overlap int) []string {
 		if end == len(ws) {
 			break
 		}
+		start = max(start+1, end-min(overlap, (end-start)/5))
 	}
 	return out
+}
+
+func clipRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // quantize: normierter Vektor → Maßstab (float32) + int8 je Zahl.
@@ -96,6 +122,7 @@ type vecCache struct {
 type vecState struct {
 	mu     sync.Mutex
 	model  string // Modell der zuletzt gerechneten Vektoren
+	sized  bool   // überlange Abschnitte älterer Fassungen geprüft
 	note   string // Hinweis (z. B. Sprachmodell nicht bereit)
 	gen    int64  // erhöht bei jeder Änderung der Vektoren
 	cache  *vecCache
@@ -155,7 +182,7 @@ func (m *Module) makeChunks(ctx context.Context, ix *index, limit int) (int, err
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	for _, e := range es {
-		cs := chunkSplit(e.title, e.text, m.cfg.ChunkWords, m.cfg.ChunkOverlap)
+		cs := chunkSplit(e.title, e.text, m.cfg.ChunkWords, m.cfg.ChunkOverlap, m.cfg.ChunkChars)
 		if len(cs) == 0 {
 			cs = []string{"-"} // leerer Eintrag: Platzhalter, damit er nicht wieder auftaucht
 		}
@@ -174,6 +201,19 @@ func (m *Module) embedStep(ctx context.Context) (int, error) {
 	ix := m.index()
 	if ix == nil {
 		return 0, nil
+	}
+	m.vec.mu.Lock()
+	check := !m.vec.sized
+	m.vec.sized = true
+	m.vec.mu.Unlock()
+	if check {
+		// Abschnitte aus 0.2.0–0.2.2 ohne Zeichengrenze: diese Einträge neu zerlegen.
+		ix.mu.Lock()
+		_, err := ix.db.ExecContext(ctx, `DELETE FROM chunk WHERE entry_id IN (SELECT entry_id FROM chunk WHERE length(text) > ?)`, m.cfg.ChunkChars+210)
+		ix.mu.Unlock()
+		if err != nil {
+			return 0, err
+		}
 	}
 	if _, err := m.makeChunks(ctx, ix, 200); err != nil {
 		return 0, err
@@ -200,11 +240,34 @@ func (m *Module) embedStep(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	model, vecs, err := m.embed(ctx, texts, false)
+	if errors.Is(err, sdk.ErrInvalidArgument) {
+		// Ein Abschnitt passt nicht (z. B. zu lang): einzeln rechnen, was das Modell
+		// ablehnt, auslassen (Platzhalter „-“) – sonst hinge der Lauf an dieser Stelle.
+		vecs = make([][]float32, len(ids))
+		for i := range ids {
+			mo, v, e := m.embed(ctx, texts[i:i+1], false)
+			switch {
+			case e == nil:
+				model, vecs[i] = mo, v[0]
+			case errors.Is(e, sdk.ErrInvalidArgument):
+				m.log.Warn("Suche: Abschnitt vom Sprachmodell abgelehnt, ausgelassen", "chunk", ids[i], "err", e.Error())
+				ix.mu.Lock()
+				_, _ = ix.db.ExecContext(ctx, `UPDATE chunk SET text = '-', v = NULL WHERE id = ?`, ids[i])
+				ix.mu.Unlock()
+			default:
+				return 0, e
+			}
+		}
+		err = nil
+	}
 	if err != nil {
 		return 0, err
 	}
 	ix.mu.Lock()
 	for i, id := range ids {
+		if vecs[i] == nil {
+			continue
+		}
 		if _, err := ix.db.ExecContext(ctx, `UPDATE chunk SET model = ?, v = ? WHERE id = ?`, model, quantize(vecs[i]), id); err != nil {
 			ix.mu.Unlock()
 			return 0, err
