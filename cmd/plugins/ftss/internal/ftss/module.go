@@ -79,6 +79,12 @@ type settings struct {
 	ChunkOverlap int `json:"chunk_overlap"`
 	// ChunkChars: höchstens so viele Zeichen je Abschnitt (passt sicher ins Modell).
 	ChunkChars int `json:"chunk_chars"`
+	// DocChars: Abschnitt für das ganze Dokument aus Titel und so vielen Zeichen vom
+	// Anfang des Texts (bei Einträgen mit mehreren Abschnitten); negativ = keiner.
+	DocChars int `json:"doc_chars"`
+	// Abbreviations: Abkürzungen mit Punkt, die kein Satzende sind (mit Leerzeichen
+	// getrennt, ohne Punkt); leer = deutsche Vorgabe.
+	Abbreviations *string `json:"abbreviations"`
 	// MinSimilarity: so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein.
 	MinSimilarity float64 `json:"min_similarity"`
 	// VectorHits: so viele Treffer nach Bedeutung höchstens; VectorWeight: ihr Gewicht
@@ -124,8 +130,9 @@ type Module struct {
 	wg   sync.WaitGroup
 	last map[string]time.Time // letzter Abgleich je Quelle (Takt)
 
-	vec vecState // Suche nach Bedeutung
-	rw  rwState  // Suchbegriffe vom Sprachmodell
+	vec   vecState // Suche nach Bedeutung
+	rw    rwState  // Suchbegriffe vom Sprachmodell
+	chunk *chunker // Zerlegung in Abschnitte
 }
 
 // job: ein Datensatz neu einlesen (Key) oder eine Quelle abgleichen (Key leer).
@@ -190,6 +197,14 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	if m.cfg.ChunkOverlap <= 0 {
 		m.cfg.ChunkOverlap = 40
 	}
+	if m.cfg.DocChars == 0 {
+		m.cfg.DocChars = 3000
+	}
+	abbr := defaultAbbreviations
+	if m.cfg.Abbreviations != nil {
+		abbr = *m.cfg.Abbreviations
+	}
+	m.chunk = newChunker(m.cfg.ChunkWords, m.cfg.ChunkOverlap, m.cfg.ChunkChars, m.cfg.DocChars, abbr)
 	if m.cfg.MinSimilarity <= 0 {
 		m.cfg.MinSimilarity = 0.5
 	}
@@ -400,7 +415,7 @@ func (m *Module) decorateEntry(ctx context.Context, rec crud.Record) error {
 			if h, ok := m.vecHitOf(q, toInt64(rec["id"])); ok {
 				t := h.text
 				if _, rest, ok := strings.Cut(t, "\n"); ok {
-					t = rest // ohne den Titel davor
+					t = strings.ReplaceAll(rest, "\n", " · ") // ohne den Titel davor; Überschriften · Text
 				}
 				rec["excerpt"] = fmt.Sprintf("≈ %.0f %% · %s", h.sim*100, clip(t, 0, 200))
 			}

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
@@ -29,56 +28,6 @@ import (
 // Suchen mit +, - oder "Wortfolge" sind genaue Suchen: dort keine Vektoren.
 
 const llmObject = "Llm"
-
-// chunkSplit zerlegt den Text in Abschnitte von etwa words Wörtern mit overlap Wörtern
-// Überlappung, höchstens maxChars Zeichen; jeder Abschnitt beginnt mit dem Titel
-// (Zusammenhang für das Modell). Überlange „Wörter“ (Kodierungen, Tabellenzeilen ohne
-// Leerzeichen) werden zerteilt – sonst würde ein Abschnitt zu groß für das Modell.
-func chunkSplit(title, text string, words, overlap, maxChars int) []string {
-	if words <= 0 {
-		words = 200
-	}
-	if overlap < 0 || overlap >= words {
-		overlap = words / 5
-	}
-	if maxChars <= 0 {
-		maxChars = 1500
-	}
-	title = clipRunes(strings.TrimSpace(title), 200)
-	piece := max(20, maxChars/10)
-	var ws []string
-	for _, w := range strings.FieldsFunc(text, unicode.IsSpace) {
-		r := []rune(w)
-		for len(r) > piece {
-			ws, r = append(ws, string(r[:piece])), r[piece:]
-		}
-		ws = append(ws, string(r))
-	}
-	if len(ws) == 0 {
-		if title == "" {
-			return nil
-		}
-		return []string{title}
-	}
-	var out []string
-	for start := 0; start < len(ws); {
-		end, chars := start, 0
-		for end < len(ws) && end-start < words && (end == start || chars+1+utf8.RuneCountInString(ws[end]) <= maxChars) {
-			chars += 1 + utf8.RuneCountInString(ws[end])
-			end++
-		}
-		c := strings.Join(ws[start:end], " ")
-		if title != "" {
-			c = title + "\n" + c
-		}
-		out = append(out, c)
-		if end == len(ws) {
-			break
-		}
-		start = max(start+1, end-min(overlap, (end-start)/5))
-	}
-	return out
-}
 
 func clipRunes(s string, n int) string {
 	if r := []rune(s); len(r) > n {
@@ -122,7 +71,6 @@ type vecCache struct {
 type vecState struct {
 	mu     sync.Mutex
 	model  string // Modell der zuletzt gerechneten Vektoren
-	sized  bool   // überlange Abschnitte älterer Fassungen geprüft
 	note   string // Hinweis (z. B. Sprachmodell nicht bereit)
 	gen    int64  // erhöht bei jeder Änderung der Vektoren
 	cache  *vecCache
@@ -159,9 +107,22 @@ func (m *Module) embed(ctx context.Context, texts []string, query bool) (string,
 
 // makeChunks legt die Abschnitte für Einträge ohne Abschnitte an (neueste zuerst).
 func (m *Module) makeChunks(ctx context.Context, ix *index, limit int) (int, error) {
-	rows, err := ix.db.QueryContext(ctx, `SELECT id, title, text FROM entry e
+	return m.chunkEntries(ctx, ix, `SELECT id, title, text FROM entry e
 		WHERE NOT EXISTS (SELECT 1 FROM chunk c WHERE c.entry_id = e.id)
 		ORDER BY doc_date DESC, id DESC LIMIT ?`, limit)
+}
+
+// rechunk zerlegt Einträge neu, deren Abschnitte aus einer anderen Zerlegung stammen
+// (neues Verfahren oder geänderte Einstellungen) – nur wenige auf einmal, damit ihre
+// alten Vektoren in Gebrauch bleiben, bis die neuen gerechnet werden.
+func (m *Module) rechunk(ctx context.Context, ix *index, limit int) (int, error) {
+	return m.chunkEntries(ctx, ix, `SELECT e.id, e.title, e.text FROM entry e
+		WHERE e.id IN (SELECT entry_id FROM chunk WHERE ver <> ?)
+		ORDER BY e.doc_date DESC, e.id DESC LIMIT ?`, m.chunk.key(), limit)
+}
+
+func (m *Module) chunkEntries(ctx context.Context, ix *index, query string, args ...any) (int, error) {
+	rows, err := ix.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -179,20 +140,37 @@ func (m *Module) makeChunks(ctx context.Context, ix *index, limit int) (int, err
 		es = append(es, e)
 	}
 	rows.Close()
+	if len(es) == 0 {
+		return 0, nil
+	}
+	key := m.chunk.key()
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
+	tx, err := ix.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
 	for _, e := range es {
-		cs := chunkSplit(e.title, e.text, m.cfg.ChunkWords, m.cfg.ChunkOverlap, m.cfg.ChunkChars)
+		doc, cs := m.chunk.split(e.title, e.text)
 		if len(cs) == 0 {
 			cs = []string{"-"} // leerer Eintrag: Platzhalter, damit er nicht wieder auftaucht
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM chunk WHERE entry_id = ?`, e.id); err != nil {
+			return 0, err
+		}
+		if doc != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO chunk (entry_id, seq, text, ver) VALUES (?, -1, ?, ?)`, e.id, doc, key); err != nil {
+				return 0, err
+			}
+		}
 		for i, c := range cs {
-			if _, err := ix.db.ExecContext(ctx, `INSERT INTO chunk (entry_id, seq, text) VALUES (?, ?, ?)`, e.id, i, c); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO chunk (entry_id, seq, text, ver) VALUES (?, ?, ?, ?)`, e.id, i, c, key); err != nil {
 				return 0, err
 			}
 		}
 	}
-	return len(es), nil
+	return len(es), tx.Commit()
 }
 
 // embedStep: einen Stapel Abschnitte ohne (aktuellen) Vektor rechnen lassen.
@@ -202,40 +180,21 @@ func (m *Module) embedStep(ctx context.Context) (int, error) {
 	if ix == nil {
 		return 0, nil
 	}
-	m.vec.mu.Lock()
-	check := !m.vec.sized
-	m.vec.sized = true
-	m.vec.mu.Unlock()
-	if check {
-		// Abschnitte aus 0.2.0–0.2.2 ohne Zeichengrenze: diese Einträge neu zerlegen.
-		ix.mu.Lock()
-		_, err := ix.db.ExecContext(ctx, `DELETE FROM chunk WHERE entry_id IN (SELECT entry_id FROM chunk WHERE length(text) > ?)`, m.cfg.ChunkChars+210)
-		ix.mu.Unlock()
-		if err != nil {
-			return 0, err
-		}
-	}
 	if _, err := m.makeChunks(ctx, ix, 200); err != nil {
 		return 0, err
 	}
 	cur := m.currentModel(ctx, ix)
-	rows, err := ix.db.QueryContext(ctx, `SELECT c.id, c.text FROM chunk c JOIN entry e ON e.id = c.entry_id
-		WHERE c.text <> '-' AND (c.v IS NULL OR c.model <> ?) ORDER BY e.doc_date DESC, c.entry_id DESC, c.seq LIMIT ?`, cur, m.cfg.EmbedBatch)
+	ids, texts, err := m.pending(ctx, ix, cur)
+	if err == nil && len(ids) == 0 {
+		// nichts offen: Einträge einer älteren Zerlegung erneuern (wenige auf einmal)
+		var n int
+		if n, err = m.rechunk(ctx, ix, 4); err == nil && n > 0 {
+			ids, texts, err = m.pending(ctx, ix, cur)
+		}
+	}
 	if err != nil {
 		return 0, err
 	}
-	var ids []int64
-	var texts []string
-	for rows.Next() {
-		var id int64
-		var t string
-		if err := rows.Scan(&id, &t); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		ids, texts = append(ids, id), append(texts, t)
-	}
-	rows.Close()
 	if len(ids) == 0 {
 		return 0, nil
 	}
@@ -245,7 +204,17 @@ func (m *Module) embedStep(ctx context.Context) (int, error) {
 		// ablehnt, auslassen (Platzhalter „-“) – sonst hinge der Lauf an dieser Stelle.
 		vecs = make([][]float32, len(ids))
 		for i := range ids {
-			mo, v, e := m.embed(ctx, texts[i:i+1], false)
+			t := texts[i]
+			mo, v, e := m.embed(ctx, []string{t}, false)
+			for errors.Is(e, sdk.ErrInvalidArgument) && utf8.RuneCountInString(t) > 400 {
+				// zu lang für das Modell (viele Zahlen = viele Tokens): kürzen und erneut
+				t = clipRunes(t, utf8.RuneCountInString(t)*3/5)
+				if mo, v, e = m.embed(ctx, []string{t}, false); e == nil {
+					ix.mu.Lock()
+					_, _ = ix.db.ExecContext(ctx, `UPDATE chunk SET text = ? WHERE id = ?`, t, ids[i])
+					ix.mu.Unlock()
+				}
+			}
 			switch {
 			case e == nil:
 				model, vecs[i] = mo, v[0]
@@ -282,6 +251,27 @@ func (m *Module) embedStep(ctx context.Context) (int, error) {
 	m.vec.gen++
 	m.vec.mu.Unlock()
 	return len(ids), nil
+}
+
+// pending: ein Stapel Abschnitte ohne (aktuellen) Vektor, neueste Einträge zuerst.
+func (m *Module) pending(ctx context.Context, ix *index, model string) ([]int64, []string, error) {
+	rows, err := ix.db.QueryContext(ctx, `SELECT c.id, c.text FROM chunk c JOIN entry e ON e.id = c.entry_id
+		WHERE c.text <> '-' AND (c.v IS NULL OR c.model <> ?) ORDER BY e.doc_date DESC, c.entry_id DESC, c.seq LIMIT ?`, model, m.cfg.EmbedBatch)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	var texts []string
+	for rows.Next() {
+		var id int64
+		var t string
+		if err := rows.Scan(&id, &t); err != nil {
+			return nil, nil, err
+		}
+		ids, texts = append(ids, id), append(texts, t)
+	}
+	return ids, texts, rows.Err()
 }
 
 // embedAll: Hintergrund (bzw. Test): rechnen, bis nichts mehr offen ist.
@@ -345,10 +335,11 @@ func (m *Module) setNote(s string) {
 	m.vec.mu.Unlock()
 }
 
-// vecProgress: gerechnete und alle Abschnitte einer Quelle (aktuelles Modell).
-func (ix *index) vecProgress(ctx context.Context, source, model string) (done, total int64) {
-	_ = ix.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(c.model = ? AND c.v IS NOT NULL), 0)
-		FROM chunk c JOIN entry e ON e.id = c.entry_id WHERE e.source_code = ? AND c.text <> '-'`, model, source).Scan(&total, &done)
+// vecProgress: gerechnete und alle Abschnitte einer Quelle (aktuelles Modell, aktuelle
+// Zerlegung – Abschnitte einer älteren Zerlegung zählen als offen).
+func (ix *index) vecProgress(ctx context.Context, source, model, key string) (done, total int64) {
+	_ = ix.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(c.model = ? AND c.v IS NOT NULL AND c.ver = ?), 0)
+		FROM chunk c JOIN entry e ON e.id = c.entry_id WHERE e.source_code = ? AND c.text <> '-'`, model, key, source).Scan(&total, &done)
 	return done, total
 }
 

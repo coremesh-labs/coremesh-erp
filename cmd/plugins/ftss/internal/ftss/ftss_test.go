@@ -34,6 +34,7 @@ type testHost struct {
 	reads  int  // Aufrufe von Doc.get
 	noLlm  bool // Modul Sprachmodell fehlt
 	embeds int  // Aufrufe von Llm.embed
+	maxLen int  // Llm.embed lehnt längere Texte ab (zu viele Tokens); 0 = keine Grenze
 	chats  int  // Aufrufe von Llm.chat
 }
 
@@ -113,6 +114,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		h.embeds++
 		var vs [][]float32
 		for _, t := range p["texts"].([]string) {
+			if h.maxLen > 0 && utf8.RuneCountInString(t) > h.maxLen {
+				return sdk.Response{}, fmt.Errorf("%w: request exceeds the available context size", sdk.ErrInvalidArgument)
+			}
 			f := fakeVector(t)
 			var n float64
 			for _, x := range f {
@@ -550,6 +554,31 @@ func TestVectors(t *testing.T) {
 	if got, _ := e.search("Hausgeldabrechnung"); len(got) != 2 {
 		t.Errorf("nach Änderung: %v", got)
 	}
+	// Andere Zerlegung (Einstellung geändert): alle Einträge werden nach und nach neu
+	// zerlegt und gerechnet; der Stand zählt alte Abschnitte als offen.
+	e.m.chunk = newChunker(150, 30, 1500, 3000, defaultAbbreviations)
+	if v := e.must(sourceObject, "get", map[string]any{"id": "DOC"})["vectors"]; !strings.HasPrefix(fmt.Sprint(v), "0 / 2") {
+		t.Errorf("vor dem Neuzerlegen: %v", v)
+	}
+	if err := e.m.embedAll(e.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.must(sourceObject, "get", map[string]any{"id": "DOC"})["vectors"]; v != "2 / 2" {
+		t.Errorf("nach dem Neuzerlegen: %v", v)
+	}
+	// Zu lang für das Modell: gekürzt statt ausgelassen.
+	e.h.maxLen = 1000
+	e.doc("d3", "2000", "Kontoauszug", strings.Repeat("12,50 ", 240)+"Hausgeld", "2023-04-01")
+	e.sync()
+	if err := e.m.embedAll(e.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.h.maxLen = 0
+	var short int
+	_ = e.m.index().db.QueryRow(`SELECT COUNT(*) FROM chunk c JOIN entry e ON e.id = c.entry_id WHERE e.title = 'Kontoauszug' AND c.v IS NOT NULL`).Scan(&short)
+	if short == 0 {
+		t.Errorf("gekürzter Abschnitt fehlt")
+	}
 	// Ohne Modul Sprachmodell: nur Volltext, ohne Fehler.
 	e.h.noLlm = true
 	if err := e.m.embedAll(e.ctx, nil); err != nil && !errors.Is(err, sdk.ErrUnimplemented) {
@@ -561,12 +590,14 @@ func TestVectors(t *testing.T) {
 }
 
 func TestChunkSplit(t *testing.T) {
+	c := newChunker(200, 40, 1500, 0, defaultAbbreviations)
+	split := func(title, text string) []string { _, cs := c.split(title, text); return cs }
 	text := strings.TrimSpace(strings.Repeat("wort ", 450))
-	cs := chunkSplit("Titel", text, 200, 40, 1500)
+	cs := split("Titel", text)
 	if len(cs) != 3 || !strings.HasPrefix(cs[0], "Titel\nwort") {
 		t.Fatalf("%d Abschnitte: %q", len(cs), cs[0][:20])
 	}
-	long := chunkSplit("T", strings.Repeat("x", 5000)+" ende", 200, 40, 1500)
+	long := split("T", strings.Repeat("x", 5000)+" ende")
 	for _, c := range long {
 		if utf8.RuneCountInString(c) > 1500+2 {
 			t.Errorf("Abschnitt %d Zeichen", utf8.RuneCountInString(c))
@@ -575,7 +606,7 @@ func TestChunkSplit(t *testing.T) {
 	if !strings.HasSuffix(long[len(long)-1], "ende") {
 		t.Errorf("Ende fehlt")
 	}
-	if got := chunkSplit("Nur Titel", "", 200, 40, 1500); !slices.Equal(got, []string{"Nur Titel"}) {
+	if got := split("Nur Titel", ""); !slices.Equal(got, []string{"Nur Titel"}) {
 		t.Errorf("ohne Text: %q", got)
 	}
 	if !exactQuery("23445095") || !exactQuery("a -b") || !exactQuery(`"x y"`) || exactQuery("Hausgeld 2022") {
@@ -639,5 +670,88 @@ func TestRewriteAndSomeTerms(t *testing.T) {
 	// Genaue Suche: alle Begriffe nötig.
 	if got, _ := e.search("+Gretchen +Versammlung"); len(got) != 0 {
 		t.Errorf("genaue Suche: %v", got)
+	}
+}
+
+// TestChunkSentences (0.2.6): Schnitt am Satzende, Überlappung aus ganzen Sätzen,
+// Abkürzungen und Zahlen sind kein Satzende.
+func TestChunkSentences(t *testing.T) {
+	c := newChunker(100, 20, 1500, 0, defaultAbbreviations)
+	var sb strings.Builder
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&sb, "Gretchen bringt am 1. Mai z. B. Blumen nach Ziff. 3 der Vereinbarung Nr. %d mit. ", i)
+	}
+	_, cs := c.split("Brief", sb.String())
+	if len(cs) < 3 {
+		t.Fatalf("%d Abschnitte", len(cs))
+	}
+	for i, ch := range cs {
+		body := strings.TrimPrefix(ch, "Brief\n")
+		if !strings.HasPrefix(body, "Gretchen bringt") || !strings.HasSuffix(body, "mit.") {
+			t.Errorf("Abschnitt %d nicht an Satzgrenzen: %q", i, body)
+		}
+	}
+	// Überlappung: der letzte Satz eines Abschnitts beginnt auch den nächsten.
+	last := cs[0][strings.LastIndex(cs[0], "Gretchen"):]
+	if !strings.HasPrefix(strings.TrimPrefix(cs[1], "Brief\n"), last) {
+		t.Errorf("Überlappung fehlt:\n%q\n%q", cs[0], cs[1])
+	}
+	// Ohne Satzzeichen (Tabelle): nach Wörtern wie früher.
+	_, cs = c.split("Auszug", strings.Repeat("12,50 EUR Lastschrift ", 140))
+	if len(cs) < 3 {
+		t.Errorf("Tabelle: %d Abschnitte", len(cs))
+	}
+}
+
+// TestChunkHeadings (0.2.6): Weg der Überschriften vor dem Abschnitt; Abschnitt für das
+// ganze Dokument bei mehreren Abschnitten.
+func TestChunkHeadings(t *testing.T) {
+	text := `MIETVERTRAG
+
+§ 1
+Mieträume
+
+Zur Benutzung als Wohnraum wird die Wohnung im Haus am Brocken vermietet. Mephisto vermietet sie an Faust.
+
+§ 3
+Miete und Nebenkosten
+
+3.1 Miete
+
+Die Miete beträgt monatlich 480 Euro. Sie ist im Voraus zu zahlen.
+
+3.2 Nebenkosten
+
+Die Akontobeiträge werden jährlich vom 1. Juli bis 30. Juni abgerechnet. Nachforderungen sind innerhalb von 30 Tagen fällig.
+Der Mieter kann die Belege einsehen. Wagner hilft beim Prüfen.`
+	c := newChunker(14, 4, 1500, 3000, defaultAbbreviations)
+	doc, cs := c.split("Mietvertrag Faust", text)
+	var neben string
+	for _, ch := range cs {
+		if strings.Contains(ch, "Akontobeiträge") {
+			neben = ch
+		}
+	}
+	if !strings.HasPrefix(neben, "Mietvertrag Faust\n§ 3 Miete und Nebenkosten › 3.2 Nebenkosten\n") {
+		t.Errorf("Überschriften fehlen: %q", neben)
+	}
+	if !strings.HasPrefix(cs[0], "Mietvertrag Faust\nMIETVERTRAG") {
+		t.Errorf("erster Abschnitt: %q", cs[0])
+	}
+	if !strings.HasPrefix(doc, "Mietvertrag Faust\nMIETVERTRAG § 1 Mieträume") || !strings.Contains(doc, "Wagner hilft") {
+		t.Errorf("ganzes Dokument: %q", doc)
+	}
+	// Datum am Zeilenanfang und reine Nummern sind keine Überschriften.
+	for _, l := range []string{"1. Juli 2024 Beginn", "7.1.0", "2024. Jahr", "1.3.1 Die Nebenkosten werden jährlich separat abgerechnet und mit den Akonti verrechnet,"} {
+		if _, h, _, ok := heading(l, ""); ok {
+			t.Errorf("%q als Überschrift: %q", l, h)
+		}
+	}
+	if _, h, _, ok := heading("1.3     Nebenkosten: Heizkosten", ""); !ok || h != "1.3 Nebenkosten: Heizkosten" {
+		t.Errorf("1.3: %q %v", h, ok)
+	}
+	// nur ein Abschnitt: kein eigener für das ganze Dokument
+	if doc, _ := c.split("Kurz", "Ein Satz."); doc != "" {
+		t.Errorf("kurzer Text: %q", doc)
 	}
 }

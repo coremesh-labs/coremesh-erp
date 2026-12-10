@@ -132,7 +132,7 @@ func (m *Module) sourceEntity() *crud.Entity {
 				at, n, e := ix.state(ctx, crud.Str(rec["code"]))
 				rec["synced_at"], rec["entries"], rec["sync_error"] = at, n, e
 				if m.vectorsOn() {
-					done, total := ix.vecProgress(ctx, crud.Str(rec["code"]), m.currentModel(ctx, ix))
+					done, total := ix.vecProgress(ctx, crud.Str(rec["code"]), m.currentModel(ctx, ix), m.chunk.key())
 					v := fmt.Sprintf("%d / %d", done, total)
 					m.vec.mu.Lock()
 					if note := m.vec.note; note != "" && done < total {
