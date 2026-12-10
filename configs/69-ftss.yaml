@@ -6,7 +6,7 @@
 # Seit 0.2.0 auch Vektoren (Suche nach Bedeutung) über das Modul Sprachmodell (70-llm.yaml).
 plugins:
   ftss:
-    version: 0.2.4
+    version: 0.2.5
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:

@@ -358,13 +358,16 @@ func (m *Module) searchRank(ctx context.Context, q string) ([]any, error) {
 	if ix == nil {
 		return nil, fmt.Errorf("%w: Suchindex nicht geöffnet", sdk.ErrUnavailable)
 	}
-	ft, err := ix.rank(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near)
+	// Frage in natürlicher Sprache: Suchbegriffe vom Sprachmodell (rewrite.go). Liegen
+	// sie vor, zählt die Frage selbst im Volltext nur, wenn alle Wörter vorkommen (sonst
+	// brächten Wörter wie „Frau“ viele Treffer ohne Bezug).
+	rw := m.rewrite(ctx, q)
+	ft, err := ix.rankOpt(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, rw == nil && !exactQuery(q))
 	if err != nil {
 		return nil, err
 	}
 	lists, weights := [][]any{ft}, []float64{1}
-	// Frage in natürlicher Sprache: Suchbegriffe vom Sprachmodell (rewrite.go).
-	if rw := m.rewrite(ctx, q); rw != nil {
+	if rw != nil {
 		if l, err := ix.rankOpt(ctx, strings.Join(rw.Terms, " "), m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, true); err == nil {
 			lists, weights = append(lists, l), append(weights, m.cfg.RewriteWeight)
 		}
@@ -386,6 +389,7 @@ func (m *Module) decorateEntry(ctx context.Context, rec crud.Record) error {
 	if q := crud.SearchQuery(ctx); q != "" {
 		ts := terms(q)
 		if rw := m.rewriteOf(q); rw != nil {
+			ts = nil // Begriffe des Sprachmodells statt der Wörter der Frage
 			for _, t := range append(append([]string{}, rw.Terms...), rw.Synonyms...) {
 				ts = append(ts, terms(t)...)
 			}
