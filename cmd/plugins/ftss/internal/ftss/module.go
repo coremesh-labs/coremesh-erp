@@ -90,6 +90,18 @@ type settings struct {
 	// StopWords: Füllwörter, mit Leerzeichen getrennt (nicht gesucht, solange andere
 	// Begriffe bleiben); leer = deutsche Vorgabe.
 	StopWords *string `json:"stop_words"`
+
+	// Fragen in natürlicher Sprache (seit 0.2.4, rewrite.go): ab rewrite_min_terms
+	// Begriffen fragt die Suche das Sprachmodell (Llm.chat) nach Suchbegriffen und
+	// gleichbedeutenden Fachbegriffen. Rewrite: an/aus; RewriteModel: Modell (leer =
+	// erstes aktive Chat-Modell); RewritePrompt: Anweisung (leer = Vorgabe);
+	// RewriteWeight: Gewicht dieser Treffer beim Zusammenführen.
+	Rewrite         *bool   `json:"rewrite"`
+	RewriteModel    string  `json:"rewrite_model"`
+	RewriteMinTerms int     `json:"rewrite_min_terms"`
+	RewritePrompt   string  `json:"rewrite_prompt"`
+	RewriteWeight   float64 `json:"rewrite_weight"`
+	RewriteSeconds  int     `json:"rewrite_seconds"`
 }
 
 // Module ist das Modul Suche.
@@ -113,6 +125,7 @@ type Module struct {
 	last map[string]time.Time // letzter Abgleich je Quelle (Takt)
 
 	vec vecState // Suche nach Bedeutung
+	rw  rwState  // Suchbegriffe vom Sprachmodell
 }
 
 // job: ein Datensatz neu einlesen (Key) oder eine Quelle abgleichen (Key leer).
@@ -190,6 +203,18 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 		setStopWords(defaultStopWords)
 	} else {
 		setStopWords(*m.cfg.StopWords)
+	}
+	if m.cfg.RewriteMinTerms <= 0 {
+		m.cfg.RewriteMinTerms = 4
+	}
+	if m.cfg.RewriteWeight <= 0 {
+		m.cfg.RewriteWeight = 1
+	}
+	if m.cfg.RewriteSeconds <= 0 {
+		m.cfg.RewriteSeconds = 30
+	}
+	if strings.TrimSpace(m.cfg.RewritePrompt) == "" {
+		m.cfg.RewritePrompt = defaultRewritePrompt
 	}
 	if m.cfg.EmbedBatch <= 0 {
 		m.cfg.EmbedBatch = 4 // klein: Suchanfragen warten nicht lange hinter dem Hintergrund
@@ -337,13 +362,35 @@ func (m *Module) searchRank(ctx context.Context, q string) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fuse(ft, m.vecRank(ctx, ix, q), m.cfg.VectorWeight, m.cfg.MaxHits), nil
+	lists, weights := [][]any{ft}, []float64{1}
+	// Frage in natürlicher Sprache: Suchbegriffe vom Sprachmodell (rewrite.go).
+	if rw := m.rewrite(ctx, q); rw != nil {
+		if l, err := ix.rankOpt(ctx, strings.Join(rw.Terms, " "), m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, true); err == nil {
+			lists, weights = append(lists, l), append(weights, m.cfg.RewriteWeight)
+		}
+		if len(rw.Synonyms) > 0 {
+			all := append(append([]string{}, rw.Terms...), rw.Synonyms...)
+			if l, err := ix.rankOpt(ctx, strings.Join(all, " "), m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, true); err == nil {
+				lists, weights = append(lists, l), append(weights, m.cfg.RewriteWeight/2)
+			}
+		}
+	}
+	if v := m.vecRank(ctx, ix, q); len(v) > 0 {
+		lists, weights = append(lists, idsAny(v)), append(weights, m.cfg.VectorWeight)
+	}
+	return fuse(lists, weights, m.cfg.MaxHits), nil
 }
 
 func (m *Module) decorateEntry(ctx context.Context, rec crud.Record) error {
 	txt := crud.Str(rec["text"])
 	if q := crud.SearchQuery(ctx); q != "" {
-		rec["excerpt"] = snippet(txt, terms(q), 200)
+		ts := terms(q)
+		if rw := m.rewriteOf(q); rw != nil {
+			for _, t := range append(append([]string{}, rw.Terms...), rw.Synonyms...) {
+				ts = append(ts, terms(t)...)
+			}
+		}
+		rec["excerpt"] = snippet(txt, ts, 200)
 		// Treffer nach Bedeutung ohne die Wörter der Suche: Auszug aus dem passenden Abschnitt.
 		if !strings.Contains(crud.Str(rec["excerpt"]), "«") {
 			if h, ok := m.vecHitOf(q, toInt64(rec["id"])); ok {

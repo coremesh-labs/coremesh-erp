@@ -296,6 +296,13 @@ func (ix *index) state(ctx context.Context, source string) (at string, n int64, 
 // Innerhalb einer Stufe nach Relevanz (bm25; Titel zählen titleWeight-fach). Text in
 // Anführungszeichen ist eine Wortfolge ("Hausgeldabrechnung 2022").
 func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight float64, near int) ([]any, error) {
+	return ix.rankOpt(ctx, q, limit, titleWeight, near, !exactQuery(q))
+}
+
+// rankOpt: wie rank; some: findet keine Stufe etwas, Treffer mit einigen der
+// Begriffe (ODER, die meisten bzw. seltensten Begriffe zuerst) – für Fragen in
+// natürlicher Sprache, in denen nicht jedes Wort im Text steht.
+func (ix *index) rankOpt(ctx context.Context, q string, limit int, titleWeight float64, near int, some bool) ([]any, error) {
 	ts, ex := parseQuery(q)
 	if len(ts) == 0 {
 		return nil, nil // nur Ausschlüsse: keine Suche
@@ -365,6 +372,11 @@ func (ix *index) rank(ctx context.Context, q string, limit int, titleWeight floa
 			}
 		}
 		if err := add("tri", "("+strings.Join(tri, " AND ")+")"+triNot); err != nil {
+			return nil, err
+		}
+	}
+	if some && len(out) == 0 && len(ts) > 1 {
+		if err := add("words", "("+strings.Join(words, " OR ")+")"+not); err != nil {
 			return nil, err
 		}
 	}

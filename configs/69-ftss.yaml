@@ -6,7 +6,7 @@
 # Seit 0.2.0 auch Vektoren (Suche nach Bedeutung) über das Modul Sprachmodell (70-llm.yaml).
 plugins:
   ftss:
-    version: 0.2.3
+    version: 0.2.4
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -26,6 +26,11 @@ plugins:
           chunk_chars: 1500                # höchstens so viele Zeichen je Abschnitt (passt sicher ins Modell)
           min_similarity: 0.5              # so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein
           vector_hits: 50                  # Treffer nach Bedeutung höchstens
+          # Fragen in natürlicher Sprache (seit 0.2.4): Suchbegriffe vom Chat-Modell des Moduls llm
+          rewrite: true                    # ab rewrite_min_terms Begriffen das Sprachmodell nach Suchbegriffen fragen
+          rewrite_min_terms: 4             # so viele Begriffe (ohne Füllwörter) mindestens
+          # rewrite_model: QWEN35_4B       # leer = erstes aktive Chat-Modell
+          # rewrite_prompt: "…"            # Anweisung an das Modell; leer = Vorgabe (rewrite.go)
           # stop_words: "der die das …"     # Füllwörter (nicht gesucht, solange andere Begriffe bleiben; +wort sucht sie); fehlt = deutsche Vorgabe
   # Suchfeld in der Seitenleiste: öffnet die Trefferliste mit ?q=
   webserver:

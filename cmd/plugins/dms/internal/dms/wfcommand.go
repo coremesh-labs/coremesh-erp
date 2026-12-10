@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/events"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -492,8 +493,20 @@ func (m *Module) saveText(ctx context.Context, id, text string) error {
 	if _, err := m.db.Exec(ctx, `DELETE FROM dms__document_text WHERE document_id = ?`, id); err != nil {
 		return err
 	}
-	_, err := m.db.Exec(ctx, `INSERT INTO dms__document_text (document_id, text) VALUES (?, ?)`, id, text)
-	return err
+	if _, err := m.db.Exec(ctx, `INSERT INTO dms__document_text (document_id, text) VALUES (?, ?)`, id, text); err != nil {
+		return err
+	}
+	// Erkannter Text geändert: melden (z. B. für die Suche, die ihn neu einliest).
+	if dryRunOf(ctx) == nil && m.services != nil {
+		cc := ""
+		if d, err := m.loadDoc(ctx, id); err == nil {
+			cc = d.CC
+		}
+		if err := events.Push(ctx, m.services, events.Event{Object: docObject, Action: "text", CompanyCode: cc, EntityID: id, Source: Name}); err != nil {
+			m.log.Warn("Ereignis Text erkannt", "document", id, "err", err.Error())
+		}
+	}
+	return nil
 }
 
 func (m *Module) docText(ctx context.Context, id string) string {

@@ -522,28 +522,33 @@ func (m *Module) vecHitOf(q string, id int64) (vecHit, bool) {
 	return h, ok
 }
 
-// fuse: Rangfolgen aus Volltext und Vektoren zusammenführen (Reciprocal Rank Fusion:
-// je Liste 1/(60 + Rang); Vektoren mit vector_weight gewichtet). Treffer, die in beiden
-// Listen stehen, kommen nach oben.
-func fuse(ft []any, vec []int64, vecWeight float64, limit int) []any {
-	if len(vec) == 0 {
-		return ft
+// fuse: Rangfolgen zusammenführen (Reciprocal Rank Fusion: je Liste
+// gewicht/(60 + Rang)). Treffer, die in mehreren Listen vorn stehen, kommen nach oben.
+func fuse(lists [][]any, weights []float64, limit int) []any {
+	n := 0
+	for _, l := range lists {
+		if len(l) > 0 {
+			n++
+		}
+	}
+	if n <= 1 {
+		for _, l := range lists {
+			if len(l) > 0 {
+				return l
+			}
+		}
+		return nil
 	}
 	score := map[int64]float64{}
 	var order []int64
-	add := func(id int64, s float64) {
-		if _, ok := score[id]; !ok {
-			order = append(order, id)
+	for li, l := range lists {
+		for i, x := range l {
+			id := toInt64(x)
+			if _, ok := score[id]; !ok {
+				order = append(order, id)
+			}
+			score[id] += weights[li] / (60 + float64(i+1))
 		}
-		score[id] += s
-	}
-	for i, x := range ft {
-		if id, ok := x.(int64); ok {
-			add(id, 1/(60+float64(i+1)))
-		}
-	}
-	for i, id := range vec {
-		add(id, vecWeight/(60+float64(i+1)))
 	}
 	sort.SliceStable(order, func(a, b int) bool { return score[order[a]] > score[order[b]] })
 	if len(order) > limit {
@@ -551,6 +556,14 @@ func fuse(ft []any, vec []int64, vecWeight float64, limit int) []any {
 	}
 	out := make([]any, len(order))
 	for i, id := range order {
+		out[i] = id
+	}
+	return out
+}
+
+func idsAny(ids []int64) []any {
+	out := make([]any, len(ids))
+	for i, id := range ids {
 		out[i] = id
 	}
 	return out
