@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/coremesh-labs/coremesh-erp/pkg/mailbox"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,7 @@ func (m *Module) command() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "code", Label: "Schlüssel", Type: tText, Required: true, Listable: true, Immutable: true},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
-			{Key: "lines", Label: "Befehlszeilen", Help: "Je Zeile ein Programm; {in}, {work}, {lang}, {out}; @read {in} liest die Datei", Type: tArea, Required: true},
+			{Key: "lines", Label: "Befehlszeilen", Help: "Je Zeile ein Programm; {in}, {work}, {lang}, {out}; @read {in} liest die Datei, @mail {in} liest eine Mail (.eml: Absender, Datum, Betreff, Text)", Type: tArea, Required: true},
 			{Key: "content_types", Label: "Nur für Dateien", Help: "Komma-Liste, z. B. application/pdf, image/*; leer = alle", Type: tText, Listable: true},
 			{Key: "result", Label: "Ergebnis", Type: tSel, Required: true, Listable: true, Options: cmdResultOptions},
 			{Key: "sort_order", Label: "Reihenfolge", Help: "Aktion „Text erkennen“: Befehle mit Ergebnis Text der Reihe nach", Type: tNum, Listable: true},
@@ -57,7 +58,62 @@ func (m *Module) command() *crud.Entity {
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Validate: m.checkCommand,
+		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: "applyMissing", Label: "Auf Dokumente ohne Text anwenden", Record: true,
+				Confirm: "Den Befehl auf alle passenden Dokumente ohne erkannten Text anwenden (z. B. abgelegte Mails nachträglich lesen)? Bei Programmen wie Texterkennung kann das lange dauern."},
+				Handle: m.applyMissingAction},
+		},
 	}
+}
+
+// applyMissingAction: Befehl (Ergebnis Text) auf alle passenden Dokumente ohne Text
+// anwenden – in den Buchungskreisen, in denen der Benutzer Dokumente ändern darf.
+func (m *Module) applyMissingAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	c, err := m.loadCommand(ctx, in.Code)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if c.Result != cmdText {
+		return sdk.Response{}, crud.Invalid("Nur für Befehle mit Ergebnis Text")
+	}
+	grant, err := sdk.GrantedCompanyCodes(ctx, docObject, "update")
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	res, err := m.db.Query(ctx, `SELECT id FROM dms__document d WHERE status IN (?, ?)
+		AND NOT EXISTS (SELECT 1 FROM dms__document_text t WHERE t.document_id = d.id AND length(t.text) >= 20)
+		ORDER BY doc_date DESC`, stInbox, stFiled)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	done, failed := 0, 0
+	var firstErr string
+	for _, r := range res.Rows {
+		d, err := m.loadDoc(ctx, crud.Str(r[0]))
+		if err != nil || !c.fits(d.ContentType) || !grant.Allows(d.CC) {
+			continue
+		}
+		if _, _, err := m.runCatalogCommand(ctx, d, c, ""); err != nil {
+			failed++
+			if firstErr == "" {
+				firstErr = err.Error()
+			}
+			continue
+		}
+		m.refreshSearch(ctx, d.ID)
+		done++
+	}
+	msg := fmt.Sprintf("%s: Text bei %d Dokumenten erkannt", c.Name, done)
+	if failed > 0 {
+		msg += fmt.Sprintf(", %d fehlgeschlagen (z. B. %s)", failed, firstErr)
+	}
+	return sdk.Response{Payload: map[string]any{"done": done, "failed": failed, "message": msg}}, nil
 }
 
 func (m *Module) checkCommand(_ context.Context, rec, _ crud.Record) error {
@@ -74,7 +130,7 @@ func (m *Module) checkCommand(_ context.Context, rec, _ crud.Record) error {
 			continue
 		}
 		n++
-		if args[0] != pseudoRead && !m.programAllowed(args[0]) {
+		if !pseudo(args[0]) && !m.programAllowed(args[0]) {
 			return crud.Invalid("Programm %q ist nicht erlaubt (Einstellung allowed_programs des Plugins dms: %s)", args[0], strings.Join(m.allowedPrograms(), ", "))
 		}
 	}
@@ -276,8 +332,59 @@ func lookProgram(name string) (string, error) {
 // defaultPrograms: erlaubte Programme, wenn die Einstellung allowed_programs fehlt.
 var defaultPrograms = []string{"pdftotext", "ocrmypdf", "tesseract"}
 
-// pseudoRead: liest die Datei als Text (ohne Programm).
-const pseudoRead = "@read"
+// pseudoRead: liest die Datei als Text (ohne Programm); pseudoMail: liest eine Mail
+// (.eml) – Absender, Empfänger, Datum, Betreff und Text, auch weitergeleitete Mails.
+const (
+	pseudoRead = "@read"
+	pseudoMail = "@mail"
+)
+
+func pseudo(name string) bool { return name == pseudoRead || name == pseudoMail }
+
+// mailText: lesbarer Text einer Mail für Suche und Anzeige.
+func mailText(raw []byte) (string, error) {
+	ml, err := mailbox.Parse(raw, mailbox.Options{})
+	if err != nil {
+		return "", crud.Invalid("Mail nicht lesbar: %v", err)
+	}
+	var b strings.Builder
+	var write func(x *mailbox.Mail, depth int)
+	write = func(x *mailbox.Mail, depth int) {
+		if depth > 0 {
+			b.WriteString("\n---\n")
+		}
+		addrs := func(as []mailbox.Address) string {
+			out := make([]string, len(as))
+			for i, a := range as {
+				out[i] = a.String()
+			}
+			return strings.Join(out, ", ")
+		}
+		fmt.Fprintf(&b, "Von: %s\n", x.From.String())
+		if len(x.To) > 0 {
+			fmt.Fprintf(&b, "An: %s\n", addrs(x.To))
+		}
+		if len(x.Cc) > 0 {
+			fmt.Fprintf(&b, "Cc: %s\n", addrs(x.Cc))
+		}
+		if !x.Date.IsZero() {
+			fmt.Fprintf(&b, "Datum: %s\n", x.Date.Format("02.01.2006 15:04"))
+		}
+		fmt.Fprintf(&b, "Betreff: %s\n\n%s\n", x.Subject, strings.TrimSpace(x.Text))
+		for _, p := range x.Parts {
+			if !p.Inline && p.Name != "" {
+				fmt.Fprintf(&b, "Anhang: %s\n", p.Name)
+			}
+		}
+		for _, f := range x.Forwarded {
+			if f.Raw != nil { // als Anhang weitergeleitet (im Text steht sie schon)
+				write(f, depth+1)
+			}
+		}
+	}
+	write(ml, 0)
+	return b.String(), nil
+}
 
 // runCommands führt die Zeilen nacheinander aus (ohne Shell) und liefert die
 // Ausgabe der letzten. Nur Programme aus allowed_programs.
@@ -298,12 +405,19 @@ func (m *Module) runCommands(ctx context.Context, lines string, vars map[string]
 			}
 		}
 		n++
-		if args[0] == pseudoRead {
+		if pseudo(args[0]) {
 			if len(args) != 2 {
-				return "", crud.Invalid("%s: genau eine Datei angeben", pseudoRead)
+				return "", crud.Invalid("%s: genau eine Datei angeben", args[0])
 			}
 			if out, err = os.ReadFile(args[1]); err != nil {
 				return "", err
+			}
+			if args[0] == pseudoMail {
+				t, err := mailText(out)
+				if err != nil {
+					return "", err
+				}
+				out = []byte(t)
 			}
 			continue
 		}
