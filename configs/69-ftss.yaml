@@ -6,7 +6,7 @@
 # Seit 0.2.0 auch Vektoren (Suche nach Bedeutung) über das Modul Sprachmodell (70-llm.yaml).
 plugins:
   ftss:
-    version: 0.2.2
+    version: 0.2.3
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -23,6 +23,7 @@ plugins:
           # embed_model: QWEN3_EMBED_06B   # Modell aus dem Katalog des Moduls llm; leer = erstes aktive
           chunk_words: 200                 # Wörter je Abschnitt
           chunk_overlap: 40                # Überlappung der Abschnitte (Wörter)
+          chunk_chars: 1500                # höchstens so viele Zeichen je Abschnitt (passt sicher ins Modell)
           min_similarity: 0.5              # so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein
           vector_hits: 50                  # Treffer nach Bedeutung höchstens
           # stop_words: "der die das …"     # Füllwörter (nicht gesucht, solange andere Begriffe bleiben; +wort sucht sie); fehlt = deutsche Vorgabe

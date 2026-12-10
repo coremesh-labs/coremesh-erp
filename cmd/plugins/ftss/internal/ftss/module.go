@@ -77,6 +77,8 @@ type settings struct {
 	// ChunkWords, ChunkOverlap: Größe der Abschnitte und Überlappung (Wörter).
 	ChunkWords   int `json:"chunk_words"`
 	ChunkOverlap int `json:"chunk_overlap"`
+	// ChunkChars: höchstens so viele Zeichen je Abschnitt (passt sicher ins Modell).
+	ChunkChars int `json:"chunk_chars"`
 	// MinSimilarity: so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein.
 	MinSimilarity float64 `json:"min_similarity"`
 	// VectorHits: so viele Treffer nach Bedeutung höchstens; VectorWeight: ihr Gewicht
@@ -168,6 +170,9 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	}
 	if m.cfg.ChunkWords <= 0 {
 		m.cfg.ChunkWords = 200
+	}
+	if m.cfg.ChunkChars <= 0 {
+		m.cfg.ChunkChars = 1500
 	}
 	if m.cfg.ChunkOverlap <= 0 {
 		m.cfg.ChunkOverlap = 40

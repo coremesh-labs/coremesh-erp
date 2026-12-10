@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 
 	"ariga.io/atlas/sql/schema"
 	"ariga.io/atlas/sql/sqlite"
@@ -553,11 +554,20 @@ func TestVectors(t *testing.T) {
 
 func TestChunkSplit(t *testing.T) {
 	text := strings.TrimSpace(strings.Repeat("wort ", 450))
-	cs := chunkSplit("Titel", text, 200, 40)
+	cs := chunkSplit("Titel", text, 200, 40, 1500)
 	if len(cs) != 3 || !strings.HasPrefix(cs[0], "Titel\nwort") {
 		t.Fatalf("%d Abschnitte: %q", len(cs), cs[0][:20])
 	}
-	if got := chunkSplit("Nur Titel", "", 200, 40); !slices.Equal(got, []string{"Nur Titel"}) {
+	long := chunkSplit("T", strings.Repeat("x", 5000)+" ende", 200, 40, 1500)
+	for _, c := range long {
+		if utf8.RuneCountInString(c) > 1500+2 {
+			t.Errorf("Abschnitt %d Zeichen", utf8.RuneCountInString(c))
+		}
+	}
+	if !strings.HasSuffix(long[len(long)-1], "ende") {
+		t.Errorf("Ende fehlt")
+	}
+	if got := chunkSplit("Nur Titel", "", 200, 40, 1500); !slices.Equal(got, []string{"Nur Titel"}) {
 		t.Errorf("ohne Text: %q", got)
 	}
 	if !exactQuery("23445095") || !exactQuery("a -b") || !exactQuery(`"x y"`) || exactQuery("Hausgeld 2022") {
