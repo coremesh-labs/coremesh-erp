@@ -29,7 +29,8 @@ import (
 //   - words: FTS5 über title_n, text_n (Wörter, Präfixsuche „umlauf*“).
 //   - tri:   FTS5 mit Trigrammen (Wortteile, „beschluss“ in „Umlaufbeschluss“).
 //   - meta:  Stand je Quelle (letzter Abgleich, Fehler).
-//   - chunk: Abschnitte der Einträge mit ihrem Vektor (seit Fassung 2, siehe vector.go);
+//   - chunk: Abschnitte der Einträge mit ihrem Vektor (seit Fassung 2, siehe vector.go und
+//     chunk.go; seq -1 = Abschnitt für das ganze Dokument, ver = Zerlegung);
 //     ändert sich Titel oder Text eines Eintrags, fallen seine Abschnitte weg und
 //     entstehen neu.
 //
@@ -63,7 +64,8 @@ var indexDDL = []string{
 		seq INTEGER NOT NULL,
 		text TEXT NOT NULL,
 		model TEXT NOT NULL DEFAULT '',
-		v BLOB)`,
+		v BLOB,
+		ver TEXT NOT NULL DEFAULT '')`,
 	`CREATE INDEX chunk_entry ON chunk (entry_id)`,
 	`CREATE INDEX chunk_model ON chunk (model)`,
 	`CREATE TRIGGER chunk_ad AFTER DELETE ON entry BEGIN DELETE FROM chunk WHERE entry_id = old.id; END`,
@@ -107,6 +109,16 @@ func openIndex(ctx context.Context, path string) (*index, error) {
 	var v string
 	_ = ix.db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'schema'`).Scan(&v)
 	if v == indexSchema {
+		// Spalte ver (Zerlegung der Abschnitte, seit 0.2.6) nachtragen – ohne die Datei
+		// neu aufzubauen; alte Abschnitte (ver '') werden nach und nach neu zerlegt.
+		var n int
+		_ = ix.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('chunk') WHERE name = 'ver'`).Scan(&n)
+		if n == 0 {
+			if _, err := ix.db.ExecContext(ctx, `ALTER TABLE chunk ADD COLUMN ver TEXT NOT NULL DEFAULT ''`); err != nil {
+				ix.db.Close()
+				return nil, fmt.Errorf("Suchindex %s: %w", path, err)
+			}
+		}
 		return ix, nil
 	}
 	// Neu anlegen: Datei löschen (auch -wal, -shm) und Aufbau einspielen.

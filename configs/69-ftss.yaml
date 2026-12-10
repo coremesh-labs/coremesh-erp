@@ -6,7 +6,7 @@
 # Seit 0.2.0 auch Vektoren (Suche nach Bedeutung) über das Modul Sprachmodell (70-llm.yaml).
 plugins:
   ftss:
-    version: 0.2.5
+    version: 0.2.6
     # Abgleich und Ereignisse im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -24,6 +24,10 @@ plugins:
           chunk_words: 200                 # Wörter je Abschnitt
           chunk_overlap: 40                # Überlappung der Abschnitte (Wörter)
           chunk_chars: 1500                # höchstens so viele Zeichen je Abschnitt (passt sicher ins Modell)
+          doc_chars: 3000                  # Abschnitt für das ganze Dokument: Titel + so viele Zeichen vom Anfang (negativ = keiner)
+          # abbreviations: "abs art bzw ca …"  # Abkürzungen mit Punkt, die kein Satzende sind (leer = deutsche Vorgabe)
+          # Abschnitte enden möglichst am Satzende und tragen die Überschriften (§, 1.2 …) davor; ändern sich
+          # chunk_*, doc_chars oder abbreviations, werden alle Einträge nach und nach neu zerlegt und gerechnet.
           min_similarity: 0.5              # so ähnlich (0–1) muss ein Abschnitt der Anfrage mindestens sein
           vector_hits: 50                  # Treffer nach Bedeutung höchstens
           # Fragen in natürlicher Sprache (seit 0.2.4): Suchbegriffe vom Chat-Modell des Moduls llm
