@@ -1426,6 +1426,7 @@ var (
 	// seedCommands: Befehle der Texterkennung (Programme laut allowed_programs).
 	seedCommands = []map[string]any{
 		row("code", "READ_TEXT", "name", "Textdatei lesen", "lines", "@read {in}", "content_types", "text/*", "result", "TEXT", "sort_order", 5),
+		row("code", "READ_MAIL", "name", "Mail lesen (.eml)", "lines", "@mail {in}", "content_types", "message/rfc822", "result", "TEXT", "sort_order", 6),
 		row("code", "PDFTEXT", "name", "Text-Ebene des PDF (pdftotext)", "lines", "pdftotext -layout {in} -", "content_types", "application/pdf",
 			"result", "TEXT", "sort_order", 10),
 		row("code", "OCR_PDF", "name", "Texterkennung PDF (ocrmypdf, Datei bleibt)", "lines", "ocrmypdf --skip-text -l {lang} {in} {work}/ocr.pdf\npdftotext -layout {work}/ocr.pdf -",
