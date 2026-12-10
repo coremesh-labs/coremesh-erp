@@ -16,11 +16,13 @@ retries="${FETCH_RETRIES:-5}"
 wait="${FETCH_WAIT:-5}"
 dest=cmd/plugins/llm/internal/llamacpp/bin
 
-# Nur Prozessor-Fassungen (klein; wählen die passende Variante AVX2/AVX-512 selbst).
+# Prozessor-Fassungen (wählen die passende Variante AVX2/AVX-512 selbst). Linux x64 mit
+# Vulkan: rechnet auf der Grafik, sofern vorhanden (Treiber mesa-vulkan-drivers), sonst auf
+# dem Prozessor – die Vulkan-Fassung enthält auch alle Prozessor-Varianten.
 # macOS arm64 rechnet über Metal auf der Grafik.
 asset() {
     case "$1-$2" in
-        linux-amd64) echo "ubuntu-x64.tar.gz" ;;
+        linux-amd64) echo "ubuntu-vulkan-x64.tar.gz" ;;
         linux-arm64) echo "ubuntu-arm64.tar.gz" ;;
         darwin-amd64) echo "macos-x64.tar.gz" ;;
         darwin-arm64) echo "macos-arm64.tar.gz" ;;
@@ -34,7 +36,8 @@ fetch() {
     local os=$1 arch=$2 a out tmp dir
     a=$(asset "$os" "$arch") || { echo "llama.cpp: keine Ausgabe für $os-$arch" >&2; return 0; }
     out="$dest/$os-$arch/llama.tar.gz"
-    if [ -s "$out" ] && [ -s "$out.version" ] && [ "$(cat "$out.version")" = "$version" ]; then
+    if [ -s "$out" ] && [ -s "$out.version" ] && [ "$(cat "$out.version")" = "$version" ] &&
+        [ "$(cat "$out.asset" 2>/dev/null)" = "$a" ]; then
         echo "llama.cpp $version für $os-$arch vorhanden"
         return 0
     fi
@@ -62,11 +65,17 @@ fetch() {
     # Server und Bibliotheken (mit Verweisen), keine weiteren Werkzeuge.
     (cd "$dir" && for f in llama-server llama-server.exe *.so *.so.* *.dylib *.dll LICENSE*; do
         [ -e "$f" ] || [ -L "$f" ] || continue
+        # Bibliotheken der übrigen Werkzeuge (bench, cli, quantize …) braucht der Server nicht.
+        case "$f" in
+            *server-impl*) ;;
+            *-impl.so | *-impl.dll | *-impl.dylib) continue ;;
+        esac
         cp -a "$f" "$tmp/keep/"
     done)
     mkdir -p "$dest/$os-$arch"
     tar -czf "$out" -C "$tmp/keep" .
     echo "$version" > "$out.version"
+    echo "$a" > "$out.asset"
     echo "llama.cpp $version für $os-$arch: $out ($(du -h "$out" | cut -f1))"
 }
 

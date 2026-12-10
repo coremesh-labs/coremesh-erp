@@ -166,6 +166,9 @@ func (r *runner) runOnce() error {
 			args = append(args, "--mmproj", mmproj)
 		}
 	}
+	if x.GPU == gpuOff {
+		args = append(args, "--device", "none", "-ngl", "0")
+	}
 	args = append(args, strings.Fields(x.Extra)...)
 
 	r.set(stStart, "")
@@ -208,7 +211,7 @@ func (r *runner) runOnce() error {
 		return nil
 	}
 	r.mu.Lock()
-	r.base, r.key, r.state, r.msg = base, key, stReady, ""
+	r.base, r.key, r.state, r.msg = base, key, stReady, r.m.deviceText(x)
 	r.mu.Unlock()
 	r.m.log.Info("Sprachmodell bereit", "model", x.Code, "pid", cmd.Process.Pid)
 
@@ -331,7 +334,14 @@ func serverEnv(dir string) []string {
 	env := []string{"LLAMA_ARG_NO_WEBUI=1"}
 	switch runtime.GOOS {
 	case "linux":
-		env = append(env, "LD_LIBRARY_PATH="+dir)
+		// Vulkan: übersetzte Shader im Arbeitsverzeichnis zwischenspeichern (schnellerer
+		// Start); bleibt bei neuer llama.cpp-Fassung erhalten (kein Verzeichnis mit .ok).
+		env = append(env, "LD_LIBRARY_PATH="+dir, "MESA_SHADER_CACHE_DIR="+filepath.Join(filepath.Dir(dir), "shader-cache"))
+		for _, k := range []string{"HOME", "XDG_RUNTIME_DIR"} {
+			if v := os.Getenv(k); v != "" {
+				env = append(env, k+"="+v)
+			}
+		}
 	case "darwin":
 		env = append(env, "DYLD_LIBRARY_PATH="+dir)
 	case "windows":
@@ -365,7 +375,65 @@ func (m *Module) ensureServer() (string, error) {
 	}
 	m.log.Info("llama.cpp ausgepackt", "version", llamacpp.Version(), "path", p)
 	m.server = p
+	m.devices = listDevices(p)
+	m.log.Info("llama.cpp: Grafik", "devices", strings.Join(m.devices, "; "))
 	return p, nil
+}
+
+// listDevices: Geräte, auf die llama.cpp rechnen kann (Grafik über Vulkan/Metal), ohne
+// den Prozessor. Leer = keine Grafik (oder kein Treiber) – dann rechnet der Prozessor.
+func listDevices(server string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, server, "--list-devices")
+	cmd.Dir = filepath.Dir(server)
+	cmd.Env = serverEnv(filepath.Dir(server))
+	prepareCmd(cmd)
+	out, _ := cmd.CombinedOutput()
+	return parseDevices(string(out))
+}
+
+// parseDevices liest die Ausgabe von --list-devices:
+//
+//	Available devices:
+//	  Vulkan0: AMD Radeon 780M Graphics (RADV PHOENIX) (7870 MiB, 7131 MiB free)
+func parseDevices(out string) []string {
+	var list []string
+	seen := false
+	for _, ln := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "Available devices") {
+			seen = true
+			continue
+		}
+		if !seen || t == "" || t == "(none)" {
+			continue
+		}
+		if i := strings.Index(t, ": "); i > 0 && !strings.Contains(t[:i], " ") {
+			name := t[i+2:]
+			if j := strings.Index(name, " ("); j > 0 {
+				name = name[:j]
+			}
+			list = append(list, name)
+		}
+	}
+	return list
+}
+
+// deviceText: Hinweis im Zustand eines bereiten Modells, worauf es rechnet.
+func (m *Module) deviceText(x model) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if x.GPU == gpuOff {
+		return "rechnet auf dem Prozessor (Einstellung)"
+	}
+	if len(m.devices) == 0 {
+		if m.cfg.ServerPath != "" {
+			return ""
+		}
+		return "rechnet auf dem Prozessor (keine Grafik erkannt)"
+	}
+	return "rechnet auf der Grafik: " + strings.Join(m.devices, ", ")
 }
 
 // --- Abgleich Katalog ↔ laufende Server -------------------------------------------------

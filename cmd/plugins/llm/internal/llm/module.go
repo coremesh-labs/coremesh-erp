@@ -76,6 +76,7 @@ type Module struct {
 	mu      sync.Mutex
 	runners map[string]*runner // je Modell
 	server  string             // Pfad des llama-server ("" = noch nicht ausgepackt)
+	devices []string           // Grafik, die llama.cpp erkennt (--list-devices), z. B. „AMD Radeon 780M Graphics“
 	srvErr  error
 	closed  bool
 }
@@ -228,6 +229,10 @@ table "llm__model" {
     type = text
     null = true
   }
+  column "gpu"          {
+    type = text
+    null = true
+  }
   column "license"      {
     type = text
     null = true
@@ -247,6 +252,16 @@ table "llm__model" {
 var purposes = []metamodel.Option{
 	{Value: purposeEmbed, Label: "Vektoren (Suche nach Bedeutung)"},
 	{Value: purposeChat, Label: "Antworten"},
+}
+
+const (
+	gpuAuto = "AUTO"
+	gpuOff  = "OFF"
+)
+
+var gpuModes = []metamodel.Option{
+	{Value: gpuAuto, Label: "Grafik, wenn vorhanden"},
+	{Value: gpuOff, Label: "nur Prozessor"},
 }
 
 var codeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,31}$`)
@@ -285,6 +300,8 @@ func (m *Module) modelEntity() *crud.Entity {
 				Help: "Nur für Vektoren: wie aus den Wortstücken ein Vektor wird (mean, cls, last). Qwen3-Embedding braucht last. Leer = Vorgabe des Modells."},
 			{Key: "query_prefix", Label: "Anweisung vor Suchanfragen", Type: tArea, Wide: true,
 				Help: "Nur für Vektoren: Text, der vor eine Suchanfrage gesetzt wird (nicht vor die Unterlagen). Manche Modelle (z. B. Qwen3-Embedding) finden damit besser."},
+			{Key: "gpu", Label: "Grafik", Type: tSel, Options: gpuModes,
+				Help: "Grafik, wenn vorhanden: das Modell rechnet auf der Grafik (Vulkan, z. B. die im Prozessor eingebaute Radeon), sonst auf dem Prozessor. Das ist meist schneller und hält den Prozessor für die übrige Anwendung frei. Nur Prozessor: wenn die Grafik Fehler macht oder für anderes gebraucht wird. Leer = Grafik, wenn vorhanden. Welche Grafik erkannt wurde, steht unter Zustand."},
 			{Key: "extra_args", Label: "Weitere Startparameter", Type: tText, Wide: true,
 				Help: "Weitere Parameter für llama-server, mit Leerzeichen getrennt, z. B. -ub 2048. Host, Port, Schlüssel und Modell setzt das Modul selbst."},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
@@ -296,7 +313,7 @@ func (m *Module) modelEntity() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "modell", Title: "Modell", Fields: []string{"code", "name", "purpose", "license", "sort_order", "is_active"}},
 			{Key: "datei", Title: "Datei", Fields: []string{"file_name", "url", "sha256", "size_mb", "mmproj_file", "mmproj_url", "mmproj_sha256"}},
-			{Key: "betrieb", Title: "Betrieb", Fields: []string{"ctx_size", "threads", "parallel", "pooling", "query_prefix", "extra_args"}},
+			{Key: "betrieb", Title: "Betrieb", Fields: []string{"ctx_size", "threads", "parallel", "pooling", "query_prefix", "gpu", "extra_args"}},
 			{Key: "zustand", Title: "Zustand", Fields: []string{"state", "state_text"}},
 		},
 		Actions: []crud.Action{
@@ -306,6 +323,9 @@ func (m *Module) modelEntity() *crud.Entity {
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
 			if !codeRe.MatchString(crud.Str(rec["code"])) {
 				return fmt.Errorf("%w: Schlüssel %q: Großbuchstaben, Ziffern und _", sdk.ErrInvalidArgument, rec["code"])
+			}
+			if g := crud.Str(rec["gpu"]); g != "" && g != gpuAuto && g != gpuOff {
+				return fmt.Errorf("%w: Grafik %q unbekannt", sdk.ErrInvalidArgument, g)
 			}
 			if p := crud.Str(rec["purpose"]); p != purposeEmbed && p != purposeChat {
 				return fmt.Errorf("%w: Zweck %q unbekannt", sdk.ErrInvalidArgument, p)
@@ -355,7 +375,7 @@ var seedModels = sdk.SchemaSeed{Table: "llm__model", Rows: []map[string]any{
 	{"code": "QWEN3_EMBED_06B", "name": "Qwen3-Embedding 0.6B", "purpose": purposeEmbed, "file_name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
 		"url":    "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf",
 		"sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439", "size_mb": 610, "license": "Apache-2.0",
-		"ctx_size": 8192, "parallel": 2, "pooling": "last", "extra_args": "-ub 8192 -b 8192",
+		"ctx_size": 8192, "parallel": 2, "pooling": "last", "extra_args": "-ub 8192 -b 8192", "gpu": gpuAuto,
 		"query_prefix": "Instruct: Given a search query, retrieve relevant passages that answer the query\nQuery: ",
 		"sort_order":   10, "is_active": true},
 	{"code": "QWEN35_4B", "name": "Qwen3.5 4B", "purpose": purposeChat, "file_name": "Qwen3.5-4B-Q4_K_M.gguf",
@@ -363,26 +383,27 @@ var seedModels = sdk.SchemaSeed{Table: "llm__model", Rows: []map[string]any{
 		"sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "size_mb": 3256, "license": "Apache-2.0",
 		"mmproj_file": "mmproj-Qwen3.5-4B-F16.gguf", "mmproj_url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
 		"mmproj_sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
-		"ctx_size":      8192, "parallel": 1, "sort_order": 20, "is_active": true},
+		"ctx_size":      8192, "parallel": 1, "sort_order": 20, "is_active": true, "gpu": gpuAuto},
 }}
 
 // model: ein Eintrag des Katalogs.
 type model struct {
 	Code, Name, Purpose, URL, SHA, File, Pooling, Prefix, Extra string
 	MMFile, MMURL, MMSHA                                        string // Bilddatei (mmproj)
+	GPU                                                         string // AUTO (auch leer) oder OFF
 	Ctx, Threads, Parallel                                      int
 	Active                                                      bool
 }
 
 // key: alles, was einen Neustart des Servers verlangt.
 func (x model) key() string {
-	return strings.Join([]string{x.Purpose, x.URL, x.SHA, x.File, x.Pooling, x.Extra, x.MMFile, x.MMURL, x.MMSHA,
+	return strings.Join([]string{x.Purpose, x.URL, x.SHA, x.File, x.Pooling, x.Extra, x.MMFile, x.MMURL, x.MMSHA, x.GPU,
 		fmt.Sprint(x.Ctx, " ", x.Threads, " ", x.Parallel)}, "\x00")
 }
 
 func (m *Module) models(ctx context.Context) ([]model, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, purpose, url, sha256, file_name, pooling, query_prefix, extra_args,
-		ctx_size, threads, parallel, is_active, mmproj_file, mmproj_url, mmproj_sha256 FROM llm__model ORDER BY sort_order, code`)
+		ctx_size, threads, parallel, is_active, mmproj_file, mmproj_url, mmproj_sha256, gpu FROM llm__model ORDER BY sort_order, code`)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +412,10 @@ func (m *Module) models(ctx context.Context) ([]model, error) {
 		x := model{Code: crud.Str(r[0]), Name: crud.Str(r[1]), Purpose: crud.Str(r[2]), URL: crud.Str(r[3]),
 			SHA: strings.ToLower(strings.TrimSpace(crud.Str(r[4]))), File: crud.Str(r[5]), Pooling: crud.Str(r[6]),
 			Prefix: crud.Str(r[7]), Extra: crud.Str(r[8]), Ctx: toInt(r[9]), Threads: toInt(r[10]), Parallel: toInt(r[11]),
-			Active: toBool(r[12]), MMFile: crud.Str(r[13]), MMURL: crud.Str(r[14]), MMSHA: strings.ToLower(strings.TrimSpace(crud.Str(r[15])))}
+			Active: toBool(r[12]), MMFile: crud.Str(r[13]), MMURL: crud.Str(r[14]), MMSHA: strings.ToLower(strings.TrimSpace(crud.Str(r[15]))), GPU: crud.Str(r[16])}
+		if x.GPU != gpuOff {
+			x.GPU = gpuAuto
+		}
 		if x.Ctx <= 0 {
 			x.Ctx = 8192
 		}
