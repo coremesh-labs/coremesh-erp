@@ -34,6 +34,7 @@ type testHost struct {
 	reads  int  // Aufrufe von Doc.get
 	noLlm  bool // Modul Sprachmodell fehlt
 	embeds int  // Aufrufe von Llm.embed
+	chats  int  // Aufrufe von Llm.chat
 }
 
 // fakeVector: Vektor aus den Wörtern (je Wort eine Stelle; gleichbedeutende Wörter
@@ -98,6 +99,13 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		out := maps.Clone(d)
 		out["_labels"] = map[string]any{"partner": "Hexenküche, Valentin"}
 		return sdk.Response{Payload: out}, nil
+	case "Llm.chat":
+		if h.noLlm {
+			return sdk.Response{}, fmt.Errorf("%w: Llm.chat", sdk.ErrUnimplemented)
+		}
+		h.chats++
+		return sdk.Response{Payload: map[string]any{"model": "FAKE", "text": "{}",
+			"result": map[string]any{"begriffe": []any{"Gretchen", "Miteinander"}, "synonyme": []any{"gemeinsam"}}}}, nil
 	case "Llm.embed":
 		if h.noLlm {
 			return sdk.Response{}, fmt.Errorf("%w: Llm.embed", sdk.ErrUnimplemented)
@@ -594,5 +602,42 @@ func TestStopWords(t *testing.T) {
 	}
 	if got := terms(`"wer die Heizung"`); !slices.Equal(got, []string{"wer die heizung"}) {
 		t.Errorf("Wortfolge: %q", got)
+	}
+}
+
+func TestRewriteAndSomeTerms(t *testing.T) {
+	e := setup(t)
+	e.doc("d1", "2000", "Brief von Gretchen", "Ein gutes Miteinander ist uns wichtig.", "2026-11-06")
+	e.doc("d2", "2000", "Einladung", "Tagesordnung der Versammlung", "2026-03-01")
+	e.sync()
+	q := "Mails in denen Gretchen auf das Miteinander eingeht"
+	got, first := e.search(q)
+	if len(got) == 0 || got[0] != "Brief von Gretchen" {
+		t.Fatalf("mit Sprachmodell: %v", got)
+	}
+	if !strings.Contains(fmt.Sprint(first["excerpt"]), "«Miteinander»") {
+		t.Errorf("Auszug: %v", first["excerpt"])
+	}
+	n := e.h.chats
+	e.search(q) // gemerkt
+	if e.h.chats != n || n != 1 {
+		t.Errorf("Aufrufe Llm.chat: %d → %d", n, e.h.chats)
+	}
+	// Kurze Suche: kein Sprachmodell.
+	e.search("Gretchen Miteinander")
+	if e.h.chats != n {
+		t.Error("kurze Suche fragt das Sprachmodell")
+	}
+	// Ohne Sprachmodell: Treffer mit einigen der Wörter.
+	e.h.noLlm = true
+	e.m.rw.mu.Lock()
+	e.m.rw.cache = nil
+	e.m.rw.mu.Unlock()
+	if got, _ := e.search("Briefe in denen Gretchen das Miteinander lobt"); len(got) == 0 || got[0] != "Brief von Gretchen" {
+		t.Errorf("ohne Sprachmodell: %v", got)
+	}
+	// Genaue Suche: alle Begriffe nötig.
+	if got, _ := e.search("+Gretchen +Versammlung"); len(got) != 0 {
+		t.Errorf("genaue Suche: %v", got)
 	}
 }
