@@ -4,7 +4,7 @@
 # nach models_dir (einmalig, mit Prüfsumme; bleiben bei Updates erhalten).
 plugins:
   llm:
-    version: 0.1.1
+    version: 0.1.2
     # Katalog lesen und Server betreuen im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:

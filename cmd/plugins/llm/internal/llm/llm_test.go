@@ -313,3 +313,13 @@ func alive(pid int) bool {
 	f := strings.Fields(string(b))
 	return len(f) > 2 && f[2] != "Z"
 }
+
+func TestParseDevices(t *testing.T) {
+	out := "load_backend: loaded Vulkan backend\nAvailable devices:\n  Vulkan0: AMD Radeon 780M Graphics (RADV PHOENIX) (7870 MiB, 7131 MiB free)\n"
+	if got := parseDevices(out); len(got) != 1 || got[0] != "AMD Radeon 780M Graphics" {
+		t.Fatalf("Geräte: %q", got)
+	}
+	if got := parseDevices("Available devices:\n  (none)\n"); len(got) != 0 {
+		t.Fatalf("ohne Grafik: %q", got)
+	}
+}
