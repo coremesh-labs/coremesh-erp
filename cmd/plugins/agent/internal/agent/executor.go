@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -78,6 +79,8 @@ Werkzeuge (Feld aktion):
 - lesen: object = "FtssEntry", id = die ftss-Nummer eines Suchtreffers. Liefert den Text der Unterlage.
 - fertig: Schritt abschließen mit status (GEFUNDEN, NICHT_GEFUNDEN oder UNKLAR), kurzfassung (2–4 Sätze: was gefunden wurde, mit Datum, Betrag, Nummer), fundstellen (object, id, titel – nur aus den Werkzeugergebnissen) und werte (z. B. Datum, Betrag, Vertragsnummer).
 
+Schreibe das JSON knapp in einer Zeile, ohne Einrückung. Bei Werkzeugaufrufen bleiben status, kurzfassung, fundstellen und werte leer. Rufe dasselbe Werkzeug nicht zweimal mit denselben Angaben auf – das Ergebnis steht schon oben.
+
 Regeln: Erfinde nichts – nur, was in den Werkzeugergebnissen steht. Nenne als Fundstelle object und id genau so, wie sie im Ergebnis stehen. Felder, die du nicht brauchst, leer lassen ("" bzw. []). Wenn du nach wenigen Versuchen nichts findest: fertig mit NICHT_GEFUNDEN.`
 
 // executeStep: ein Schritt des Planers mit dem lokalen Modell.
@@ -101,6 +104,8 @@ func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goa
 	}
 	task += "\n\nHeute ist " + time.Now().Format("02.01.2006") + "."
 	msgs := []map[string]any{{"role": "user", "content": task}}
+	done := map[string]bool{} // Werkzeugaufrufe dieses Schritts
+	badJSON := 0
 	for round := 0; ; round++ {
 		if ctx.Err() != nil {
 			res.Status, res.Summary = "FEHLER", "abgebrochen"
@@ -111,8 +116,15 @@ func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goa
 			msgs = append(msgs, map[string]any{"role": "user", "content": "Keine weiteren Werkzeuge. Antworte jetzt mit aktion=fertig und dem, was du hast."})
 		}
 		t0 := time.Now()
-		turn, raw, tokens, err := m.localJSON(ctx, r, sys.String(), msgs, executorSchema, 700)
+		turn, raw, tokens, err := m.localJSON(ctx, r, sys.String(), msgs, executorSchema, 1500)
 		r.local += tokens
+		if errors.Is(err, errNotJSON) && badJSON == 0 && !last {
+			// zu lang oder unvollständig: einmal knapper verlangen
+			badJSON++
+			m.logStep(ctx, r, step{Actor: actorExecutor, Kind: "WIEDERHOLEN", Domain: domName, Title: "Antwort kein JSON – knapper verlangt", Output: err.Error(), In: tokens, Dur: time.Since(t0)})
+			msgs = append(msgs, map[string]any{"role": "user", "content": "Deine Antwort war kein vollständiges JSON. Antworte knapp in einer Zeile."})
+			continue
+		}
 		if err != nil {
 			m.logStep(ctx, r, step{Actor: actorExecutor, Kind: "FEHLER", Domain: domName, Title: goal, Output: err.Error(), Dur: time.Since(t0)})
 			res.Status, res.Summary = "FEHLER", "lokales Modell: "+err.Error()
@@ -131,11 +143,18 @@ func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goa
 				Input: goal, Output: raw, In: tokens, Dur: time.Since(t0)})
 			return res
 		}
-		// Werkzeug ausführen
+		// Werkzeug ausführen – derselbe Aufruf ein zweites Mal nicht
 		res.Calls++
-		obs, terr := m.runTool(ctx, w, dom, tt)
-		if terr != nil {
-			obs = "Fehler: " + terr.Error()
+		key := strings.ToLower(strings.Join([]string{tt.Action, tt.Object, tt.ID, strings.TrimSpace(tt.Text)}, "|"))
+		var obs string
+		if done[key] {
+			obs = "Dieses Ergebnis hast du schon (siehe oben). Nimm ein anderes Werkzeug oder schließe mit aktion=fertig ab."
+		} else {
+			done[key] = true
+			var terr error
+			if obs, terr = m.runTool(ctx, w, dom, tt); terr != nil {
+				obs = "Fehler: " + terr.Error()
+			}
 		}
 		res.Evidence = append(res.Evidence, clip(obs, 1500))
 		m.logStep(ctx, r, step{Actor: actorExecutor, Kind: strings.ToUpper(tt.Action), Domain: domName,
@@ -167,7 +186,20 @@ func (m *Module) localJSON(ctx context.Context, r *run, system string, msgs []ma
 	if r.P.Executor != "" {
 		in["model"] = r.P.Executor
 	}
-	resp, err := m.services.Call(ctx, llmObject, "chat", in)
+	// Startet das Modell gerade neu (z. B. nach Speichermangel), kurz warten und wiederholen.
+	var resp sdk.Response
+	var err error
+	for try := 0; ; try++ {
+		resp, err = m.services.Call(ctx, llmObject, "chat", in)
+		if err == nil || try >= len(localRetry) || !errors.Is(err, sdk.ErrUnavailable) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, "", 0, err
+		case <-time.After(localRetry[try]):
+		}
+	}
 	if err != nil {
 		return nil, "", 0, err
 	}
@@ -183,11 +215,16 @@ func (m *Module) localJSON(ctx context.Context, r *run, system string, msgs []ma
 	tokens := int64(toInt(out.Usage["prompt_tokens"]) + toInt(out.Usage["completion_tokens"]))
 	raw := strings.TrimSpace(out.Text)
 	if out.Result == nil {
-		return nil, raw, tokens, fmt.Errorf("Antwort ist kein JSON (%s): %s", firstOf(out.Finish, "?"), clip(raw, 200))
+		return nil, raw, tokens, fmt.Errorf("%w (%s): %s", errNotJSON, firstOf(out.Finish, "?"), clip(raw, 200))
 	}
 	b, _ := json.Marshal(out.Result)
 	return b, raw, tokens, nil
 }
+
+var errNotJSON = errors.New("Antwort ist kein JSON")
+
+// localRetry: Wartezeiten, wenn das lokale Modell nicht bereit ist (Tests: kürzer).
+var localRetry = []time.Duration{15 * time.Second, 30 * time.Second}
 
 // stepInputs: Ergebnisse früherer Schritte als Eingabe des nächsten (bleibt im Haus).
 func stepInputs(rs []*stepResult) string {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ariga.io/atlas/sql/schema"
 	"ariga.io/atlas/sql/sqlite"
@@ -116,6 +117,7 @@ func setup(t *testing.T, settings map[string]any) *env {
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
 	h := &testHost{db: db, deny: map[string]bool{}}
+	localRetry = []time.Duration{time.Millisecond}
 	mod := New()
 	p := module.NewPlugin(module.Info{Name: Name, Version: "test"}, mod)
 	if err := p.Err(); err != nil {
@@ -212,6 +214,8 @@ func (h *testHost) fake(call string, p map[string]any) (sdk.Response, bool, erro
 			map[string]any{"name": "dms", "title": "Dokumente", "description": "Ablage der Unterlagen", "available": true,
 				"objects": []any{map[string]any{"object": "DmsDocument", "title": "Dokumente", "available": true},
 					map[string]any{"object": "DmsFolder", "title": "Ablagen", "available": true, "menu": "settings"}}},
+			map[string]any{"name": "process", "title": "Vorgänge", "available": true,
+				"objects": []any{map[string]any{"object": "Process", "title": "Vorgänge", "available": true}}},
 			map[string]any{"name": "iam", "title": "Benutzer", "available": true,
 				"objects": []any{map[string]any{"object": "User", "title": "Benutzer", "available": true}}},
 			map[string]any{"name": "ftss", "title": "Suche", "available": true,

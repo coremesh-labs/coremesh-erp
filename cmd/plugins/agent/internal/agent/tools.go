@@ -118,7 +118,13 @@ func (w *world) allowed(dom *domain, object string) error {
 	if dom == nil || !slices.ContainsFunc(dom.Objects, func(o domainObject) bool { return o.Object == object }) {
 		mod := w.moduleOf[object]
 		if mod == "" {
-			return fmt.Errorf("Object %q gibt es nicht", object)
+			var names []string
+			if dom != nil {
+				for _, o := range dom.Objects {
+					names = append(names, o.Object)
+				}
+			}
+			return fmt.Errorf("Object %q gibt es nicht – in diesem Modul: %s", object, firstOf(strings.Join(names, ", "), "nur suchen"))
 		}
 		return fmt.Errorf("Object %s gehört zum Modul %s, dieser Schritt arbeitet im Modul %s", object, mod, nameOf(dom))
 	}

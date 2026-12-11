@@ -178,3 +178,35 @@ func TestPlannerDown(t *testing.T) {
 		t.Errorf("Lauf: %v", r)
 	}
 }
+
+// 0.1.1: derselbe Werkzeugaufruf läuft nur einmal; eine abgeschnittene Antwort wird einmal
+// knapper verlangt; Verweise mit „|“ in der Nummer werden erkannt.
+func TestExecutorGuards(t *testing.T) {
+	e := setup(t, nil)
+	e.h.planner = []string{
+		`{"ergebnis_art":"ANTWORT","spalten":[],"schritte":[{"modul":"dms","ziel":"Finde das Schreiben"}],"abschluss":"RUECKFRAGE","aufbereitung":"","antwort":"","offen":""}`,
+		`{"ergebnis_art":"ANTWORT","spalten":[],"schritte":[],"abschluss":"ERGEBNIS","aufbereitung":"","antwort":"Siehe DmsDocument/2000|D7 und Process/2000|AF-2026-0004.","offen":""}`,
+	}
+	show := `{"aktion":"anzeigen","object":"DmsDocument","id":"D7","text":"","status":"","kurzfassung":"","fundstellen":[],"werte":[]}`
+	e.h.local = []string{
+		show, show, // zweimal dasselbe
+		`{"aktion":"fertig", "fundstellen": [`, // abgeschnitten
+		`{"aktion":"fertig","object":"","id":"","text":"","status":"GEFUNDEN","kurzfassung":"gefunden","fundstellen":[{"object":"DmsDocument","id":"D7","titel":"x"}],"werte":[]}`,
+	}
+	id := e.must(runObject, "ask", map[string]any{"data": map[string]any{"ask_question": "x"}})["id"]
+	r := e.run(id)
+	if r["status"] != stDone {
+		t.Fatalf("Lauf: %v", r)
+	}
+	if n := len(e.h.find("DmsDocument", "get")); n != 1 {
+		t.Errorf("anzeigen %d-mal ausgeführt", n)
+	}
+	if k := e.rows(`SELECT count(*) FROM agent__step WHERE run = ? AND kind = 'WIEDERHOLEN'`, id); k[0][0] != int64(1) {
+		t.Errorf("Wiederholung: %v", k)
+	}
+	src := e.rows(`SELECT entry_id FROM agent__source WHERE run = ? ORDER BY line_no`, id)
+	if len(src) != 3 || src[2][0] != "2000|AF-2026-0004" {
+		t.Errorf("Verweise: %v", src)
+	}
+	mustContain(t, fmt.Sprint(r["answer"]), "[2]", "[3]")
+}
