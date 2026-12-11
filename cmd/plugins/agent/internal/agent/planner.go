@@ -25,6 +25,8 @@ type plan struct {
 	Prepare string     `json:"aufbereitung"`
 	Answer  string     `json:"antwort"`
 	Missing string     `json:"offen"`
+	// Proposals: Änderungen, die die Person bestätigt (ergebnis_art VORSCHLAG).
+	Proposals []proposalIn `json:"vorschlaege"`
 }
 
 type planStep struct {
@@ -40,7 +42,7 @@ const (
 var planSchema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
-		"ergebnis_art": map[string]any{"type": "string", "enum": []string{kindAnswer, kindSources, kindTable}},
+		"ergebnis_art": map[string]any{"type": "string", "enum": []string{kindAnswer, kindSources, kindTable, kindPropose}},
 		"spalten":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		"schritte": map[string]any{"type": "array", "items": map[string]any{"type": "object",
 			"properties": map[string]any{"modul": map[string]any{"type": "string"}, "ziel": map[string]any{"type": "string"}},
@@ -49,8 +51,9 @@ var planSchema = map[string]any{
 		"aufbereitung": map[string]any{"type": "string"},
 		"antwort":      map[string]any{"type": "string"},
 		"offen":        map[string]any{"type": "string"},
+		"vorschlaege":  proposalSchema,
 	},
-	"required":             []string{"ergebnis_art", "spalten", "schritte", "abschluss", "aufbereitung", "antwort", "offen"},
+	"required":             []string{"ergebnis_art", "spalten", "schritte", "abschluss", "aufbereitung", "antwort", "offen", "vorschlaege"},
 	"additionalProperties": false,
 }
 
@@ -59,16 +62,22 @@ const plannerRules = `Du planst in CoreMesh – einer Software für eine Hausver
 Ein kleines lokales Sprachmodell führt deine Schritte aus. Jeder Schritt arbeitet in genau einem Modul (Feld modul, Name aus der Liste unten) und hat ein Ziel in einem klaren Satz mit allen nötigen Angaben (Namen, Zeiträume, Nummern, Suchbegriffe). Werkzeuge des Ausführers: suchen (alle Unterlagen nach Wörtern und Bedeutung), liste und anzeigen (Einträge der Objects des Moduls), lesen (Text eines Suchtreffers). Ergebnisse früherer Schritte bekommt der nächste Schritt mit. Halte Schritte klein: ein Schritt findet eine Sache.
 
 Antworte immer mit JSON:
-- ergebnis_art: ANTWORT (Text mit Fundstellen), FUNDSTELLEN (Liste von Unterlagen) oder TABELLE (dann spalten festlegen, sonst []).
+- ergebnis_art: ANTWORT (Text mit Fundstellen), FUNDSTELLEN (Liste von Unterlagen), TABELLE (dann spalten festlegen, sonst []) oder VORSCHLAG (Änderungen, siehe unten).
 - schritte: die Schritte dieser Etappe (leer, wenn du die Antwort selbst schreibst).
 - abschluss: RUECKFRAGE, wenn du die Ergebnisse sehen musst, um weiterzuplanen oder die Antwort selbst zu formulieren; ERGEBNIS, wenn die Schritte reichen – dann stellt das lokale Modell die Antwort aus den Daten zusammen (die Daten verlassen das Haus nicht).
 - aufbereitung: bei RUECKFRAGE kurz, worauf es dir ankommt; sonst "".
 - antwort: nur nach einer Rückfrage, wenn du die Antwort selbst schreibst (Markdown, kurz, jede Aussage mit Fundstelle in der Form [Titel](object/id)); sonst "".
 - offen: was sich nicht klären ließ; sonst "".
+- vorschlaege: nur bei VORSCHLAG, sonst [].
 
 Im Gespräch: Bezieht sich die neue Nachricht auf das bisherige Gespräch (z. B. „Und bis wann?“), nutze es. Steht die Antwort schon in den bisherigen Antworten und Fundstellen, schreibe sie gleich selbst (schritte leer, antwort gesetzt, Fundstellen aus dem Gespräch).
 
-Ohne Fundstelle keine Aussage; erfinde nichts. Ändern kann der Agent nichts – nur lesen. Antworte auf Deutsch.`
+Ändern: Der Agent ändert nie selbst. Er darf nur vorschlagen, was unten unter „Änderbar“ steht; die Person sieht den Vorschlag, kann die Werte ändern und führt ihn aus. Soll etwas geändert werden:
+1. Mit Schritten den Datensatz finden und seine jetzigen Werte lesen lassen (abschluss RUECKFRAGE).
+2. Dann ergebnis_art VORSCHLAG, schritte [], abschluss ERGEBNIS, antwort = ein bis zwei Sätze, was du vorschlägst und warum, mit Fundstelle; vorschlaege = je Datensatz: object, id (genau wie in der Fundstelle, z. B. 2000|AF-2026-0004), felder [{feld, wert}] mit Feldschlüssel und Wert wie unter „Änderbar“ (Auswahl: der Schlüssel; Datum JJJJ-MM-TT), begruendung (kurz, mit Bezug auf die Unterlagen).
+Gibt es mehrere passende Werte (z. B. verschiedene Arten von „wartet“), wähle den passendsten und begründe ihn. Schlage Angaben, die laut Hinweis zum Feld dazu Pflicht sind, mit vor (z. B. „wartet auf“, Wiedervorlage). Ist nichts freigegeben oder nichts zu ändern, sage es in antwort.
+
+Ohne Fundstelle keine Aussage; erfinde nichts. Antworte auf Deutsch.`
 
 func (m *Module) plannerSystem(r *run, w *world) string {
 	var b strings.Builder
@@ -88,6 +97,7 @@ func (m *Module) plannerSystem(r *run, w *world) string {
 		}
 		b.WriteString("\n")
 	}
+	b.WriteString(plannerChanges(w))
 	if s := strings.TrimSpace(r.P.System); s != "" {
 		b.WriteString("\nHinweise dieser Installation:\n" + s + "\n")
 	}
@@ -130,10 +140,30 @@ func (m *Module) plannerFlow(ctx context.Context, r *run) (*result, error) {
 			r.Kind = p.Kind
 		}
 		msgs = append(msgs, map[string]any{"role": "assistant", "content": raw})
-		if strings.TrimSpace(p.Answer) != "" && len(p.Steps) == 0 { // Planer schreibt die Antwort selbst
+		if (strings.TrimSpace(p.Answer) != "" || len(p.Proposals) > 0) && len(p.Steps) == 0 { // Planer schreibt die Antwort selbst
 			res := &result{Kind: r.Kind, Text: p.Answer, Columns: p.Columns, Missing: p.Missing}
+			if len(p.Proposals) > 0 {
+				props, errs := m.checkProposals(ctx, r, w, p.Proposals)
+				m.logStep(ctx, r, step{Actor: actorSystem, Kind: kindPropose, Title: fmt.Sprintf("%d Vorschläge geprüft, %d gehen nicht", len(props)+len(errs), len(errs)),
+					Output: firstOf(strings.Join(errs, "\n"), "in Ordnung")})
+				if len(errs) > 0 && r.stage < r.P.MaxStages {
+					// einmal nachbessern lassen
+					msgs = append(msgs, map[string]any{"role": "user", "content": "Der Vorschlag geht so nicht:\n- " + strings.Join(errs, "\n- ") +
+						"\nKorrigiere ihn (oder erkläre in antwort, warum es nicht geht)."})
+					continue
+				}
+				r.notes = append(r.notes, errs...)
+				r.proposals = props
+				res.Kind = kindPropose
+				if strings.TrimSpace(res.Text) == "" {
+					res.Text = "Mein Vorschlag – bitte prüfen und bestätigen."
+				}
+			}
 			m.checkResult(r, w, res)
 			return res, nil
+		}
+		if p.Kind == kindPropose && len(p.Steps) > 0 {
+			p.Close = closeAsk // vorschlagen kann nur der Planer: Ergebnisse zurück an ihn
 		}
 		// Etappe abarbeiten
 		var stage []*stepResult

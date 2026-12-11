@@ -63,19 +63,20 @@ func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error)
 
 // run: Zustand eines Laufs.
 type run struct {
-	ID       int64
-	P        *profile
-	Question string
-	Kind     string
-	start    time.Time
-	line     int
-	stage    int
-	in, out  int64 // Token des Planers
-	local    int64 // Token des lokalen Modells
-	cost     float64
-	sources  []source
-	notes    []string
-	objects  map[string]bool // bekannte Objects (Verweise im Text erkennen)
+	ID        int64
+	P         *profile
+	Question  string
+	Kind      string
+	start     time.Time
+	line      int
+	stage     int
+	in, out   int64 // Token des Planers
+	local     int64 // Token des lokalen Modells
+	cost      float64
+	sources   []source
+	notes     []string
+	proposals []proposal      // geprüfte Vorschläge (Gespräch: je eine Nachricht)
+	objects   map[string]bool // bekannte Objects (Verweise im Text erkennen)
 
 	// Gespräch (seit 0.2.0): Runde eines Gesprächs, fragende Person, bisheriger Verlauf
 	// für den Planer und die Fundstellen früherer Antworten (gelten als nachgewiesen).

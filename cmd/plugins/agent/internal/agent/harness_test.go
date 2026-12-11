@@ -233,6 +233,33 @@ func (h *testHost) fake(call string, p map[string]any) (sdk.Response, bool, erro
 		return ok(map[string]any{"items": []any{map[string]any{"_id": "D7", "_label": "Schreiben SISKA", "title": "Schreiben SISKA", "iban": "DE00 1234"}}})
 	case "DmsDocument.get":
 		return ok(map[string]any{"_id": "D7", "_label": "Schreiben SISKA", "title": "Schreiben SISKA", "iban": "DE00 1234", "doc_date": "2025-09-02"})
+	case "Catalog.GetDefinition":
+		if p["object"] == "Process" {
+			return ok(map[string]any{"available": true, "definition": map[string]any{"name": "Process", "title": "Vorgänge", "fields": []any{
+				map[string]any{"key": "status", "label": "Status", "type": "text", "editable": true,
+					"lookup": map[string]any{"object": "ProcessStatus", "value_field": "code", "label_fields": []any{"name"}}},
+				map[string]any{"key": "waiting_for", "label": "Wartet auf", "type": "text", "editable": true, "help": "Pflicht bei „wartet …“"},
+				map[string]any{"key": "follow_up", "label": "Wiedervorlage", "type": "date", "editable": true},
+				map[string]any{"key": "subject", "label": "Betreff", "type": "text", "editable": true},
+				map[string]any{"key": "iban", "label": "IBAN", "type": "text", "editable": true},
+			}}})
+		}
+	case "ProcessStatus.list":
+		return ok(map[string]any{"items": []any{
+			map[string]any{"code": "NEW", "name": "neu"}, map[string]any{"code": "WAIT_PARTNER", "name": "wartet auf Rückmeldung"},
+			map[string]any{"code": "WAIT_CRAFT", "name": "wartet auf Handwerker"}, map[string]any{"code": "NEW", "name": "neu"},
+		}})
+	case "Process.get":
+		if p["id"] != "2000|AF-2026-0004" {
+			return sdk.Response{}, true, fmt.Errorf("%w: Vorgang %v", sdk.ErrNotFound, p["id"])
+		}
+		return ok(map[string]any{"_id": "2000|AF-2026-0004", "_label": "AF-2026-0004 · Umstellung auf E-Rechnung", "status": "NEW", "follow_up": "2026-12-04"})
+	case "Process.update":
+		d, _ := p["data"].(map[string]any)
+		if strings.HasPrefix(fmt.Sprint(d["status"]), "WAIT") && fmt.Sprint(d["waiting_for"]) == "" {
+			return sdk.Response{}, true, fmt.Errorf("%w: wartet ohne „wartet auf“", sdk.ErrInvalidArgument)
+		}
+		return ok(map[string]any{"_id": p["id"]})
 	case "Llm.chat":
 		if len(h.local) == 0 {
 			return sdk.Response{}, true, fmt.Errorf("%w: keine Antwort mehr", sdk.ErrUnavailable)
