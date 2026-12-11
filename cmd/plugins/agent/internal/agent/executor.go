@@ -135,9 +135,9 @@ func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goa
 		if tt.Action == "fertig" || tt.Action == "" || last {
 			res.Status, res.Summary, res.Values = firstOf(tt.Status, "UNKLAR"), tt.Summary, tt.Values
 			for _, s := range tt.Sources {
-				title, ok := w.wasSeen(s.Object, s.ID)
-				res.Sources = append(res.Sources, stepSrc{Object: s.Object, ID: s.ID, Title: firstOf(s.Title, title)})
-				r.addSource(source{Object: s.Object, ID: s.ID, Title: firstOf(title, s.Title), Note: clip(goal, 200), Checked: ok})
+				obj, id, title, ok := w.resolve(s.Object, s.ID)
+				res.Sources = append(res.Sources, stepSrc{Object: obj, ID: id, Title: firstOf(s.Title, title)})
+				r.addSource(source{Object: obj, ID: id, Title: firstOf(title, s.Title), Note: clip(goal, 200), Checked: ok})
 			}
 			m.logStep(ctx, r, step{Actor: actorExecutor, Kind: "FERTIG", Domain: domName, Title: res.Status + ": " + clip(res.Summary, 200),
 				Input: goal, Output: raw, In: tokens, Dur: time.Since(t0)})

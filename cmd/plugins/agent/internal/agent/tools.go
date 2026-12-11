@@ -30,13 +30,14 @@ type world struct {
 	moduleOf map[string]string // Object → Modul
 	blocked  []ruleRow
 	hidden   map[string]bool
-	seen     map[string]string // „Object/id“ → Titel: kam in einem Werkzeugergebnis vor
+	seen     map[string]string    // „Object/id“ → Titel: kam in einem Werkzeugergebnis vor
+	ftss     map[string][2]string // Nummer des Suchtreffers → Object, id des Datensatzes
 }
 
 type ruleRow struct{ Module, Object string }
 
 func (m *Module) loadWorld(ctx context.Context, p *profile) (*world, error) {
-	w := &world{moduleOf: map[string]string{}, hidden: map[string]bool{}, seen: map[string]string{}}
+	w := &world{moduleOf: map[string]string{}, hidden: map[string]bool{}, seen: map[string]string{}, ftss: map[string][2]string{}}
 	res, err := m.db.Query(ctx, `SELECT module, object, effect, hidden_fields FROM agent__rule WHERE is_active = ?`, true)
 	if err != nil {
 		return nil, err
@@ -168,6 +169,9 @@ func (m *Module) toolSearch(ctx context.Context, w *world, text string, limit in
 		hits = append(hits, h)
 		w.see(h.Object, h.ID, h.Title)
 		w.see(ftssObject, h.Ftss, h.Title)
+		if h.Ftss != "" && h.Object != "" && h.ID != "" {
+			w.ftss[h.Ftss] = [2]string{h.Object, h.ID}
+		}
 		fmt.Fprintf(&b, "- object=%s id=%s ftss=%s | %s | %s | %s\n", h.Object, h.ID, h.Ftss, h.Title, h.Date, clip(h.Excerpt, 200))
 	}
 	if len(hits) == 0 {
@@ -295,6 +299,48 @@ func (w *world) see(object, id, title string) {
 func (w *world) wasSeen(object, id string) (string, bool) {
 	t, ok := w.seen[object+"/"+id]
 	return t, ok
+}
+
+// resolve: Fundstelle, wie das lokale Modell sie nennt, auf einen gesehenen Datensatz
+// zurückführen – genau so gesehen; abgeschriebene Ergebniszeile („object=X id=Y ftss=Z“);
+// Nummer des Suchtreffers statt der des Datensatzes; Kurznummer (AF-2026-0004 statt
+// 2000|AF-2026-0004). Ohne Treffer: unverändert, ok = false.
+func (w *world) resolve(object, id string) (string, string, string, bool) {
+	object, id = strings.TrimSpace(object), strings.TrimSpace(id)
+	if t, ok := w.wasSeen(object, id); ok {
+		return object, id, t, true
+	}
+	if strings.Contains(id, "=") { // abgeschriebene Zeile eines Suchergebnisses
+		var o, i, f string
+		for _, part := range strings.Fields(id) {
+			k, v, _ := strings.Cut(part, "=")
+			switch k {
+			case "object":
+				o = v
+			case "id":
+				i = v
+			case "ftss":
+				f = v
+			}
+		}
+		if i != "" {
+			if t, ok := w.wasSeen(firstOf(o, object), i); ok {
+				return firstOf(o, object), i, t, true
+			}
+		}
+		if f != "" {
+			id = f
+		}
+	}
+	if x, ok := w.ftss[id]; ok && (object == "" || object == x[0] || object == ftssObject || !strings.Contains(id, "|")) {
+		t, _ := w.wasSeen(x[0], x[1])
+		return x[0], x[1], t, true
+	}
+	if k := w.fullID(object, id); k != "" {
+		t, _ := w.wasSeen(object, k)
+		return object, k, t, true
+	}
+	return object, id, "", false
 }
 
 // fullID: genau eine bisher gesehene Nummer des Objects, die auf „|id“ endet; sonst "".

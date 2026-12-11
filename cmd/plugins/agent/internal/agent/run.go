@@ -80,6 +80,7 @@ type run struct {
 	User    string
 	History string
 	prior   []source
+	alias   map[string]string // Verweis im Text („Process/AF-2026-0004“) → Datensatz („Process/2000|AF-2026-0004“)
 }
 
 func (r *run) know(w *world) {

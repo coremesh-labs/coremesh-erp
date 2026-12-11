@@ -307,17 +307,26 @@ func (m *Module) composeLocal(ctx context.Context, r *run, w *world, p *plan, al
 // checkResult: Prüfregeln – ohne Fundstelle gekennzeichnet; Verweise im Text, die in keinem
 // Werkzeugergebnis vorkamen, als ungeprüft gemeldet.
 func (m *Module) checkResult(r *run, w *world, res *result) {
-	if len(r.sources) == 0 {
-		r.notes = append(r.notes, "ohne Fundstelle – Antwort nicht belegt")
-	}
+	defer func() {
+		if len(r.sources) == 0 {
+			r.notes = append(r.notes, "ohne Fundstelle – Antwort nicht belegt")
+		}
+	}()
 	for _, ref := range refRe.FindAllStringSubmatch(res.Text, -1) {
 		if !r.objects[ref[1]] {
 			continue
 		}
-		if _, ok := w.wasSeen(ref[1], ref[2]); !ok {
+		o, i, title, ok := w.resolve(ref[1], ref[2])
+		if !ok {
 			r.notes = append(r.notes, "Verweis "+ref[1]+"/"+ref[2]+" nicht nachgewiesen")
-		} else {
-			r.addSource(source{Object: ref[1], ID: ref[2], Title: w.seen[ref[1]+"/"+ref[2]], Checked: true})
+			continue
+		}
+		r.addSource(source{Object: o, ID: i, Title: title, Checked: true})
+		if o != ref[1] || i != ref[2] {
+			if r.alias == nil {
+				r.alias = map[string]string{}
+			}
+			r.alias[ref[1]+"/"+ref[2]] = o + "/" + i // Kurznummer → Datensatz (numberRefs)
 		}
 	}
 	if res.Kind == kindTable {
@@ -355,13 +364,16 @@ func (res *result) markdown(r *run) string {
 // Verweise im Text: [Titel](Object/id), (Object/id) oder Object/id.
 var (
 	mdRefRe = regexp.MustCompile(`\[([^\]]+)\]\(([A-Z][A-Za-z0-9]+)/([^\s)]+)\)`)
-	refRe   = regexp.MustCompile(`\b([A-Z][A-Za-z0-9]+)/([A-Za-z0-9][A-Za-z0-9_.:@|-]*[A-Za-z0-9])`)
+	refRe   = regexp.MustCompile(`\b([A-Z][A-Za-z0-9]+)/([A-Za-z0-9][A-Za-z0-9_.:@|-]*[A-Za-z0-9])(?:/[0-9]+)?`)
 )
 
 // numberRefs: Verweise werden zu [n] – n ist die Nummer in der Liste der Fundstellen
 // (dort mit Link); die Anzeige erlaubt keine Links auf eigene Seiten im Text.
 func (r *run) numberRefs(s string) string {
 	num := func(obj, id string) string {
+		if a, ok := r.alias[obj+"/"+id]; ok {
+			obj, id, _ = strings.Cut(a, "/")
+		}
 		for i, x := range r.sources {
 			if x.Object == obj && x.ID == id {
 				return fmt.Sprintf("[%d]", i+1)

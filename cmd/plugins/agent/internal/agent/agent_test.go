@@ -223,3 +223,44 @@ func TestFullID(t *testing.T) {
 		t.Errorf("mehrdeutig: %q", got)
 	}
 }
+
+// TestResolve: Fundstellen, wie das lokale Modell sie nennt, auf gesehene Datensätze zurückführen.
+func TestResolve(t *testing.T) {
+	w := &world{seen: map[string]string{}, ftss: map[string][2]string{}}
+	w.see("Process", "2000|AF-2026-0004", "Umstellung E-Rechnung")
+	w.see("FtssEntry", "1684", "Umstellung E-Rechnung")
+	w.ftss["1684"] = [2]string{"Process", "2000|AF-2026-0004"}
+	w.see("DmsDocument", "80b1", "Schreiben")
+	w.ftss["725"] = [2]string{"DmsDocument", "80b1"}
+	for _, c := range []struct{ obj, id, wo, wi string }{
+		{"Process", "2000|AF-2026-0004", "Process", "2000|AF-2026-0004"},
+		{"Process", "1684", "Process", "2000|AF-2026-0004"},                           // Nummer des Suchtreffers
+		{"Process", "AF-2026-0004", "Process", "2000|AF-2026-0004"},                   // Kurznummer
+		{"DmsDocument", "object=DmsDocument id=80b1 ftss=725", "DmsDocument", "80b1"}, // abgeschriebene Zeile
+		{"", "object=DmsDocument id=xx ftss=725", "DmsDocument", "80b1"},
+	} {
+		o, i, _, ok := w.resolve(c.obj, c.id)
+		if !ok || o != c.wo || i != c.wi {
+			t.Errorf("%s/%s → %s/%s %v", c.obj, c.id, o, i, ok)
+		}
+	}
+	if _, _, _, ok := w.resolve("Process", "9999"); ok {
+		t.Error("unbekannte Nummer als nachgewiesen")
+	}
+}
+
+// TestShortRefInAnswer: Verweis mit Kurznummer (und Unterposition) im Text gilt als
+// nachgewiesen und wird zur Nummer der Fundstelle.
+func TestShortRefInAnswer(t *testing.T) {
+	w := &world{seen: map[string]string{}, ftss: map[string][2]string{}}
+	w.see("Process", "2000|AF-2026-0004", "Umstellung E-Rechnung")
+	r := &run{objects: map[string]bool{"Process": true}}
+	res := &result{Text: "Gilt ab 01.01.2027 (Process/AF-2026-0004/3)."}
+	(&Module{}).checkResult(r, w, res)
+	if len(r.notes) != 0 || len(r.sources) != 1 || !r.sources[0].Checked || r.sources[0].ID != "2000|AF-2026-0004" {
+		t.Fatalf("notes %v sources %v", r.notes, r.sources)
+	}
+	if got := res.markdown(r); got != "Gilt ab 01.01.2027 [1]." {
+		t.Fatalf("%q", got)
+	}
+}
