@@ -274,9 +274,11 @@ func (m *Module) composeLocal(ctx context.Context, r *run, w *world, p *plan, al
 		// ohne Zusammenfassung: die Kurzfassungen der Schritte
 		var b strings.Builder
 		for _, s := range all {
-			fmt.Fprintf(&b, "- %s\n", firstOf(s.Summary, s.Status))
+			if s.Status != "FEHLER" && strings.TrimSpace(s.Summary) != "" {
+				fmt.Fprintf(&b, "- %s\n", s.Summary)
+			}
 		}
-		res.Text = b.String()
+		res.Text = firstOf(b.String(), "Keine Antwort zusammengestellt – die Fundstellen unten passen zur Frage.")
 		r.notes = append(r.notes, "Ergebnis nicht zusammengestellt: "+err.Error())
 		return res, nil
 	}
@@ -343,7 +345,7 @@ func (res *result) markdown(r *run) string {
 // Verweise im Text: [Titel](Object/id), (Object/id) oder Object/id.
 var (
 	mdRefRe = regexp.MustCompile(`\[([^\]]+)\]\(([A-Z][A-Za-z0-9]+)/([^\s)]+)\)`)
-	refRe   = regexp.MustCompile(`\b([A-Z][A-Za-z0-9]+)/([A-Za-z0-9][A-Za-z0-9_.:@-]*)`)
+	refRe   = regexp.MustCompile(`\b([A-Z][A-Za-z0-9]+)/([A-Za-z0-9][A-Za-z0-9_.:@|-]*[A-Za-z0-9])`)
 )
 
 // numberRefs: Verweise werden zu [n] – n ist die Nummer in der Liste der Fundstellen
