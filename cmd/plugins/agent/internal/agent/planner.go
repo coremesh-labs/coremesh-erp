@@ -429,8 +429,11 @@ func (r *run) numberRefs(s string) string {
 		}
 		return num(g[1], g[2])
 	})
-	return strings.ReplaceAll(strings.ReplaceAll(s, "([", "["), "])", "]")
+	// „(Process/x)“ wurde zu „([1])“: nur diese Klammern weg, andere bleiben stehen
+	return bareRefRe.ReplaceAllString(s, "$1")
 }
+
+var bareRefRe = regexp.MustCompile(`\((\[[0-9]+\](?:, ?\[[0-9]+\])*)\)`)
 
 func errText(err error) string {
 	if err == nil {

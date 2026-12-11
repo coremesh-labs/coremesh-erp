@@ -41,6 +41,7 @@ var propStates = []metamodel.Option{{Value: propOpen, Label: "offen"}, {Value: p
 // changeSpec: ein Object, dessen Felder der Agent zum Ändern vorschlagen darf.
 type changeSpec struct {
 	Module, Object, Title string
+	TitleField            string // Feld mit der Bezeichnung des Datensatzes
 	Fields                []metamodel.FieldDefinition
 }
 
@@ -75,7 +76,7 @@ func (m *Module) loadChanges(ctx context.Context, w *world, rules [][2]string) {
 		if err := sdk.Decode(resp.Payload, &def); err != nil || !def.Available {
 			continue
 		}
-		spec := changeSpec{Module: mod, Object: obj, Title: def.Definition.Title}
+		spec := changeSpec{Module: mod, Object: obj, Title: def.Definition.Title, TitleField: def.Definition.TitleField}
 		for _, key := range splitList(strings.ToLower(r[1])) {
 			i := slices.IndexFunc(def.Definition.Fields, func(f metamodel.FieldDefinition) bool { return f.Key == key })
 			if i < 0 || w.hidden[key] || !def.Definition.Fields[i].Editable {
@@ -231,7 +232,7 @@ func (m *Module) checkProposals(ctx context.Context, r *run, w *world, in []prop
 			errs = append(errs, fmt.Sprintf("%s %s: Datensatz nicht gefunden (%v) – id genau wie in der Fundstelle angeben", obj, p.ID, err))
 			continue
 		}
-		pr := proposal{Object: obj, ID: id, Label: firstOf(crud.Str(rec["_label"]), id), Title: spec.Title, Reason: strings.TrimSpace(p.Reason), Run: r.ID}
+		pr := proposal{Object: obj, ID: id, Label: recordLabel(rec, spec.TitleField, id), Title: spec.Title, Reason: strings.TrimSpace(p.Reason), Run: r.ID}
 		bad := false
 		for _, f := range p.Fields {
 			i := slices.IndexFunc(spec.Fields, func(d metamodel.FieldDefinition) bool { return strings.EqualFold(d.Key, strings.TrimSpace(f.Field)) })
@@ -270,6 +271,21 @@ func (m *Module) checkProposals(ctx context.Context, r *run, w *world, in []prop
 		out = append(out, pr)
 	}
 	return out, errs
+}
+
+// recordLabel: Bezeichnung des Datensatzes – Nummer (letzter Teil des Schlüssels) und Titel.
+func recordLabel(rec map[string]any, titleField, id string) string {
+	if l := crud.Str(rec["_label"]); l != "" {
+		return l
+	}
+	short := id
+	if i := strings.LastIndex(id, "|"); i >= 0 {
+		short = id[i+1:]
+	}
+	if t := strings.TrimSpace(crud.Str(rec[titleField])); titleField != "" && t != "" && t != short {
+		return short + " · " + clip(t, 120)
+	}
+	return short
 }
 
 // getRecord: Datensatz lesen (Nummer ohne vorderen Teil aus den Ergebnissen ergänzt).
