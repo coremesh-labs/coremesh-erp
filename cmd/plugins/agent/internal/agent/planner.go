@@ -278,8 +278,11 @@ func (m *Module) composeLocal(ctx context.Context, r *run, w *world, p *plan, al
 	task.WriteString(" offen: was sich nicht klären ließ, sonst \"\". Erfinde nichts.")
 	t0 := time.Now()
 	js, raw, tokens, err := m.localJSON(ctx, r, "Du stellst in CoreMesh das Ergebnis einer Frage aus gefundenen Daten zusammen. Antworte mit JSON.", []map[string]any{{"role": "user", "content": task.String()}}, composeSchema, 1500)
-	r.local += tokens
-	m.logStep(ctx, r, step{Actor: actorExecutor, Kind: closeResult, Title: "Ergebnis zusammenstellen (" + res.Kind + ")", Input: task.String(), Output: firstOf(raw, errText(err)), In: tokens, Dur: time.Since(t0)})
+	var sent string
+	if r.hostedExec() {
+		sent = task.String()
+	}
+	m.logStep(ctx, r, step{Actor: actorExecutor, Kind: closeResult, Title: "Ergebnis zusammenstellen (" + res.Kind + ")", Input: task.String(), Output: firstOf(raw, errText(err)), SentOut: sent, In: tokens, Dur: time.Since(t0)})
 	if err != nil {
 		// ohne Zusammenfassung: die Kurzfassungen der Schritte
 		var b strings.Builder

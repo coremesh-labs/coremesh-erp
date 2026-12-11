@@ -64,7 +64,6 @@ func (m *Module) localFlow(ctx context.Context, r *run) (*result, error) {
 	t2 := time.Now()
 	js, raw, tokens, err := m.localJSON(ctx, r, "Du beantwortest in CoreMesh Fragen aus Unterlagen einer Hausverwaltung. Antworte mit JSON.",
 		[]map[string]any{{"role": "user", "content": task.String()}}, localSchema, 1200)
-	r.local += tokens
 	m.logStep(ctx, r, step{Actor: actorExecutor, Kind: closeResult, Title: "Antwort aus den gelesenen Unterlagen", Input: task.String(),
 		Output: firstOf(raw, errText(err)), In: tokens, Dur: time.Since(t2)})
 	if err != nil {

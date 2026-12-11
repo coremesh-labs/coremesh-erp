@@ -11,11 +11,11 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/agent/internal/agent"
 )
 
-const version = "0.2.1"
+const version = "0.3.0"
 
 func main() {
 	plugin.Main(module.NewPlugin(
-		module.Info{Name: "agent", Version: version, Description: "Agent: Fragen an die Unterlagen – gehostet geplant, lokal ausgeführt"},
+		module.Info{Name: "agent", Version: version, Description: "Agent: Fragen an die Unterlagen – gehostet geplant, im Haus oder per KI-Dienst ausgeführt"},
 		agent.New(),
 	))
 }

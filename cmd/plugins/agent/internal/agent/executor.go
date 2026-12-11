@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -117,7 +118,6 @@ func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goa
 		}
 		t0 := time.Now()
 		turn, raw, tokens, err := m.localJSON(ctx, r, sys.String(), msgs, executorSchema, 1500)
-		r.local += tokens
 		if errors.Is(err, errNotJSON) && badJSON == 0 && !last {
 			// zu lang oder unvollständig: einmal knapper verlangen
 			badJSON++
@@ -157,8 +157,12 @@ func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goa
 			}
 		}
 		res.Evidence = append(res.Evidence, clip(obs, 1500))
+		var sent string
+		if r.hostedExec() {
+			sent = clip(obs, 2500) // geht in der nächsten Runde an den KI-Dienst
+		}
 		m.logStep(ctx, r, step{Actor: actorExecutor, Kind: strings.ToUpper(tt.Action), Domain: domName,
-			Title: strings.TrimSpace(tt.Action + " " + tt.Object + " " + tt.ID + " " + clip(tt.Text, 80)), Input: raw, Output: obs, In: tokens, Dur: time.Since(t0)})
+			Title: strings.TrimSpace(tt.Action + " " + tt.Object + " " + tt.ID + " " + clip(tt.Text, 80)), Input: raw, Output: obs, SentOut: sent, In: tokens, Dur: time.Since(t0)})
 		msgs = append(msgs, map[string]any{"role": "assistant", "content": raw},
 			map[string]any{"role": "user", "content": "Ergebnis von " + tt.Action + ":\n" + clip(obs, 2500)})
 	}
@@ -180,8 +184,73 @@ func (m *Module) runTool(ctx context.Context, w *world, dom *domain, t executorT
 	return "", fmt.Errorf("Werkzeug %q unbekannt", t.Action)
 }
 
-// localJSON: eine Runde mit dem lokalen Modell, Antwort als JSON nach Schema.
+// hostedExec: arbeitet der Ausführer dieses Laufs mit einem KI-Dienst?
+func (r *run) hostedExec() bool { return r.P.ExecKind == execHosted }
+
+// localJSON: eine Runde mit dem Ausführer, Antwort als JSON nach Schema. Im Haus über
+// Llm.chat; mit Ausführer „KI-Dienst“ über Ai.chat (nur Stufe Voll, Kosten gezählt).
 func (m *Module) localJSON(ctx context.Context, r *run, system string, msgs []map[string]any, schema map[string]any, maxTokens int) (json.RawMessage, string, int64, error) {
+	if r.hostedExec() {
+		return m.hostedJSON(ctx, r, system, msgs, schema, maxTokens)
+	}
+	js, raw, tokens, err := m.llmJSON(ctx, r, system, msgs, schema, maxTokens)
+	r.local += tokens
+	return js, raw, tokens, err
+}
+
+// hostedJSON: eine Runde des Ausführers über einen KI-Dienst.
+func (m *Module) hostedJSON(ctx context.Context, r *run, system string, msgs []map[string]any, schema map[string]any, maxTokens int) (json.RawMessage, string, int64, error) {
+	if r.P.Level != levelFull {
+		return nil, "", 0, fmt.Errorf("%w: Ausführer „KI-Dienst“ nur mit der Stufe „Voll“ (Einsatzstelle %s)", sdk.ErrInvalidArgument, r.P.Code)
+	}
+	in := map[string]any{"system": system, "messages": msgs, "json_schema": schema, "max_tokens": maxTokens + 4000, "cache": true}
+	if p := firstOf(r.P.ExecProvider, r.P.Planner); p != "" {
+		in["provider"] = p
+	}
+	if r.P.Executor != "" {
+		in["model"] = r.P.Executor
+	}
+	if r.P.ExecEffort != "" {
+		in["effort"] = r.P.ExecEffort
+	}
+	resp, err := m.services.Call(ctx, aiObject, "chat", in)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	var out struct {
+		Text       string   `json:"text"`
+		JSON       any      `json:"json"`
+		Provider   string   `json:"provider"`
+		Model      string   `json:"model"`
+		In         int64    `json:"tokens_in"`
+		Out        int64    `json:"tokens_out"`
+		CacheRead  int64    `json:"cache_read"`
+		CacheWrite int64    `json:"cache_write"`
+		Notes      []string `json:"notes"`
+	}
+	if err := sdk.Decode(resp.Payload, &out); err != nil {
+		return nil, "", 0, err
+	}
+	for _, n := range out.Notes {
+		if !slices.Contains(r.notes, n) {
+			r.notes = append(r.notes, n)
+		}
+	}
+	m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite)
+	tokens := out.In + out.Out + out.CacheRead + out.CacheWrite
+	raw := strings.TrimSpace(out.Text)
+	if out.JSON == nil {
+		return nil, raw, tokens, fmt.Errorf("%w: %s", errNotJSON, clip(raw, 200))
+	}
+	b, _ := json.Marshal(out.JSON)
+	if raw == "" {
+		raw = string(b)
+	}
+	return b, raw, tokens, nil
+}
+
+// llmJSON: eine Runde mit dem Sprachmodell im Haus.
+func (m *Module) llmJSON(ctx context.Context, r *run, system string, msgs []map[string]any, schema map[string]any, maxTokens int) (json.RawMessage, string, int64, error) {
 	in := map[string]any{"system": system, "messages": msgs, "json_schema": schema, "max_tokens": maxTokens}
 	if r.P.Executor != "" {
 		in["model"] = r.P.Executor
