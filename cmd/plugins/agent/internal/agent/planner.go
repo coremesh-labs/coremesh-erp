@@ -66,6 +66,8 @@ Antworte immer mit JSON:
 - antwort: nur nach einer Rückfrage, wenn du die Antwort selbst schreibst (Markdown, kurz, jede Aussage mit Fundstelle in der Form [Titel](object/id)); sonst "".
 - offen: was sich nicht klären ließ; sonst "".
 
+Im Gespräch: Bezieht sich die neue Nachricht auf das bisherige Gespräch (z. B. „Und bis wann?“), nutze es. Steht die Antwort schon in den bisherigen Antworten und Fundstellen, schreibe sie gleich selbst (schritte leer, antwort gesetzt, Fundstellen aus dem Gespräch).
+
 Ohne Fundstelle keine Aussage; erfinde nichts. Ändern kann der Agent nichts – nur lesen. Antworte auf Deutsch.`
 
 func (m *Module) plannerSystem(r *run, w *world) string {
@@ -100,6 +102,14 @@ func (m *Module) plannerFlow(ctx context.Context, r *run) (*result, error) {
 	r.know(w)
 	system := m.plannerSystem(r, w)
 	question := fmt.Sprintf("Frage (heute ist %s): %s\nVorgabe für das Ergebnis: %s", time.Now().Format("02.01.2006"), r.Question, r.P.Kind)
+	if strings.TrimSpace(r.History) != "" {
+		// Gespräch: der bisherige Verlauf (bei AUSZUEGE Antworten gekürzt) geht mit hinaus.
+		question = "Bisheriges Gespräch:\n" + r.History + "\n\nNeue Nachricht der Person – " + question
+		m.logStep(ctx, r, step{Actor: actorSystem, Kind: "GESPRAECH", Title: "bisheriger Verlauf an den Planer", SentOut: r.History})
+	}
+	for _, s := range r.prior {
+		w.see(s.Object, s.ID, s.Title)
+	}
 	msgs := []map[string]any{{"role": "user", "content": question}}
 	var all []*stepResult
 	for r.stage = 1; ; r.stage++ {

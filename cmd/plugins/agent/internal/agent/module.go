@@ -7,6 +7,10 @@
 //   - Preise (AgentPrice): je Dienst und Modell, für Kosten und Budget.
 //   - Läufe (AgentRun mit AgentStep und AgentSource): Frage, Schritte, Ergebnis, Fundstellen,
 //     Token und Kosten.
+//   - Gespräche (AgentChat mit AgentMessage, seit 0.2.0): jede Nachricht der Person startet
+//     eine Runde (ein Lauf); Schritte erscheinen als Zeilen im Verlauf, live über UiEvents
+//     (Abschnitt „Verlauf“ der Weboberfläche). Der Planer bekommt den bisherigen Verlauf mit,
+//     soweit die Stufe es erlaubt (AUSZUEGE: Antworten gekürzt auf excerpt_chars).
 //
 // Ablauf: Der Planer (gehostet) zerlegt die Frage in Etappen aus Schritten; jeder Schritt
 // arbeitet in einem Modul. Das lokale Modell führt die Schritte mit wenigen festen Werkzeugen
@@ -96,9 +100,10 @@ type Module struct {
 	cfg      settings
 	set      *crud.Set
 
-	mu      sync.Mutex
-	cancels map[int64]context.CancelFunc // laufende Läufe
-	lastID  int64
+	mu       sync.Mutex
+	cancels  map[int64]context.CancelFunc // laufende Läufe
+	lastID   int64
+	lastChat int64
 }
 
 var (
@@ -110,7 +115,7 @@ var (
 // New erzeugt das Modul.
 func New() *Module {
 	m := &Module{cancels: map[int64]context.CancelFunc{}}
-	m.set = crud.NewSet(m.runEntity(), m.stepEntity(), m.sourceEntity(), m.profileEntity(), m.ruleEntity(), m.priceEntity())
+	m.set = crud.NewSet(m.chatEntity(), m.runEntity(), m.stepEntity(), m.sourceEntity(), m.profileEntity(), m.ruleEntity(), m.priceEntity(), m.messageEntity())
 	return m
 }
 
@@ -121,7 +126,7 @@ func (m *Module) Descriptor() module.Descriptor {
 
 func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Agent")
-	r.Menu(metamodel.MenuPosition, stepObject, sourceObject)
+	r.Menu(metamodel.MenuPosition, stepObject, sourceObject, messageObject)
 	r.Menu(metamodel.MenuSettings, profileObject, ruleObject, priceObject)
 }
 
@@ -141,6 +146,9 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	if _, err := m.db.Exec(ctx, `UPDATE agent__run SET status = ?, message = ? WHERE status = ?`,
 		stCanceled, "beim Neustart des Moduls abgebrochen", stRunning); err != nil {
 		m.log.WarnContext(ctx, "offene Läufe nicht abgeschlossen", "err", err)
+	}
+	if _, err := m.db.Exec(ctx, `UPDATE agent__chat SET status = ?, current_run = NULL WHERE status = ?`, chatReady, chatBusy); err != nil {
+		m.log.WarnContext(ctx, "offene Gespräche nicht freigegeben", "err", err)
 	}
 	m.log.InfoContext(ctx, "Modul bereit", "budget_eur", m.cfg.BudgetMonth, "profil", m.cfg.Profile)
 	return nil
@@ -194,6 +202,10 @@ table "agent__profile" {
   }
   column "result_kind"     {
     type = text
+    null = true
+  }
+  column "history_messages" {
+    type = integer
     null = true
   }
   column "system_text"     {
@@ -283,6 +295,55 @@ table "agent__price" {
     default = true
   }
   primary_key { columns = [column.code] }
+}
+
+table "agent__chat" {
+  schema = schema.main
+  column "id"          { type = integer }
+  column "title"       { type = text }
+  column "profile"     { type = text }
+  column "user_id"     {
+    type = text
+    null = true
+  }
+  column "status"      { type = text }
+  column "messages"    {
+    type = integer
+    null = true
+  }
+  column "cost_eur"    {
+    type = real
+    null = true
+  }
+  column "current_run" {
+    type = integer
+    null = true
+  }
+  column "created_at"  { type = text }
+  column "updated_at"  { type = text }
+  primary_key { columns = [column.id] }
+}
+
+table "agent__message" {
+  schema = schema.main
+  column "chat"       { type = integer }
+  column "nr"         { type = integer }
+  column "role"       { type = text }
+  column "text"       { type = text }
+  column "detail"     {
+    type = text
+    null = true
+  }
+  column "refs"       {
+    type = text
+    null = true
+  }
+  column "run"        {
+    type = integer
+    null = true
+  }
+  column "created_at" { type = text }
+  primary_key { columns = [column.chat, column.nr] }
 }
 
 table "agent__run" {
