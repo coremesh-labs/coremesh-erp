@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"regexp"
@@ -19,9 +18,9 @@ import (
 // --- Schnittstelle Llm --------------------------------------------------------------------
 
 // pick: Server des genannten Modells oder des ersten aktiven Modells des Zwecks.
-func (m *Module) pick(ctx context.Context, code, purpose string) (*runner, error) {
+func (m *Module) pick(ctx context.Context, code, purpose string) (backend, error) {
 	if code != "" {
-		r := m.runner(code)
+		r := m.backend(code)
 		if r == nil {
 			return nil, fmt.Errorf("%w: Modell %s läuft nicht (inaktiv oder unbekannt)", sdk.ErrUnavailable, code)
 		}
@@ -36,7 +35,7 @@ func (m *Module) pick(ctx context.Context, code, purpose string) (*runner, error
 	}
 	for _, x := range xs {
 		if x.Active && x.Purpose == purpose {
-			if r := m.runner(x.Code); r != nil {
+			if r := m.backend(x.Code); r != nil {
 				return r, nil
 			}
 		}
@@ -86,23 +85,7 @@ func (r *runner) call(ctx context.Context, path string, in, out any) error {
 		return fmt.Errorf("%w: %v", sdk.ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
-	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(b))
-		var e struct {
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if json.Unmarshal(b, &e) == nil && e.Error.Message != "" {
-			msg = e.Error.Message
-		}
-		if resp.StatusCode == http.StatusBadRequest {
-			return fmt.Errorf("%w: %s", sdk.ErrInvalidArgument, msg)
-		}
-		return fmt.Errorf("%w: %s %s", sdk.ErrUnavailable, resp.Status, msg)
-	}
-	return json.Unmarshal(b, out)
+	return decodeResponse(resp, out)
 }
 
 type embedIn struct {
@@ -132,7 +115,7 @@ func (m *Module) embedAction(ctx context.Context, req sdk.Request) (sdk.Response
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	vecs, err := r.embed(ctx, in.Texts, in.Query)
+	vecs, err := embedTexts(ctx, r, in.Texts, in.Query)
 	if err != nil {
 		return sdk.Response{}, err
 	}
@@ -143,7 +126,7 @@ func (m *Module) embedAction(ctx context.Context, req sdk.Request) (sdk.Response
 	return sdk.Response{Payload: map[string]any{"model": r.cfg().Code, "dim": dim, "vectors": vecs}}, nil
 }
 
-func (r *runner) embed(ctx context.Context, texts []string, query bool) ([][]float32, error) {
+func embedTexts(ctx context.Context, r backend, texts []string, query bool) ([][]float32, error) {
 	x := r.cfg()
 	input := make([]string, len(texts))
 	for i, t := range texts {
@@ -158,7 +141,7 @@ func (r *runner) embed(ctx context.Context, texts []string, query bool) ([][]flo
 			Embedding []float64 `json:"embedding"`
 		} `json:"data"`
 	}
-	if err := r.call(ctx, "/v1/embeddings", map[string]any{"model": x.Code, "input": input}, &out); err != nil {
+	if err := r.call(ctx, "/v1/embeddings", map[string]any{"model": r.apiName(), "input": input}, &out); err != nil {
 		return nil, err
 	}
 	vecs := make([][]float32, len(texts))
@@ -272,7 +255,7 @@ func (m *Module) chatAction(ctx context.Context, req sdk.Request) (sdk.Response,
 		in.MaxTokens = 1024
 	}
 	code := r.cfg().Code
-	req2 := map[string]any{"model": code, "messages": body, "max_tokens": in.MaxTokens,
+	req2 := map[string]any{"model": r.apiName(), "messages": body, "max_tokens": in.MaxTokens,
 		"chat_template_kwargs": map[string]any{"enable_thinking": in.Thinking}}
 	if in.Temperature != nil {
 		req2["temperature"] = *in.Temperature

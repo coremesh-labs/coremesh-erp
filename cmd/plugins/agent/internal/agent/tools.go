@@ -221,7 +221,16 @@ func (m *Module) toolShow(ctx context.Context, w *world, dom *domain, object, id
 	}
 	resp, err := m.services.Call(ctx, object, "get", map[string]any{"id": id})
 	if err != nil {
-		return "", err
+		// Nummer ohne vorderen Teil (z. B. AF-2026-0001 statt 2000|AF-2026-0001): die
+		// vollständige Nummer aus den bisherigen Ergebnissen des Laufs nehmen.
+		full := w.fullID(object, id)
+		if full == "" {
+			return "", err
+		}
+		if resp, err = m.services.Call(ctx, object, "get", map[string]any{"id": full}); err != nil {
+			return "", err
+		}
+		id = full
 	}
 	var rec map[string]any
 	if err := sdk.Decode(resp.Payload, &rec); err != nil {
@@ -286,4 +295,22 @@ func (w *world) see(object, id, title string) {
 func (w *world) wasSeen(object, id string) (string, bool) {
 	t, ok := w.seen[object+"/"+id]
 	return t, ok
+}
+
+// fullID: genau eine bisher gesehene Nummer des Objects, die auf „|id“ endet; sonst "".
+func (w *world) fullID(object, id string) string {
+	if id == "" || strings.Contains(id, "|") {
+		return ""
+	}
+	found := ""
+	for k := range w.seen {
+		obj, key, ok := strings.Cut(k, "/")
+		if ok && obj == object && strings.HasSuffix(key, "|"+id) {
+			if found != "" && found != key {
+				return "" // mehrdeutig
+			}
+			found = key
+		}
+	}
+	return found
 }

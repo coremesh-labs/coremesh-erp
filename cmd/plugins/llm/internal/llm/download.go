@@ -17,25 +17,50 @@ import (
 // ensureModel stellt die Modelldatei bereit: vorhanden und geprüft → sofort; fehlt sie
 // oder stimmt die Prüfsumme nicht, wird sie (sofern erlaubt) von der Herkunft geladen,
 // mit Fortsetzung eines abgebrochenen Downloads. progress meldet den Stand.
+//
+// Im gemeinsamen Dienst liegen die Dateien im gemeinsamen Verzeichnis (models); fehlt eine
+// dort, liegt aber noch in der Ablage der Installation (models_dir), wird sie per Hardlink
+// (sonst Kopie) übernommen. Eine Sperre je Datei verhindert, dass zwei Installationen
+// dieselbe Datei zugleich laden.
 func (m *Module) ensureModel(ctx context.Context, x model, progress func(string)) (string, error) {
-	if err := os.MkdirAll(m.cfg.ModelsDir, 0o755); err != nil {
+	dir := m.cfg.ModelsDir
+	if m.shared != nil {
+		dir = m.shared.modelsDir()
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(m.cfg.ModelsDir, x.File)
+	path := filepath.Join(dir, x.File)
 	if ok, err := verified(path, x.SHA); err != nil {
 		return "", err
 	} else if ok {
 		return path, nil
+	}
+	if m.shared != nil {
+		unlock, err := waitLock(ctx, path+".lock")
+		if err != nil {
+			return "", err
+		}
+		defer unlock()
+		if ok, err := verified(path, x.SHA); err != nil || ok { // inzwischen von einer anderen Installation geladen
+			return path, err
+		}
+		if ok, err := adopt(filepath.Join(m.cfg.ModelsDir, x.File), path, x.SHA); err != nil {
+			m.log.Warn("Sprachmodell: Datei der Installation nicht übernommen", "file", x.File, "err", err.Error())
+		} else if ok {
+			m.log.Info("Sprachmodell: Modelldatei in den gemeinsamen Dienst übernommen", "model", x.Code, "file", path)
+			return path, nil
+		}
 	}
 	if _, err := os.Stat(path); err == nil {
 		m.log.Warn("Sprachmodell: Prüfsumme der Datei stimmt nicht, wird neu geladen", "file", path)
 		_ = os.Rename(path, path+".falsch")
 	}
 	if x.URL == "" {
-		return "", fmt.Errorf("Datei %s fehlt in %s (keine Herkunft angegeben)", x.File, m.cfg.ModelsDir)
+		return "", fmt.Errorf("Datei %s fehlt in %s (keine Herkunft angegeben)", x.File, dir)
 	}
 	if !on(m.cfg.Download, true) {
-		return "", fmt.Errorf("Datei %s fehlt in %s (Herunterladen ist abgeschaltet)", x.File, m.cfg.ModelsDir)
+		return "", fmt.Errorf("Datei %s fehlt in %s (Herunterladen ist abgeschaltet)", x.File, dir)
 	}
 	m.log.Info("Sprachmodell: lade Modelldatei", "model", x.Code, "url", x.URL)
 	if err := download(ctx, x.URL, path+".part", progress); err != nil {
@@ -172,4 +197,47 @@ func download(ctx context.Context, url, dst string, progress func(string)) error
 		}
 	}
 	return f.Sync()
+}
+
+// adopt übernimmt eine geprüfte Datei src nach dst: Hardlink, wenn möglich, sonst Kopie.
+// false ohne Fehler: src fehlt oder passt nicht zur Prüfsumme.
+func adopt(src, dst, sha string) (bool, error) {
+	if src == dst {
+		return false, nil
+	}
+	if ok, err := verified(src, sha); err != nil || !ok {
+		return false, err
+	}
+	_ = os.Remove(dst)
+	if err := os.Link(src, dst); err != nil {
+		if err := copyFile(src, dst+".part"); err != nil {
+			_ = os.Remove(dst + ".part")
+			return false, err
+		}
+		if err := os.Rename(dst+".part", dst); err != nil {
+			return false, err
+		}
+	}
+	return verified(dst, sha)
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -24,7 +26,7 @@ import (
 // fakeServer spielt llama-server: /health, /v1/embeddings (Vektor [Länge des Texts, 2]),
 // /v1/chat/completions (wiederholt die letzte Frage, mit Denk-Block davor).
 func fakeServer(args []string) {
-	var port, key string
+	var port, key, preset string
 	mmproj := false
 	for i := 0; i < len(args)-1; i++ {
 		switch args[i] {
@@ -34,7 +36,44 @@ func fakeServer(args []string) {
 			port = args[i+1]
 		case "--api-key":
 			key = args[i+1]
+		case "--api-key-file":
+			b, _ := os.ReadFile(args[i+1])
+			key = strings.TrimSpace(string(b))
+		case "--models-preset":
+			preset = args[i+1]
 		}
+	}
+	// Router: Modelle aus der presets.ini; „loaded“ nach der ersten Anfrage.
+	var routerMu sync.Mutex
+	models := map[string]string{} // Name → Zustand
+	if preset != "" {
+		b, _ := os.ReadFile(preset)
+		for _, ln := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(ln, "[") && strings.HasSuffix(ln, "]") {
+				models[strings.Trim(ln, "[]")] = "unloaded"
+			}
+			if strings.HasPrefix(ln, "mmproj = ") {
+				mmproj = true
+			}
+		}
+	}
+	// route: im Router muss das Modell bekannt sein; es gilt danach als geladen.
+	route := func(w http.ResponseWriter, body []byte) bool {
+		if preset == "" {
+			return true
+		}
+		var in struct {
+			Model string `json:"model"`
+		}
+		_ = json.Unmarshal(body, &in)
+		routerMu.Lock()
+		defer routerMu.Unlock()
+		if _, ok := models[in.Model]; !ok {
+			http.Error(w, `{"error":{"message":"model not found"}}`, http.StatusBadRequest)
+			return false
+		}
+		models[in.Model] = "loaded"
+		return true
 	}
 	auth := func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Header.Get("Authorization") != "Bearer "+key {
@@ -49,14 +88,43 @@ func fakeServer(args []string) {
 			fmt.Fprint(w, `{"status":"ok"}`)
 		}
 	})
+	mux.HandleFunc("/models", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		routerMu.Lock()
+		defer routerMu.Unlock()
+		var data []map[string]any
+		for n, st := range models {
+			data = append(data, map[string]any{"id": n, "status": map[string]any{"value": st}})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})
+	mux.HandleFunc("/models/unload", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var in struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		routerMu.Lock()
+		models[in.Model] = "unloaded"
+		routerMu.Unlock()
+		fmt.Fprint(w, `{"success":true}`)
+	})
 	mux.HandleFunc("/v1/embeddings", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r) {
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if !route(w, body) {
 			return
 		}
 		var in struct {
 			Input []string `json:"input"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&in)
+		_ = json.Unmarshal(body, &in)
 		var data []map[string]any
 		for i, t := range in.Input {
 			data = append(data, map[string]any{"index": i, "embedding": []float64{float64(len(t)), 2}})
@@ -67,11 +135,15 @@ func fakeServer(args []string) {
 		if !auth(w, r) {
 			return
 		}
+		body, _ := io.ReadAll(r.Body)
+		if !route(w, body) {
+			return
+		}
 		var in struct {
 			Messages []map[string]any `json:"messages"`
 			Format   map[string]any   `json:"response_format"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&in)
+		_ = json.Unmarshal(body, &in)
 		var content string
 		switch c := in.Messages[len(in.Messages)-1]["content"].(type) {
 		case string:
