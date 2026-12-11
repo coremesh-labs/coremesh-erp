@@ -169,6 +169,9 @@ func (r *runner) runOnce() error {
 	if x.GPU == gpuOff {
 		args = append(args, "--device", "none", "-ngl", "0")
 	}
+	if x.Idle > 0 {
+		args = append(args, "--sleep-idle-seconds", strconv.Itoa(x.Idle*60))
+	}
 	args = append(args, strings.Fields(x.Extra)...)
 
 	r.set(stStart, "")
@@ -486,6 +489,14 @@ func (m *Module) reconcileOnce(ctx context.Context) error {
 		m.log.Debug("Sprachmodell: Katalog nicht lesbar", "err", err.Error())
 		return err
 	}
+	if m.migrate(ctx) {
+		if xs, err = m.models(ctx); err != nil {
+			return err
+		}
+	}
+	if m.shared != nil {
+		return m.shared.sync(ctx, xs)
+	}
 	want := map[string]model{}
 	for _, x := range xs {
 		if x.Active {
@@ -523,8 +534,21 @@ func (m *Module) reconcileOnce(ctx context.Context) error {
 	return nil
 }
 
-// restart: Server eines Modells neu starten (Aktion „Neu starten“).
+// restart: Server eines Modells neu starten (Aktion „Neu starten“); im gemeinsamen Dienst
+// wird das Modell entladen und bei der nächsten Anfrage neu geladen.
 func (m *Module) restart(code string) bool {
+	if m.shared != nil {
+		sm := m.shared.get(code)
+		if sm == nil {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := sm.unload(ctx); err != nil {
+			m.log.Warn("Sprachmodell: Entladen", "model", code, "err", err.Error())
+		}
+		return true
+	}
 	m.mu.Lock()
 	r, ok := m.runners[code]
 	if ok {
@@ -544,12 +568,56 @@ func (m *Module) runner(code string) *runner {
 	return m.runners[code]
 }
 
-func (m *Module) stateOf(code string, active bool) (string, string) {
+// backend: Modell, an das Anfragen gehen (eigener Server oder gemeinsamer Dienst); nil =
+// läuft nicht.
+func (m *Module) backend(code string) backend {
+	if m.shared != nil {
+		if sm := m.shared.get(code); sm != nil {
+			return sm
+		}
+		return nil
+	}
 	if r := m.runner(code); r != nil {
-		return r.status()
+		return r
+	}
+	return nil
+}
+
+func (m *Module) stateOf(code string, active bool) (string, string) {
+	if b := m.backend(code); b != nil {
+		return b.status()
 	}
 	if !active {
 		return stOff, ""
 	}
 	return stLoad, ""
+}
+
+// migrate: einmalige Anpassung des Katalogs an llm 0.2.0 (Marke im Arbeitsverzeichnis).
+// Antworten ohne Ruhezeit: 10 Minuten. Qwen3-Embedding mit den alten Vorschlagswerten
+// (Kontext 8192, -ub 8192 -b 8192, 2,3 GB Grafikspeicher): Kontext 4096, -ub 2048 -b 2048
+// (0,8 GB). Selbst geänderte Werte bleiben. true = Katalog geändert.
+func (m *Module) migrate(ctx context.Context) bool {
+	mark := filepath.Join(m.cfg.Dir, ".katalog-0.2.0")
+	if _, err := os.Stat(mark); err == nil {
+		return false
+	}
+	n := int64(0)
+	for _, q := range []string{
+		`UPDATE llm__model SET idle_minutes = 10 WHERE purpose = 'CHAT' AND idle_minutes IS NULL`,
+		`UPDATE llm__model SET ctx_size = 4096, extra_args = '-ub 2048 -b 2048' WHERE code = 'QWEN3_EMBED_06B' AND ctx_size = 8192 AND extra_args = '-ub 8192 -b 8192'`,
+	} {
+		res, err := m.db.Exec(ctx, q)
+		if err != nil {
+			m.log.Warn("Sprachmodell: Katalog nicht angepasst", "err", err.Error())
+			return false
+		}
+		n += res.RowsAffected
+	}
+	_ = os.MkdirAll(m.cfg.Dir, 0o755)
+	_ = os.WriteFile(mark, []byte(time.Now().Format(time.RFC3339)+"\n"), 0o644)
+	if n > 0 {
+		m.log.Info("Sprachmodell: Katalog an 0.2.0 angepasst (Ruhezeit, Puffer Vektoren)", "zeilen", n)
+	}
+	return n > 0
 }

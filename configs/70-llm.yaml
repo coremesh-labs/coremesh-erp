@@ -1,10 +1,10 @@
 # Sprachmodell (Modul llm): lokale Sprachmodelle mit dem eingebetteten llama.cpp-Server.
 # Welche Modelle laufen, steht im Katalog „Modelle“ (Einstellungen); Vorschlag: Qwen3-Embedding
 # 0.6B (Vektoren) und Qwen3 4B (Antworten). Die Modelldateien lädt das Modul beim ersten Start
-# nach models_dir (einmalig, mit Prüfsumme; bleiben bei Updates erhalten).
+# ins gemeinsame Verzeichnis (shared_dir/models, einmalig, mit Prüfsumme; bleiben bei Updates erhalten).
 plugins:
   llm:
-    version: 0.1.2
+    version: 0.2.0
     # Katalog lesen und Server betreuen im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:
@@ -17,3 +17,10 @@ plugins:
           # threads: 8               # Standard: Hälfte der Prozessorkerne je Modell
           # download: false          # Modelldateien nicht selbst laden (nur vorhandene nutzen)
           # server_path: /usr/local/bin/llama-server   # eigener Server statt des eingebetteten
+          # Gemeinsamer Dienst: alle Installationen des Benutzers auf diesem Rechner teilen sich
+          # einen llama-server (Router); gleiche Modelle sind nur einmal geladen. Es gelten die
+          # Werte der Installation, die den Dienst gerade betreibt.
+          shared: true                # false = eigene Server je Modell (wie bis 0.1.x)
+          # shared_dir: ~/.local/share/coremesh/llm   # Standard je Betriebssystem
+          models_max: 3               # höchstens so viele Modelle zugleich geladen
+          memory_margin_mb: 1024      # so viel Grafikspeicher bleibt frei, sonst wird entladen

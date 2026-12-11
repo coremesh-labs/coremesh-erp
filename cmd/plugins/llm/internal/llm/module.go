@@ -64,6 +64,30 @@ type settings struct {
 	Download *bool `json:"download"`
 	// Autostart: aktive Modelle beim Start des Moduls starten (Tests: aus).
 	Autostart *bool `json:"autostart"`
+	// Shared: gemeinsamer Dienst aller Installationen des Rechners (Standard); false = eigene
+	// Server je Modell.
+	Shared *bool `json:"shared"`
+	// SharedDir: Verzeichnis des gemeinsamen Dienstes (leer = ~/.local/share/coremesh/llm o. ä.).
+	SharedDir string `json:"shared_dir"`
+	// ModelsMax: gemeinsamer Dienst – höchstens so viele Modelle zugleich geladen (Standard 3).
+	ModelsMax *int `json:"models_max"`
+	// MemoryMarginMB: gemeinsamer Dienst – so viel Grafikspeicher (MiB) bleibt frei; reicht er
+	// nicht, entlädt der Dienst das am längsten unbenutzte Modell (Standard 1024, 0 = aus).
+	MemoryMarginMB *int `json:"memory_margin_mb"`
+}
+
+func (c settings) modelsMax() int {
+	if c.ModelsMax == nil || *c.ModelsMax < 0 {
+		return 3
+	}
+	return *c.ModelsMax
+}
+
+func (c settings) memoryMargin() int {
+	if c.MemoryMarginMB == nil || *c.MemoryMarginMB < 0 {
+		return 1024
+	}
+	return *c.MemoryMarginMB
 }
 
 // Module ist das Modul Sprachmodell.
@@ -79,6 +103,7 @@ type Module struct {
 	devices []string           // Grafik, die llama.cpp erkennt (--list-devices), z. B. „AMD Radeon 780M Graphics“
 	srvErr  error
 	closed  bool
+	shared  *sharedSvc // gemeinsamer Dienst (nil = eigene Server)
 }
 
 var (
@@ -132,10 +157,27 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 		m.cfg.Threads = max(1, runtime.NumCPU()/2)
 	}
 	m.set.Bind(env.DB)
+	if on(m.cfg.Shared, true) {
+		dir := m.cfg.SharedDir
+		if dir == "" {
+			dir = defaultSharedDir()
+		}
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		m.shared = newShared(m, dir)
+	}
 	if on(m.cfg.Autostart, true) {
+		if m.shared != nil {
+			m.shared.start()
+		}
 		go m.reconcile()
 	}
-	m.log.InfoContext(ctx, "Modul bereit", "dir", m.cfg.Dir, "models", m.cfg.ModelsDir)
+	if m.shared != nil {
+		m.log.InfoContext(ctx, "Modul bereit", "dir", m.cfg.Dir, "gemeinsam", m.shared.dir)
+	} else {
+		m.log.InfoContext(ctx, "Modul bereit", "dir", m.cfg.Dir, "models", m.cfg.ModelsDir)
+	}
 	return nil
 }
 
@@ -145,6 +187,9 @@ func (m *Module) Shutdown(ctx context.Context) error {
 	rs := m.runners
 	m.runners = map[string]*runner{}
 	m.mu.Unlock()
+	if m.shared != nil {
+		m.shared.close()
+	}
 	var wg sync.WaitGroup
 	for _, r := range rs {
 		wg.Add(1)
@@ -233,6 +278,10 @@ table "llm__model" {
     type = text
     null = true
   }
+  column "idle_minutes" {
+    type = integer
+    null = true
+  }
   column "license"      {
     type = text
     null = true
@@ -302,6 +351,8 @@ func (m *Module) modelEntity() *crud.Entity {
 				Help: "Nur für Vektoren: Text, der vor eine Suchanfrage gesetzt wird (nicht vor die Unterlagen). Manche Modelle (z. B. Qwen3-Embedding) finden damit besser."},
 			{Key: "gpu", Label: "Grafik", Type: tSel, Options: gpuModes,
 				Help: "Grafik, wenn vorhanden: das Modell rechnet auf der Grafik (Vulkan, z. B. die im Prozessor eingebaute Radeon), sonst auf dem Prozessor. Das ist meist schneller und hält den Prozessor für die übrige Anwendung frei. Nur Prozessor: wenn die Grafik Fehler macht oder für anderes gebraucht wird. Leer = Grafik, wenn vorhanden. Welche Grafik erkannt wurde, steht unter Zustand."},
+			{Key: "idle_minutes", Label: "Entladen nach Ruhezeit (Minuten)", Type: tNum,
+				Help: "Braucht niemand das Modell so viele Minuten, gibt es den Arbeitsspeicher frei; die nächste Anfrage lädt es wieder (einige Sekunden). Sinnvoll für Antworten, die selten gebraucht werden. Leer = bleibt geladen."},
 			{Key: "extra_args", Label: "Weitere Startparameter", Type: tText, Wide: true,
 				Help: "Weitere Parameter für llama-server, mit Leerzeichen getrennt, z. B. -ub 2048. Host, Port, Schlüssel und Modell setzt das Modul selbst."},
 			{Key: "sort_order", Label: "Reihenfolge", Type: tNum},
@@ -313,7 +364,7 @@ func (m *Module) modelEntity() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "modell", Title: "Modell", Fields: []string{"code", "name", "purpose", "license", "sort_order", "is_active"}},
 			{Key: "datei", Title: "Datei", Fields: []string{"file_name", "url", "sha256", "size_mb", "mmproj_file", "mmproj_url", "mmproj_sha256"}},
-			{Key: "betrieb", Title: "Betrieb", Fields: []string{"ctx_size", "threads", "parallel", "pooling", "query_prefix", "gpu", "extra_args"}},
+			{Key: "betrieb", Title: "Betrieb", Fields: []string{"ctx_size", "threads", "parallel", "pooling", "query_prefix", "gpu", "idle_minutes", "extra_args"}},
 			{Key: "zustand", Title: "Zustand", Fields: []string{"state", "state_text"}},
 		},
 		Actions: []crud.Action{
@@ -375,7 +426,7 @@ var seedModels = sdk.SchemaSeed{Table: "llm__model", Rows: []map[string]any{
 	{"code": "QWEN3_EMBED_06B", "name": "Qwen3-Embedding 0.6B", "purpose": purposeEmbed, "file_name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
 		"url":    "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf",
 		"sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439", "size_mb": 610, "license": "Apache-2.0",
-		"ctx_size": 8192, "parallel": 2, "pooling": "last", "extra_args": "-ub 8192 -b 8192", "gpu": gpuAuto,
+		"ctx_size": 4096, "parallel": 2, "pooling": "last", "extra_args": "-ub 2048 -b 2048", "gpu": gpuAuto,
 		"query_prefix": "Instruct: Given a search query, retrieve relevant passages that answer the query\nQuery: ",
 		"sort_order":   10, "is_active": true},
 	{"code": "QWEN35_4B", "name": "Qwen3.5 4B", "purpose": purposeChat, "file_name": "Qwen3.5-4B-Q4_K_M.gguf",
@@ -383,7 +434,7 @@ var seedModels = sdk.SchemaSeed{Table: "llm__model", Rows: []map[string]any{
 		"sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", "size_mb": 3256, "license": "Apache-2.0",
 		"mmproj_file": "mmproj-Qwen3.5-4B-F16.gguf", "mmproj_url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
 		"mmproj_sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
-		"ctx_size":      8192, "parallel": 1, "sort_order": 20, "is_active": true, "gpu": gpuAuto},
+		"ctx_size":      8192, "parallel": 1, "idle_minutes": 10, "sort_order": 20, "is_active": true, "gpu": gpuAuto},
 }}
 
 // model: ein Eintrag des Katalogs.
@@ -392,18 +443,19 @@ type model struct {
 	MMFile, MMURL, MMSHA                                        string // Bilddatei (mmproj)
 	GPU                                                         string // AUTO (auch leer) oder OFF
 	Ctx, Threads, Parallel                                      int
+	Idle                                                        int // Minuten bis zum Entladen (0 = bleibt geladen)
 	Active                                                      bool
 }
 
 // key: alles, was einen Neustart des Servers verlangt.
 func (x model) key() string {
 	return strings.Join([]string{x.Purpose, x.URL, x.SHA, x.File, x.Pooling, x.Extra, x.MMFile, x.MMURL, x.MMSHA, x.GPU,
-		fmt.Sprint(x.Ctx, " ", x.Threads, " ", x.Parallel)}, "\x00")
+		fmt.Sprint(x.Ctx, " ", x.Threads, " ", x.Parallel, " ", x.Idle)}, "\x00")
 }
 
 func (m *Module) models(ctx context.Context) ([]model, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, purpose, url, sha256, file_name, pooling, query_prefix, extra_args,
-		ctx_size, threads, parallel, is_active, mmproj_file, mmproj_url, mmproj_sha256, gpu FROM llm__model ORDER BY sort_order, code`)
+		ctx_size, threads, parallel, is_active, mmproj_file, mmproj_url, mmproj_sha256, gpu, idle_minutes FROM llm__model ORDER BY sort_order, code`)
 	if err != nil {
 		return nil, err
 	}
@@ -412,7 +464,7 @@ func (m *Module) models(ctx context.Context) ([]model, error) {
 		x := model{Code: crud.Str(r[0]), Name: crud.Str(r[1]), Purpose: crud.Str(r[2]), URL: crud.Str(r[3]),
 			SHA: strings.ToLower(strings.TrimSpace(crud.Str(r[4]))), File: crud.Str(r[5]), Pooling: crud.Str(r[6]),
 			Prefix: crud.Str(r[7]), Extra: crud.Str(r[8]), Ctx: toInt(r[9]), Threads: toInt(r[10]), Parallel: toInt(r[11]),
-			Active: toBool(r[12]), MMFile: crud.Str(r[13]), MMURL: crud.Str(r[14]), MMSHA: strings.ToLower(strings.TrimSpace(crud.Str(r[15]))), GPU: crud.Str(r[16])}
+			Active: toBool(r[12]), MMFile: crud.Str(r[13]), MMURL: crud.Str(r[14]), MMSHA: strings.ToLower(strings.TrimSpace(crud.Str(r[15]))), GPU: crud.Str(r[16]), Idle: max(0, toInt(r[17]))}
 		if x.GPU != gpuOff {
 			x.GPU = gpuAuto
 		}

@@ -210,3 +210,16 @@ func TestExecutorGuards(t *testing.T) {
 	}
 	mustContain(t, fmt.Sprint(r["answer"]), "[2]", "[3]")
 }
+
+func TestFullID(t *testing.T) {
+	w := &world{seen: map[string]string{"Process/2000|AF-2026-0001": "a", "Process/2000|AF-2026-0004": "b", "DmsDocument/1|X": "",
+		"Contract/2000|V1": "", "Contract/3000|V1": ""}}
+	for id, want := range map[string]string{"AF-2026-0001": "2000|AF-2026-0001", "AF-2026-0009": "", "2000|AF-2026-0001": "", "": ""} {
+		if got := w.fullID("Process", id); got != want {
+			t.Errorf("%q: %q statt %q", id, got, want)
+		}
+	}
+	if got := w.fullID("Contract", "V1"); got != "" {
+		t.Errorf("mehrdeutig: %q", got)
+	}
+}

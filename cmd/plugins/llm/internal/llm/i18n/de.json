@@ -10,6 +10,8 @@
   "llm.LlmModel.fields.file_name.help": "Name der Modelldatei (GGUF) in der Ablage der Modelle (Einstellung models_dir, Standard data/models).",
   "llm.LlmModel.fields.gpu": "Grafik",
   "llm.LlmModel.fields.gpu.help": "Grafik, wenn vorhanden: das Modell rechnet auf der Grafik (Vulkan, z. B. die im Prozessor eingebaute Radeon), sonst auf dem Prozessor. Das ist meist schneller und hält den Prozessor für die übrige Anwendung frei. Nur Prozessor: wenn die Grafik Fehler macht oder für anderes gebraucht wird. Leer = Grafik, wenn vorhanden. Welche Grafik erkannt wurde, steht unter Zustand.",
+  "llm.LlmModel.fields.idle_minutes": "Entladen nach Ruhezeit (Minuten)",
+  "llm.LlmModel.fields.idle_minutes.help": "Braucht niemand das Modell so viele Minuten, gibt es den Arbeitsspeicher frei; die nächste Anfrage lädt es wieder (einige Sekunden). Sinnvoll für Antworten, die selten gebraucht werden. Leer = bleibt geladen.",
   "llm.LlmModel.fields.is_active": "Aktiv",
   "llm.LlmModel.fields.is_active.help": "Aktive Modelle lädt und startet das Modul; inaktive werden beendet.",
   "llm.LlmModel.fields.license": "Lizenz",

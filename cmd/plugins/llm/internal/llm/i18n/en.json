@@ -10,6 +10,8 @@
   "llm.LlmModel.fields.file_name.help": "Name of the model file (GGUF) in the model store (setting models_dir, default data/models).",
   "llm.LlmModel.fields.gpu": "Graphics",
   "llm.LlmModel.fields.gpu.help": "Graphics if available: the model computes on the graphics unit (Vulkan, e.g. the Radeon built into the processor), otherwise on the processor. This is usually faster and keeps the processor free for the rest of the application. Processor only: if the graphics unit causes errors or is needed for other work. Empty = graphics if available. The detected graphics unit is shown under State.",
+  "llm.LlmModel.fields.idle_minutes": "Unload after idle time (minutes)",
+  "llm.LlmModel.fields.idle_minutes.help": "If nobody uses the model for this many minutes, it frees its memory; the next request loads it again (a few seconds). Useful for answers that are rarely needed. Empty = stays loaded.",
   "llm.LlmModel.fields.is_active": "Active",
   "llm.LlmModel.fields.is_active.help": "The module downloads and starts active models; inactive ones are stopped.",
   "llm.LlmModel.fields.license": "Licence",

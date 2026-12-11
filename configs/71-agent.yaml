@@ -4,7 +4,7 @@
 # Was hinausgehen darf, steht an der Einsatzstelle (Einstellungen → Einsatzstellen).
 plugins:
   agent:
-    version: 0.1.1
+    version: 0.1.2
     # Läufe arbeiten im Hintergrund weiter (eigene Wurzelanfragen im Namen der Person).
     ingress: true
     databases:

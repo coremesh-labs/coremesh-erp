@@ -124,7 +124,7 @@ func setup(t *testing.T, settings map[string]any) *env {
 		t.Fatal(err)
 	}
 	hctx := sdk.WithHost(ctx, h)
-	s := map[string]any{"autostart": false, "dir": filepath.Join(dir, "llm"), "models_dir": filepath.Join(dir, "models")}
+	s := map[string]any{"autostart": false, "shared": false, "dir": filepath.Join(dir, "llm"), "models_dir": filepath.Join(dir, "models")}
 	maps.Copy(s, settings)
 	if err := p.Configure(hctx, sdk.Config{Host: h, Settings: map[string]any{"modules": map[string]any{Name: s}}}); err != nil {
 		t.Fatal(err)
