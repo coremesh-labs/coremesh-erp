@@ -481,14 +481,12 @@ func (m *Module) proposalForm(ctx context.Context, req metamodel.FormStateReques
 	if state != propOpen {
 		return metamodel.FormState{Message: "Dieser Vorschlag ist schon " + map[string]string{propDone: "ausgeführt", propDiscarded: "verworfen"}[state] + "."}, nil
 	}
-	var msg strings.Builder
-	fmt.Fprintf(&msg, "%s %s\n", p.Title, p.Label)
+	var was []string
 	for _, c := range p.Changes {
-		fmt.Fprintf(&msg, "%s bisher: %s\n", c.Label, showValue(c.Def, c.Old))
+		was = append(was, c.Label+" "+showValue(c.Def, c.Old))
 	}
-	if p.Reason != "" {
-		msg.WriteString("Begründung: " + p.Reason + "\n")
-	}
+	var msg strings.Builder
+	fmt.Fprintf(&msg, "%s %s – bisher: %s. ", p.Title, p.Label, strings.Join(was, " · "))
 	msg.WriteString("Werte bei Bedarf ändern, dann „Ausführen“ – geändert wird mit Ihren Rechten.")
 	st := metamodel.FormState{Message: msg.String(), Fields: map[string]metamodel.FieldState{},
 		Links: []metamodel.FormLink{{Label: p.Title + " " + p.Label + " öffnen", URL: "/open/" + p.Object + "/" + p.ID}},
