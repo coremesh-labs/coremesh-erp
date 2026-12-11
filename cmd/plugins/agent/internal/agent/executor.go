@@ -1,0 +1,208 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/coremesh-labs/coremesh/pkg/sdk"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+)
+
+// Der Ausführer: das lokale Modell (Llm.chat) arbeitet einen Schritt in einem Modul ab.
+// Je Runde antwortet es mit genau einem JSON – ein Werkzeugaufruf oder „fertig“ mit dem
+// Ergebnis des Schritts. Kleine Auswahl, klares Ziel: so schafft es ein 4B-Modell.
+
+// stepResult: festes Ergebnis eines Schritts.
+type stepResult struct {
+	Status   string    `json:"status"` // GEFUNDEN, NICHT_GEFUNDEN, UNKLAR, FEHLER
+	Summary  string    `json:"kurzfassung"`
+	Sources  []stepSrc `json:"fundstellen"`
+	Values   []stepVal `json:"werte"`
+	Domain   string    `json:"modul"`
+	Goal     string    `json:"ziel"`
+	Evidence []string  `json:"-"` // Werkzeugergebnisse (bleiben im Haus, außer Stufe VOLL)
+	Calls    int       `json:"-"`
+}
+
+type stepSrc struct {
+	Object string `json:"object"`
+	ID     string `json:"id"`
+	Title  string `json:"titel"`
+}
+
+type stepVal struct {
+	Name  string `json:"name"`
+	Value string `json:"wert"`
+}
+
+// executorTurn: Antwort des lokalen Modells in einer Runde.
+type executorTurn struct {
+	Action  string    `json:"aktion"`
+	Object  string    `json:"object"`
+	ID      string    `json:"id"`
+	Text    string    `json:"text"`
+	Status  string    `json:"status"`
+	Summary string    `json:"kurzfassung"`
+	Sources []stepSrc `json:"fundstellen"`
+	Values  []stepVal `json:"werte"`
+}
+
+var executorSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"aktion":      map[string]any{"type": "string", "enum": []string{"suchen", "liste", "anzeigen", "lesen", "fertig"}},
+		"object":      map[string]any{"type": "string"},
+		"id":          map[string]any{"type": "string"},
+		"text":        map[string]any{"type": "string"},
+		"status":      map[string]any{"type": "string", "enum": []string{"GEFUNDEN", "NICHT_GEFUNDEN", "UNKLAR", ""}},
+		"kurzfassung": map[string]any{"type": "string"},
+		"fundstellen": map[string]any{"type": "array", "items": map[string]any{"type": "object",
+			"properties": map[string]any{"object": map[string]any{"type": "string"}, "id": map[string]any{"type": "string"}, "titel": map[string]any{"type": "string"}},
+			"required":   []string{"object", "id", "titel"}}},
+		"werte": map[string]any{"type": "array", "items": map[string]any{"type": "object",
+			"properties": map[string]any{"name": map[string]any{"type": "string"}, "wert": map[string]any{"type": "string"}},
+			"required":   []string{"name", "wert"}}},
+	},
+	"required": []string{"aktion", "object", "id", "text", "status", "kurzfassung", "fundstellen", "werte"},
+}
+
+const executorRules = `Du arbeitest einen Schritt in CoreMesh ab, einer Software für Hausverwaltung. Antworte in jeder Runde mit genau einem JSON-Objekt.
+
+Werkzeuge (Feld aktion):
+- suchen: text = Suchbegriffe. Durchsucht alle Unterlagen (Dokumente, Mails, Vorgänge …) nach Wörtern und Bedeutung. Meist der beste Einstieg.
+- liste: object = ein Object des Moduls, text = Suchtext (darf leer sein). Zeigt Einträge mit id.
+- anzeigen: object und id. Zeigt einen Eintrag mit seinen Feldern.
+- lesen: object = "FtssEntry", id = die ftss-Nummer eines Suchtreffers. Liefert den Text der Unterlage.
+- fertig: Schritt abschließen mit status (GEFUNDEN, NICHT_GEFUNDEN oder UNKLAR), kurzfassung (2–4 Sätze: was gefunden wurde, mit Datum, Betrag, Nummer), fundstellen (object, id, titel – nur aus den Werkzeugergebnissen) und werte (z. B. Datum, Betrag, Vertragsnummer).
+
+Regeln: Erfinde nichts – nur, was in den Werkzeugergebnissen steht. Nenne als Fundstelle object und id genau so, wie sie im Ergebnis stehen. Felder, die du nicht brauchst, leer lassen ("" bzw. []). Wenn du nach wenigen Versuchen nichts findest: fertig mit NICHT_GEFUNDEN.`
+
+// executeStep: ein Schritt des Planers mit dem lokalen Modell.
+func (m *Module) executeStep(ctx context.Context, r *run, w *world, domName, goal, inputs string) *stepResult {
+	res := &stepResult{Domain: domName, Goal: goal}
+	dom := w.domain(domName)
+	var sys strings.Builder
+	sys.WriteString(executorRules)
+	if dom != nil {
+		fmt.Fprintf(&sys, "\n\nModul dieses Schritts: %s (%s). %s\nObjects:", dom.Name, dom.Title, dom.Description)
+		for _, o := range dom.Objects {
+			fmt.Fprintf(&sys, " %s (%s);", o.Object, o.Title)
+		}
+	} else {
+		fmt.Fprintf(&sys, "\n\nDieser Schritt arbeitet nur mit der Suche (Modul %q ist nicht im Blick).", domName)
+	}
+	fmt.Fprintf(&sys, "\nHöchstens %d Werkzeugaufrufe.", r.P.MaxCalls)
+	task := "Ziel: " + goal
+	if strings.TrimSpace(inputs) != "" {
+		task += "\n\nErgebnisse früherer Schritte:\n" + inputs
+	}
+	task += "\n\nHeute ist " + time.Now().Format("02.01.2006") + "."
+	msgs := []map[string]any{{"role": "user", "content": task}}
+	for round := 0; ; round++ {
+		if ctx.Err() != nil {
+			res.Status, res.Summary = "FEHLER", "abgebrochen"
+			return res
+		}
+		last := round >= r.P.MaxCalls
+		if last {
+			msgs = append(msgs, map[string]any{"role": "user", "content": "Keine weiteren Werkzeuge. Antworte jetzt mit aktion=fertig und dem, was du hast."})
+		}
+		t0 := time.Now()
+		turn, raw, tokens, err := m.localJSON(ctx, r, sys.String(), msgs, executorSchema, 700)
+		r.local += tokens
+		if err != nil {
+			m.logStep(ctx, r, step{Actor: actorExecutor, Kind: "FEHLER", Domain: domName, Title: goal, Output: err.Error(), Dur: time.Since(t0)})
+			res.Status, res.Summary = "FEHLER", "lokales Modell: "+err.Error()
+			return res
+		}
+		var tt executorTurn
+		_ = json.Unmarshal(turn, &tt)
+		if tt.Action == "fertig" || tt.Action == "" || last {
+			res.Status, res.Summary, res.Values = firstOf(tt.Status, "UNKLAR"), tt.Summary, tt.Values
+			for _, s := range tt.Sources {
+				title, ok := w.wasSeen(s.Object, s.ID)
+				res.Sources = append(res.Sources, stepSrc{Object: s.Object, ID: s.ID, Title: firstOf(s.Title, title)})
+				r.addSource(source{Object: s.Object, ID: s.ID, Title: firstOf(title, s.Title), Note: clip(goal, 200), Checked: ok})
+			}
+			m.logStep(ctx, r, step{Actor: actorExecutor, Kind: "FERTIG", Domain: domName, Title: res.Status + ": " + clip(res.Summary, 200),
+				Input: goal, Output: raw, In: tokens, Dur: time.Since(t0)})
+			return res
+		}
+		// Werkzeug ausführen
+		res.Calls++
+		obs, terr := m.runTool(ctx, w, dom, tt)
+		if terr != nil {
+			obs = "Fehler: " + terr.Error()
+		}
+		res.Evidence = append(res.Evidence, clip(obs, 1500))
+		m.logStep(ctx, r, step{Actor: actorExecutor, Kind: strings.ToUpper(tt.Action), Domain: domName,
+			Title: strings.TrimSpace(tt.Action + " " + tt.Object + " " + tt.ID + " " + clip(tt.Text, 80)), Input: raw, Output: obs, In: tokens, Dur: time.Since(t0)})
+		msgs = append(msgs, map[string]any{"role": "assistant", "content": raw},
+			map[string]any{"role": "user", "content": "Ergebnis von " + tt.Action + ":\n" + clip(obs, 2500)})
+	}
+}
+
+func (m *Module) runTool(ctx context.Context, w *world, dom *domain, t executorTurn) (string, error) {
+	switch t.Action {
+	case "suchen":
+		s, _, err := m.toolSearch(ctx, w, firstOf(t.Text, t.ID), 8)
+		return s, err
+	case "liste":
+		return m.toolList(ctx, w, dom, t.Object, t.Text, 12)
+	case "anzeigen":
+		return m.toolShow(ctx, w, dom, t.Object, t.ID, 2000)
+	case "lesen":
+		obj := firstOf(t.Object, ftssObject)
+		return m.toolShow(ctx, w, dom, obj, t.ID, 2500)
+	}
+	return "", fmt.Errorf("Werkzeug %q unbekannt", t.Action)
+}
+
+// localJSON: eine Runde mit dem lokalen Modell, Antwort als JSON nach Schema.
+func (m *Module) localJSON(ctx context.Context, r *run, system string, msgs []map[string]any, schema map[string]any, maxTokens int) (json.RawMessage, string, int64, error) {
+	in := map[string]any{"system": system, "messages": msgs, "json_schema": schema, "max_tokens": maxTokens}
+	if r.P.Executor != "" {
+		in["model"] = r.P.Executor
+	}
+	resp, err := m.services.Call(ctx, llmObject, "chat", in)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	var out struct {
+		Text   string         `json:"text"`
+		Result any            `json:"result"`
+		Usage  map[string]any `json:"usage"`
+		Finish string         `json:"finish_reason"`
+	}
+	if err := sdk.Decode(resp.Payload, &out); err != nil {
+		return nil, "", 0, err
+	}
+	tokens := int64(toInt(out.Usage["prompt_tokens"]) + toInt(out.Usage["completion_tokens"]))
+	raw := strings.TrimSpace(out.Text)
+	if out.Result == nil {
+		return nil, raw, tokens, fmt.Errorf("Antwort ist kein JSON (%s): %s", firstOf(out.Finish, "?"), clip(raw, 200))
+	}
+	b, _ := json.Marshal(out.Result)
+	return b, raw, tokens, nil
+}
+
+// stepInputs: Ergebnisse früherer Schritte als Eingabe des nächsten (bleibt im Haus).
+func stepInputs(rs []*stepResult) string {
+	var b strings.Builder
+	for i, s := range rs {
+		fmt.Fprintf(&b, "Schritt %d (%s, %s): %s – %s", i+1, s.Domain, clip(s.Goal, 120), s.Status, s.Summary)
+		for _, v := range s.Values {
+			fmt.Fprintf(&b, "; %s = %s", v.Name, v.Value)
+		}
+		for _, f := range s.Sources {
+			fmt.Fprintf(&b, "; Fundstelle %s %s (%s)", f.Object, f.ID, f.Title)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+var _ = crud.Str
