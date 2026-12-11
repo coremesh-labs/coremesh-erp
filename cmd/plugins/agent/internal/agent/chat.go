@@ -100,7 +100,7 @@ func (m *Module) messageEntity() *crud.Entity {
 			{Key: "proposal_state", Label: "Vorschlag", Type: tSel, Listable: true, ReadOnly: true, Options: propStates},
 			{Key: "proposal", Label: "Vorschlag (Daten)", Type: tArea, ReadOnly: true},
 			{Key: "created_at", Label: "Zeit", Type: tText, ReadOnly: true},
-			{Key: "after", Label: "Nach Nr.", Type: tNum, FilterOnly: true},
+			{Key: "after", Label: "Nach Nr.", Type: tNum, FilterOnly: true, ReadOnly: true},
 		},
 		Decorate:  decorateMessage,
 		FormState: m.proposalForm,

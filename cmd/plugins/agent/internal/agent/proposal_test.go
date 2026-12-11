@@ -73,7 +73,7 @@ func TestProposal(t *testing.T) {
 	if len(st.Extra) != 3 || st.Extra[0].Key != "v_status" || st.Extra[0].Type != metamodel.TypeSelect || *st.Fields["v_follow_up"].Value != "2026-12-18" || len(st.Buttons) != 2 {
 		t.Fatalf("Maske: %+v", st)
 	}
-	mustContain(t, st.Message, "Status bisher: neu", "Begründung: Mail an Schneider")
+	mustContain(t, st.Message, "bisher: Status neu · Wartet auf – · Wiedervorlage 04.12.2026")
 
 	// Ausführen mit leerem „wartet auf“: Fehler des Fachmoduls, Vorschlag bleibt offen
 	_, err = e.call(messageObject, decideAction, map[string]any{"id": id, "button": btnExecute, "data": map[string]any{"v_waiting_for": ""}})
