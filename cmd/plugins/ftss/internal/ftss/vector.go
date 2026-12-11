@@ -76,6 +76,9 @@ type vecState struct {
 	cache  *vecCache
 	recent map[string]map[int64]vecHit // Anfrage → Eintrag → bester Abschnitt (Auszug)
 	order  []string
+	// Volltexttreffer der letzten Anfragen (Art der Suche + Anfrage → Einträge), Spalte Fund
+	words     map[string]map[int64]bool
+	wordOrder []string
 }
 
 type vecHit struct {
@@ -436,7 +439,13 @@ func exactQuery(q string) bool {
 // vecRank: ids der Einträge, deren Abschnitte der Anfrage am nächsten sind (mindestens
 // min_similarity), bester zuerst. Fehler des Sprachmodells: leer (Volltext genügt).
 func (m *Module) vecRank(ctx context.Context, ix *index, q string) []int64 {
-	if !m.vectorsOn() || exactQuery(q) || len([]rune(strings.TrimSpace(q))) < 3 {
+	return m.vecRankOpt(ctx, ix, q, false)
+}
+
+// vecRankOpt: wie vecRank; always: auch bei genauen Anfragen (+, -, "…", Zahlen) –
+// wenn ausdrücklich nach Bedeutung gesucht wird.
+func (m *Module) vecRankOpt(ctx context.Context, ix *index, q string, always bool) []int64 {
+	if !m.vectorsOn() || (exactQuery(q) && !always) || len([]rune(strings.TrimSpace(q))) < 3 {
 		return nil
 	}
 	c, err := m.cache(ctx, ix)
@@ -504,6 +513,34 @@ func (m *Module) remember2(q string, hits map[int64]vecHit) {
 		delete(m.vec.recent, m.vec.order[0])
 		m.vec.order = m.vec.order[1:]
 	}
+}
+
+// rememberWords: Treffer im Volltext der letzten Anfragen je Art der Suche (Spalte Fund).
+func (m *Module) rememberWords(q, mode string, ids []any) {
+	set := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		set[toInt64(id)] = true
+	}
+	k := mode + "\x00" + q
+	m.vec.mu.Lock()
+	defer m.vec.mu.Unlock()
+	if m.vec.words == nil {
+		m.vec.words = map[string]map[int64]bool{}
+	}
+	if _, ok := m.vec.words[k]; !ok {
+		m.vec.wordOrder = append(m.vec.wordOrder, k)
+	}
+	m.vec.words[k] = set
+	for len(m.vec.wordOrder) > 16 {
+		delete(m.vec.words, m.vec.wordOrder[0])
+		m.vec.wordOrder = m.vec.wordOrder[1:]
+	}
+}
+
+func (m *Module) wordHit(q, mode string, id int64) bool {
+	m.vec.mu.Lock()
+	defer m.vec.mu.Unlock()
+	return m.vec.words[mode+"\x00"+q][id]
 }
 
 func (m *Module) vecHitOf(q string, id int64) (vecHit, bool) {
