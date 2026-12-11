@@ -4,7 +4,7 @@
 # ins gemeinsame Verzeichnis (shared_dir/models, einmalig, mit Prüfsumme; bleiben bei Updates erhalten).
 plugins:
   llm:
-    version: 0.2.0
+    version: 0.2.1
     # Katalog lesen und Server betreuen im Hintergrund: eigene Systemanfragen an den Host.
     ingress: true
     databases:

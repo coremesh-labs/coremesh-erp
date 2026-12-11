@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -122,25 +123,40 @@ func newShared(m *Module, dir string) *sharedSvc {
 		models: map[string]*sharedModel{}, states: map[string]routerModel{}}
 }
 
-// defaultSharedDir: Standard des gemeinsamen Verzeichnisses je Betriebssystem.
+// defaultSharedDir: Standard des gemeinsamen Verzeichnisses je Betriebssystem. Plugins
+// laufen ohne HOME; das Heimverzeichnis kommt dann aus der Benutzerdatenbank. "" = nicht
+// bestimmbar (dann kein gemeinsamer Dienst – nie ein temporäres Verzeichnis, das oft im
+// Arbeitsspeicher liegt).
 func defaultSharedDir() string {
-	switch runtime.GOOS {
-	case "windows":
+	if runtime.GOOS == "windows" {
 		if d := os.Getenv("LOCALAPPDATA"); d != "" {
 			return filepath.Join(d, "coremesh", "llm")
 		}
-	case "darwin":
-		if h, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(h, "Library", "Application Support", "coremesh", "llm")
+	}
+	home, _ := os.UserHomeDir()
+	if home == "" {
+		if u, err := user.Current(); err == nil {
+			home = u.HomeDir
 		}
 	}
-	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		return filepath.Join(d, "coremesh", "llm")
+	switch runtime.GOOS {
+	case "windows":
+		if home != "" {
+			return filepath.Join(home, "AppData", "Local", "coremesh", "llm")
+		}
+	case "darwin":
+		if home != "" {
+			return filepath.Join(home, "Library", "Application Support", "coremesh", "llm")
+		}
+	default:
+		if d := os.Getenv("XDG_DATA_HOME"); d != "" {
+			return filepath.Join(d, "coremesh", "llm")
+		}
+		if home != "" {
+			return filepath.Join(home, ".local", "share", "coremesh", "llm")
+		}
 	}
-	if h, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(h, ".local", "share", "coremesh", "llm")
-	}
-	return filepath.Join(os.TempDir(), "coremesh-llm")
+	return ""
 }
 
 func (s *sharedSvc) modelsDir() string { return filepath.Join(s.dir, "models") }

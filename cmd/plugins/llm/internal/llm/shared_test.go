@@ -183,3 +183,12 @@ func readFile(t *testing.T, f string) string {
 	}
 	return string(b)
 }
+
+func TestDefaultSharedDirWithoutHome(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	d := defaultSharedDir()
+	if d == "" || strings.HasPrefix(d, os.TempDir()) || !strings.HasSuffix(d, filepath.Join(".local", "share", "coremesh", "llm")) {
+		t.Errorf("ohne HOME: %q", d)
+	}
+}

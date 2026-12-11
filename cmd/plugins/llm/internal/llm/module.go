@@ -162,10 +162,14 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 		if dir == "" {
 			dir = defaultSharedDir()
 		}
-		if abs, err := filepath.Abs(dir); err == nil {
-			dir = abs
+		if dir == "" {
+			m.log.WarnContext(ctx, "Sprachmodell: Heimverzeichnis unbekannt – kein gemeinsamer Dienst, eigene Server (Einstellung shared_dir setzen)")
+		} else {
+			if abs, err := filepath.Abs(dir); err == nil {
+				dir = abs
+			}
+			m.shared = newShared(m, dir)
 		}
-		m.shared = newShared(m, dir)
 	}
 	if on(m.cfg.Autostart, true) {
 		if m.shared != nil {
