@@ -41,7 +41,7 @@ const (
 var (
 	chatStates = []metamodel.Option{{Value: chatReady, Label: "bereit"}, {Value: chatBusy, Label: "arbeitet …"}}
 	roles      = []metamodel.Option{{Value: roleUser, Label: "Sie"}, {Value: roleAgent, Label: "Agent"},
-		{Value: roleStep, Label: "Schritt"}, {Value: roleError, Label: "Fehler"}}
+		{Value: roleStep, Label: "Schritt"}, {Value: roleError, Label: "Fehler"}, {Value: roleProposal, Label: "Vorschlag"}}
 )
 
 func (m *Module) chatEntity() *crud.Entity {
@@ -69,7 +69,7 @@ func (m *Module) chatEntity() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "verlauf", Title: "Verlauf", Thread: &metamodel.Thread{Object: messageObject, ForeignKey: "chat", Seq: "nr", Role: "role",
 				Mine: []string{roleUser}, Minor: []string{roleStep}, Body: "text", Detail: "detail", Refs: "refs",
-				Input: "say", Stop: "stop", Status: "status", Busy: []string{chatBusy}}},
+				Input: "say", Stop: "stop", Status: "status", Busy: []string{chatBusy}, Actions: []string{decideAction}}},
 			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
 		},
 		Actions: []crud.Action{
@@ -97,8 +97,16 @@ func (m *Module) messageEntity() *crud.Entity {
 			{Key: "detail", Label: "Einzelheiten", Type: tArea, ReadOnly: true, Wide: true},
 			{Key: "refs", Label: "Verweise", Type: tArea, ReadOnly: true},
 			{Key: "run", Label: "Runde (Lauf)", Type: tNum, ReadOnly: true},
+			{Key: "proposal_state", Label: "Vorschlag", Type: tSel, Listable: true, ReadOnly: true, Options: propStates},
+			{Key: "proposal", Label: "Vorschlag (Daten)", Type: tArea, ReadOnly: true},
 			{Key: "created_at", Label: "Zeit", Type: tText, ReadOnly: true},
 			{Key: "after", Label: "Nach Nr.", Type: tNum, FilterOnly: true},
+		},
+		Decorate:  decorateMessage,
+		FormState: m.proposalForm,
+		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: decideAction, Kind: metamodel.KindCustom, Label: "Vorschlag prüfen …", Record: true, FormState: true},
+				Handle: m.decideHandler},
 		},
 	}
 }
@@ -332,6 +340,11 @@ type msgRef struct {
 
 // addMessage: nächste Nummer im Gespräch, Nachricht speichern, UiEvent message.
 func (m *Module) addMessage(ctx context.Context, chat int64, user, role, text, detail string, refs []msgRef, runID int64) (int64, error) {
+	return m.insertMessage(ctx, chat, user, role, text, detail, refs, runID, "", "")
+}
+
+// insertMessage: Nachricht speichern und offenen Seiten melden; proposal/state nur bei Vorschlägen.
+func (m *Module) insertMessage(ctx context.Context, chat int64, user, role, text, detail string, refs []msgRef, runID int64, proposal, state string) (int64, error) {
 	var refsJSON string
 	if len(refs) > 0 {
 		b, _ := json.Marshal(refs)
@@ -344,8 +357,8 @@ func (m *Module) addMessage(ctx context.Context, chat int64, user, role, text, d
 		return 0, err
 	}
 	nr := int64(toInt(res.Rows[0][0])) + 1
-	_, err = m.db.Exec(ctx, `INSERT INTO agent__message (chat, nr, role, text, detail, refs, run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		chat, nr, role, clip(text, 20000), nilIfEmpty(clip(detail, 8000)), nilIfEmpty(refsJSON), nilIfZero(runID), now())
+	_, err = m.db.Exec(ctx, `INSERT INTO agent__message (chat, nr, role, text, detail, refs, run, proposal, proposal_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		chat, nr, role, clip(text, 20000), nilIfEmpty(clip(detail, 8000)), nilIfEmpty(refsJSON), nilIfZero(runID), nilIfEmpty(proposal), nilIfEmpty(state), now())
 	if err == nil && role != roleStep {
 		_, err = m.db.Exec(ctx, `UPDATE agent__chat SET messages = messages + 1, updated_at = ? WHERE id = ?`, now(), chat)
 	}
@@ -419,6 +432,8 @@ func stepLine(s step) (string, string) {
 		return "stellt die Antwort zusammen", ""
 	case "FEHLER":
 		return "Fehler: " + clip(firstOf(s.Output, s.Title), 300), ""
+	case kindPropose:
+		return "prüft den Vorschlag: " + clip(s.Title, 200), s.Output
 	}
 	return "", ""
 }
@@ -462,6 +477,9 @@ func (m *Module) finishChat(ctx context.Context, r *run, status, msg, answer str
 	wctx := context.WithoutCancel(ctx)
 	if _, err := m.addMessage(wctx, r.Chat, r.User, role, text, strings.Join(details, "\n\n"), refs, r.ID); err != nil {
 		m.log.WarnContext(wctx, "Antwort nicht in das Gespräch geschrieben", "chat", r.Chat, "err", err)
+	}
+	if role == roleAgent {
+		m.addProposals(wctx, r)
 	}
 	if _, err := m.db.Exec(wctx, `UPDATE agent__chat SET status = ?, current_run = NULL, cost_eur = ROUND(COALESCE(cost_eur, 0) + ?, 4), updated_at = ?
 		WHERE id = ? AND (current_run = ? OR current_run IS NULL)`, chatReady, math.Round(r.cost*10000)/10000, now(), r.Chat, r.ID); err != nil {

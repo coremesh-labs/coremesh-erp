@@ -32,17 +32,22 @@ type world struct {
 	hidden   map[string]bool
 	seen     map[string]string    // „Object/id“ → Titel: kam in einem Werkzeugergebnis vor
 	ftss     map[string][2]string // Nummer des Suchtreffers → Object, id des Datensatzes
+	changes  []changeSpec         // was der Agent zum Ändern vorschlagen darf (Freigaben)
 }
 
 type ruleRow struct{ Module, Object string }
 
 func (m *Module) loadWorld(ctx context.Context, p *profile) (*world, error) {
 	w := &world{moduleOf: map[string]string{}, hidden: map[string]bool{}, seen: map[string]string{}, ftss: map[string][2]string{}}
-	res, err := m.db.Query(ctx, `SELECT module, object, effect, hidden_fields FROM agent__rule WHERE is_active = ?`, true)
+	res, err := m.db.Query(ctx, `SELECT module, object, effect, hidden_fields, change_fields FROM agent__rule WHERE is_active = ?`, true)
 	if err != nil {
 		return nil, err
 	}
+	var changeRules [][2]string // Object, Felder
 	for _, r := range res.Rows {
+		if crud.Str(r[2]) == effectChange {
+			changeRules = append(changeRules, [2]string{crud.Str(r[1]), crud.Str(r[4])})
+		}
 		if crud.Str(r[2]) == effectBlocked {
 			w.blocked = append(w.blocked, ruleRow{Module: crud.Str(r[0]), Object: crud.Str(r[1])})
 		}
@@ -87,6 +92,9 @@ func (m *Module) loadWorld(ctx context.Context, p *profile) (*world, error) {
 		}
 	}
 	sort.Slice(w.domains, func(i, j int) bool { return w.domains[i].Name < w.domains[j].Name })
+	if p.Level != levelLocal {
+		m.loadChanges(ctx, w, changeRules)
+	}
 	return w, nil
 }
 

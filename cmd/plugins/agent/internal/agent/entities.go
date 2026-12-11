@@ -16,6 +16,7 @@ import (
 const (
 	effectRead    = "LESEN"
 	effectBlocked = "GESPERRT"
+	effectChange  = "AENDERN" // Ändern nur als Vorschlag, den die Person bestätigt
 )
 
 var (
@@ -40,6 +41,7 @@ var (
 	effects = []metamodel.Option{
 		{Value: effectRead, Label: "Lesen erlaubt"},
 		{Value: effectBlocked, Label: "Gesperrt"},
+		{Value: effectChange, Label: "Ändern mit Bestätigung"},
 	}
 	runStatus = []metamodel.Option{
 		{Value: stRunning, Label: "läuft"}, {Value: stDone, Label: "fertig"},
@@ -154,7 +156,9 @@ func (m *Module) ruleEntity() *crud.Entity {
 			{Key: "module", Label: "Modul", Type: tText, Listable: true, Help: "Name des Moduls, z. B. dms. Leer = alle Module."},
 			{Key: "object", Label: "Object", Type: tText, Listable: true, Help: "z. B. DmsDocument. Leer = alle Objects des Moduls."},
 			{Key: "effect", Label: "Wirkung", Type: tSel, Required: true, Listable: true, Options: effects,
-				Help: "Gesperrt: der Agent ruft hier nichts auf. Lesen erlaubt: Übersicht und Anzeige (Ändern kann der Agent ohnehin nicht)."},
+				Help: "Gesperrt: der Agent ruft hier nichts auf.\nLesen erlaubt: Übersicht und Anzeige.\nÄndern mit Bestätigung: der Agent darf die genannten Felder eines Objects zum Ändern vorschlagen; ausgeführt wird erst, wenn die Person im Gespräch „Ausführen“ drückt – mit ihren Rechten und allen Prüfungen des Moduls."},
+			{Key: "change_fields", Label: "Felder, die der Agent ändern darf", Type: tText, Wide: true,
+				Help: "Nur bei „Ändern mit Bestätigung“ (Object angeben): Feldnamen mit Komma getrennt, z. B. status, waiting_for, follow_up."},
 			{Key: "hidden_fields", Label: "Felder, die nie hinausgehen", Type: tText, Wide: true,
 				Help: "Feldnamen mit Komma getrennt, z. B. iban, birth_date. Sie werden aus allen Ergebnissen entfernt, bevor ein Modell sie sieht."},
 			{Key: "hint", Label: "Hinweis", Type: tText, Wide: true},
@@ -169,6 +173,10 @@ func (m *Module) ruleEntity() *crud.Entity {
 			}
 			rec["module"] = strings.ToLower(strings.TrimSpace(crud.Str(rec["module"])))
 			rec["hidden_fields"] = strings.Join(splitList(crud.Str(rec["hidden_fields"])), ", ")
+			rec["change_fields"] = strings.Join(splitList(crud.Str(rec["change_fields"])), ", ")
+			if crud.Str(rec["effect"]) == effectChange && (strings.TrimSpace(crud.Str(rec["object"])) == "" || crud.Str(rec["change_fields"]) == "") {
+				return fmt.Errorf("%w: „Ändern mit Bestätigung“ braucht ein Object und die Felder, die der Agent ändern darf", sdk.ErrInvalidArgument)
+			}
 			return nil
 		},
 	}

@@ -80,6 +80,7 @@ const (
 	kindAnswer  = "ANTWORT"
 	kindSources = "FUNDSTELLEN"
 	kindTable   = "TABELLE"
+	kindPropose = "VORSCHLAG" // Änderungen, die die Person bestätigt
 )
 
 // settings: settings.modules.agent der Plugin-Konfiguration.
@@ -270,6 +271,10 @@ table "agent__rule" {
     type = text
     null = true
   }
+  column "change_fields" {
+    type = text
+    null = true
+  }
   column "hint"          {
     type = text
     null = true
@@ -355,6 +360,14 @@ table "agent__message" {
   }
   column "run"        {
     type = integer
+    null = true
+  }
+  column "proposal"   {
+    type = text
+    null = true
+  }
+  column "proposal_state" {
+    type = text
     null = true
   }
   column "created_at" { type = text }
