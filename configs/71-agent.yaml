@@ -1,0 +1,17 @@
+# Agent (Modul agent): Fragen an die Unterlagen in eigenen Worten. Ein gehostetes Modell
+# (Modul ai, KI-Dienst, z. B. Claude Opus 5.5) plant die Schritte, das lokale Sprachmodell
+# (Modul llm) führt sie mit den Aktionen der Module aus – im Namen der fragenden Person.
+# Was hinausgehen darf, steht an der Einsatzstelle (Einstellungen → Einsatzstellen).
+plugins:
+  agent:
+    version: 0.1.0
+    # Läufe arbeiten im Hintergrund weiter (eigene Wurzelanfragen im Namen der Person).
+    ingress: true
+    databases:
+      main: { access: write }        # Tabellen agent__* via DBSchema.Init
+    settings:
+      modules:
+        agent:
+          budget_month_eur: 20       # Kosten des Planers je Monat, alle Personen (0 = ohne Grenze)
+          usd_eur: 0.86              # Umrechnung der Preise (US-$) in Euro
+          default_profile: FRAGE     # Einsatzstelle ohne Angabe; Privat: LOKAL
