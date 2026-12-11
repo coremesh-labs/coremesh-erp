@@ -28,6 +28,10 @@ var (
 		{Value: "low", Label: "gering"}, {Value: "medium", Label: "mittel"}, {Value: "high", Label: "hoch"},
 		{Value: "xhigh", Label: "sehr hoch"}, {Value: "max", Label: "höchste"},
 	}
+	execKinds = []metamodel.Option{
+		{Value: execLocal, Label: "Im Haus (Sprachmodell)"},
+		{Value: execHosted, Label: "KI-Dienst (Unterlagen gehen hinaus)"},
+	}
 	resultKinds = []metamodel.Option{
 		{Value: kindAnswer, Label: "Antwort (Text mit Fundstellen)"},
 		{Value: kindSources, Label: "Fundstellen (Liste mit Links)"},
@@ -79,8 +83,14 @@ func (m *Module) profileEntity() *crud.Entity {
 				Help: "z. B. claude-opus-5-5. Leer = das Modell des KI-Dienstes. Für die Kosten braucht das Modell einen Eintrag unter Preise."},
 			{Key: "effort", Label: "Denktiefe des Planers", Type: tSel, Options: efforts,
 				Help: "Nur bei Anthropic: wie gründlich der Planer nachdenkt. Höher = bessere Pläne, mehr Token und Zeit. Leer = Vorgabe des Modells."},
-			{Key: "executor_model", Label: "Lokales Modell (Ausführer)", Type: tText,
-				Help: "Schlüssel eines Modells im Modul Sprachmodell (Zweck Antworten), z. B. QWEN35_4B. Leer = das aktive Chat-Modell."},
+			{Key: "executor_kind", Label: "Ausführer", Type: tSel, Options: execKinds,
+				Help: "Wer die Schritte abarbeitet und die Antwort schreibt.\nIm Haus: das Sprachmodell auf diesem Rechner (Modul Sprachmodell) – die Unterlagen bleiben im Haus.\nKI-Dienst: ein gehostetes Modell (Modul KI), z. B. claude-haiku-5-5 – schneller und genauer, aber der Ausführer liest die Unterlagen im Wortlaut: sie gehen an den Dienst. Deshalb nur mit der Stufe „Voll“. Leer = im Haus."},
+			{Key: "executor_provider", Label: "KI-Dienst des Ausführers", Type: tText,
+				Help: "Nur bei Ausführer „KI-Dienst“: Schlüssel eines KI-Dienstes im Modul KI. Leer = derselbe Dienst wie der Planer."},
+			{Key: "executor_model", Label: "Modell des Ausführers", Type: tText,
+				Help: "Im Haus: Schlüssel eines Modells im Modul Sprachmodell (Zweck Antworten), z. B. QWEN35_4B; leer = das aktive Chat-Modell.\nKI-Dienst: Name des Modells, z. B. claude-haiku-5-5; leer = das Modell des KI-Dienstes. Für die Kosten braucht das Modell einen Eintrag unter Preise."},
+			{Key: "executor_effort", Label: "Denktiefe des Ausführers", Type: tSel, Options: efforts,
+				Help: "Nur bei Ausführer „KI-Dienst“ (Anthropic): gering = am schnellsten; für das Abarbeiten einzelner Schritte meist genug. Leer = Vorgabe des Modells."},
 			{Key: "modules", Label: "Module im Blick", Type: tText, Wide: true,
 				Help: "Namen der Module, in denen der Agent arbeiten darf, mit Komma getrennt, z. B. dms, mail, process, contract, partner. Leer = alle Module, die nicht gesperrt sind (Freigaben). Die Suche (ftss) steht immer zur Verfügung."},
 			{Key: "result_kind", Label: "Ergebnis (Vorgabe)", Type: tSel, Options: resultKinds,
@@ -99,7 +109,7 @@ func (m *Module) profileEntity() *crud.Entity {
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "stelle", Title: "Einsatzstelle", Fields: []string{"code", "name", "level", "result_kind", "description", "is_active"}},
-			{Key: "modelle", Title: "Modelle", Fields: []string{"planner", "planner_model", "effort", "executor_model"}},
+			{Key: "modelle", Title: "Modelle", Fields: []string{"planner", "planner_model", "effort", "executor_kind", "executor_provider", "executor_model", "executor_effort"}},
 			{Key: "rahmen", Title: "Rahmen", Fields: []string{"modules", "system_text", "max_stages", "max_calls", "timeout_seconds", "excerpt_chars", "history_messages"}},
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
@@ -111,6 +121,18 @@ func (m *Module) profileEntity() *crud.Entity {
 			}
 			if e := crud.Str(rec["effort"]); e != "" && !inOptions(efforts, e) {
 				return fmt.Errorf("%w: Denktiefe %q unbekannt", sdk.ErrInvalidArgument, e)
+			}
+			if e := crud.Str(rec["executor_effort"]); e != "" && !inOptions(efforts, e) {
+				return fmt.Errorf("%w: Denktiefe %q unbekannt", sdk.ErrInvalidArgument, e)
+			}
+			switch k := crud.Str(rec["executor_kind"]); k {
+			case "", execLocal:
+			case execHosted:
+				if crud.Str(rec["level"]) != levelFull {
+					return fmt.Errorf("%w: Ausführer „KI-Dienst“ liest die Unterlagen im Wortlaut – das geht nur mit der Stufe „Voll“", sdk.ErrInvalidArgument)
+				}
+			default:
+				return fmt.Errorf("%w: Ausführer %q unbekannt", sdk.ErrInvalidArgument, k)
 			}
 			if k := crud.Str(rec["result_kind"]); k != "" && !inOptions(resultKinds, k) {
 				return fmt.Errorf("%w: Ergebnis %q unbekannt", sdk.ErrInvalidArgument, k)

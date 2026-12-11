@@ -26,13 +26,15 @@ const (
 // profile: eine Einsatzstelle.
 type profile struct {
 	Code, Name, Level, Planner, PlannerModel, Effort, Executor, Kind, System string
+	ExecKind, ExecProvider, ExecEffort                                       string
 	Modules                                                                  []string
 	MaxStages, MaxCalls, Timeout, Excerpt, History                           int
 }
 
 func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, level, planner, planner_model, effort, executor_model, result_kind, system_text,
-		modules, max_stages, max_calls, timeout_seconds, excerpt_chars, history_messages FROM agent__profile WHERE code = ? AND is_active = ?`, code, true)
+		modules, max_stages, max_calls, timeout_seconds, excerpt_chars, history_messages,
+		executor_kind, executor_provider, executor_effort FROM agent__profile WHERE code = ? AND is_active = ?`, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +44,8 @@ func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error)
 	r := res.Rows[0]
 	p := &profile{Code: crud.Str(r[0]), Name: crud.Str(r[1]), Level: crud.Str(r[2]), Planner: crud.Str(r[3]), PlannerModel: crud.Str(r[4]),
 		Effort: crud.Str(r[5]), Executor: crud.Str(r[6]), Kind: firstOf(crud.Str(r[7]), kindAnswer), System: crud.Str(r[8]),
-		Modules: splitList(strings.ToLower(crud.Str(r[9]))), MaxStages: toInt(r[10]), MaxCalls: toInt(r[11]), Timeout: toInt(r[12]), Excerpt: toInt(r[13]), History: toInt(r[14])}
+		Modules: splitList(strings.ToLower(crud.Str(r[9]))), MaxStages: toInt(r[10]), MaxCalls: toInt(r[11]), Timeout: toInt(r[12]), Excerpt: toInt(r[13]), History: toInt(r[14]),
+		ExecKind: firstOf(crud.Str(r[15]), execLocal), ExecProvider: crud.Str(r[16]), ExecEffort: crud.Str(r[17])}
 	if p.MaxStages <= 0 {
 		p.MaxStages = 4
 	}

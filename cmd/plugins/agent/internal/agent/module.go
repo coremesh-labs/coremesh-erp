@@ -62,6 +62,9 @@ const (
 	levelLocal    = "NUR_LOKAL"
 	levelExcerpts = "AUSZUEGE"
 	levelFull     = "VOLL"
+
+	execLocal  = "LOKAL"  // Ausführer: Sprachmodell im Haus (Llm.chat)
+	execHosted = "DIENST" // Ausführer: KI-Dienst (Ai.chat) – nur bei Stufe Voll
 )
 
 // Status eines Laufs.
@@ -193,6 +196,18 @@ table "agent__profile" {
     null = true
   }
   column "executor_model"  {
+    type = text
+    null = true
+  }
+  column "executor_kind"   {
+    type = text
+    null = true
+  }
+  column "executor_provider" {
+    type = text
+    null = true
+  }
+  column "executor_effort" {
     type = text
     null = true
   }
