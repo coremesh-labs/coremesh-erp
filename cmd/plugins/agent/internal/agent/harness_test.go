@@ -235,7 +235,7 @@ func (h *testHost) fake(call string, p map[string]any) (sdk.Response, bool, erro
 		return ok(map[string]any{"_id": "D7", "_label": "Schreiben SISKA", "title": "Schreiben SISKA", "iban": "DE00 1234", "doc_date": "2025-09-02"})
 	case "Catalog.GetDefinition":
 		if p["object"] == "Process" {
-			return ok(map[string]any{"available": true, "definition": map[string]any{"name": "Process", "title": "Vorgänge", "fields": []any{
+			return ok(map[string]any{"available": true, "definition": map[string]any{"name": "Process", "title": "Vorgänge", "title_field": "subject", "fields": []any{
 				map[string]any{"key": "status", "label": "Status", "type": "text", "editable": true,
 					"lookup": map[string]any{"object": "ProcessStatus", "value_field": "code", "label_fields": []any{"name"}}},
 				map[string]any{"key": "waiting_for", "label": "Wartet auf", "type": "text", "editable": true, "help": "Pflicht bei „wartet …“"},
@@ -253,7 +253,7 @@ func (h *testHost) fake(call string, p map[string]any) (sdk.Response, bool, erro
 		if p["id"] != "2000|AF-2026-0004" {
 			return sdk.Response{}, true, fmt.Errorf("%w: Vorgang %v", sdk.ErrNotFound, p["id"])
 		}
-		return ok(map[string]any{"_id": "2000|AF-2026-0004", "_label": "AF-2026-0004 · Umstellung auf E-Rechnung", "status": "NEW", "follow_up": "2026-12-04"})
+		return ok(map[string]any{"_id": "2000|AF-2026-0004", "subject": "Umstellung auf E-Rechnung", "status": "NEW", "follow_up": "2026-12-04"})
 	case "Process.update":
 		d, _ := p["data"].(map[string]any)
 		if strings.HasPrefix(fmt.Sprint(d["status"]), "WAIT") && fmt.Sprint(d["waiting_for"]) == "" {

@@ -101,3 +101,12 @@ func TestProposal(t *testing.T) {
 		t.Errorf("zweimal entschieden: %v", err)
 	}
 }
+
+// numberRefs: „(Process/x)“ wird zu „[1]“, äußere Klammern um Links bleiben.
+func TestNumberRefsParens(t *testing.T) {
+	r := &run{objects: map[string]bool{"Process": true, "DmsDocument": true}}
+	got := r.numberRefs("erledigt ([Stadtwerke](Process/2000|AF-2026-0005), [Bestätigung](DmsDocument/abc)). Offen (Process/2000|AF-2026-0004).")
+	if got != "erledigt (Stadtwerke [1], Bestätigung [2]). Offen [3]." {
+		t.Errorf("numberRefs: %s", got)
+	}
+}
