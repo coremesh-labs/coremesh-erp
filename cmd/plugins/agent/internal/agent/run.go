@@ -27,12 +27,12 @@ const (
 type profile struct {
 	Code, Name, Level, Planner, PlannerModel, Effort, Executor, Kind, System string
 	Modules                                                                  []string
-	MaxStages, MaxCalls, Timeout, Excerpt                                    int
+	MaxStages, MaxCalls, Timeout, Excerpt, History                           int
 }
 
 func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, level, planner, planner_model, effort, executor_model, result_kind, system_text,
-		modules, max_stages, max_calls, timeout_seconds, excerpt_chars FROM agent__profile WHERE code = ? AND is_active = ?`, code, true)
+		modules, max_stages, max_calls, timeout_seconds, excerpt_chars, history_messages FROM agent__profile WHERE code = ? AND is_active = ?`, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error)
 	r := res.Rows[0]
 	p := &profile{Code: crud.Str(r[0]), Name: crud.Str(r[1]), Level: crud.Str(r[2]), Planner: crud.Str(r[3]), PlannerModel: crud.Str(r[4]),
 		Effort: crud.Str(r[5]), Executor: crud.Str(r[6]), Kind: firstOf(crud.Str(r[7]), kindAnswer), System: crud.Str(r[8]),
-		Modules: splitList(strings.ToLower(crud.Str(r[9]))), MaxStages: toInt(r[10]), MaxCalls: toInt(r[11]), Timeout: toInt(r[12]), Excerpt: toInt(r[13])}
+		Modules: splitList(strings.ToLower(crud.Str(r[9]))), MaxStages: toInt(r[10]), MaxCalls: toInt(r[11]), Timeout: toInt(r[12]), Excerpt: toInt(r[13]), History: toInt(r[14])}
 	if p.MaxStages <= 0 {
 		p.MaxStages = 4
 	}
@@ -73,6 +73,13 @@ type run struct {
 	sources  []source
 	notes    []string
 	objects  map[string]bool // bekannte Objects (Verweise im Text erkennen)
+
+	// Gespräch (seit 0.2.0): Runde eines Gesprächs, fragende Person, bisheriger Verlauf
+	// für den Planer und die Fundstellen früherer Antworten (gelten als nachgewiesen).
+	Chat    int64
+	User    string
+	History string
+	prior   []source
 }
 
 func (r *run) know(w *world) {
@@ -99,24 +106,36 @@ func (m *Module) askAction(ctx context.Context, req sdk.Request) (sdk.Response, 
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	if p.Level != levelLocal {
-		if spent, err := m.spentThisMonth(ctx); err != nil {
-			return sdk.Response{}, err
-		} else if m.cfg.BudgetMonth > 0 && spent >= m.cfg.BudgetMonth {
-			return sdk.Response{}, fmt.Errorf("%w: Budget des Monats erreicht (%.2f € von %.2f €) – Einsatzstelle „Nur im Haus“ wählen oder Budget erhöhen (Einstellung budget_month_eur)",
-				sdk.ErrInvalidArgument, spent, m.cfg.BudgetMonth)
-		}
-	}
-	call := sdk.CallFromContext(ctx)
-	r := &run{P: p, Question: q, Kind: p.Kind, start: time.Now()}
-	if err := m.insertRun(ctx, r, call.UserID); err != nil {
+	if err := m.checkBudget(ctx, p); err != nil {
 		return sdk.Response{}, err
+	}
+	r := &run{P: p, Question: q, Kind: p.Kind, start: time.Now(), User: sdk.CallFromContext(ctx).UserID}
+	if err := m.startRun(ctx, r); err != nil {
+		return sdk.Response{}, err
+	}
+	id := strconv.FormatInt(r.ID, 10)
+	return sdk.Response{Payload: map[string]any{"id": r.ID, "message": "Frage " + id + " läuft – die Seite zeigt den Stand (neu laden)",
+		"open": map[string]any{"object": runObject, "id": id}}}, nil
+}
+
+// startRun legt den Lauf an und startet ihn im Hintergrund, im Namen der Person (ihre
+// Rechte gelten für jeden Aufruf).
+func (m *Module) startRun(ctx context.Context, r *run) error {
+	call := sdk.CallFromContext(ctx)
+	if err := m.insertRun(ctx, r, r.User); err != nil {
+		return err
+	}
+	if r.Chat != 0 {
+		if _, err := m.db.Exec(ctx, `UPDATE agent__chat SET current_run = ? WHERE id = ?`, r.ID, r.Chat); err != nil {
+			return err
+		}
 	}
 	// Eigene Wurzelanfrage im Namen der Person: neue Kennung, gleicher Benutzer und Mandant.
 	call.RequestID = fmt.Sprintf("agent-%d-%s", r.ID, randHex(4))
-	bctx, cancel := context.WithTimeout(sdk.WithCall(context.Background(), call), time.Duration(p.Timeout)*time.Second)
+	timeout := time.Duration(r.P.Timeout) * time.Second
+	bctx, cancel := context.WithTimeout(sdk.WithCall(context.Background(), call), timeout)
 	if m.cfg.Sync {
-		bctx, cancel = context.WithTimeout(ctx, time.Duration(p.Timeout)*time.Second)
+		bctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	}
 	m.mu.Lock()
 	m.cancels[r.ID] = cancel
@@ -135,9 +154,7 @@ func (m *Module) askAction(ctx context.Context, req sdk.Request) (sdk.Response, 
 	} else {
 		go work()
 	}
-	id := strconv.FormatInt(r.ID, 10)
-	return sdk.Response{Payload: map[string]any{"id": r.ID, "message": "Frage " + id + " läuft – die Seite zeigt den Stand (neu laden)",
-		"open": map[string]any{"object": runObject, "id": id}}}, nil
+	return nil
 }
 
 func (m *Module) cancelAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
@@ -220,6 +237,7 @@ func (m *Module) execute(ctx context.Context, r *run) {
 		now(), math.Round(time.Since(r.start).Seconds()*10)/10, r.ID, stRunning); err != nil {
 		m.log.ErrorContext(wctx, "Lauf nicht abgeschlossen", "run", r.ID, "err", err)
 	}
+	m.finishChat(wctx, r, status, msg, answer)
 	m.log.InfoContext(wctx, "Frage beantwortet", "run", r.ID, "status", status, "etappen", r.stage, "kosten_eur", r.cost)
 }
 
@@ -260,6 +278,7 @@ func (m *Module) logStep(ctx context.Context, r *run, s step) {
 	if err != nil {
 		m.log.WarnContext(ctx, "Schritt nicht protokolliert", "run", r.ID, "err", err)
 	}
+	m.chatStep(ctx, r, s)
 }
 
 func (m *Module) saveSources(ctx context.Context, r *run) error {

@@ -90,6 +90,8 @@ func (m *Module) profileEntity() *crud.Entity {
 			{Key: "max_stages", Label: "Höchstens Etappen", Type: tNum, Help: "So oft darf der Planer Ergebnisse ansehen und weiterplanen. Leer = 4."},
 			{Key: "max_calls", Label: "Höchstens Werkzeugaufrufe je Schritt", Type: tNum, Help: "Danach liefert das lokale Modell, was es hat. Leer = 5."},
 			{Key: "timeout_seconds", Label: "Zeitlimit des Laufs (Sekunden)", Type: tNum, Help: "Leer = 900."},
+			{Key: "history_messages", Label: "Gespräch: bisherige Nachrichten für den Planer", Type: tNum,
+				Help: "So viele frühere Nachrichten (Ihre und die Antworten, ohne Zwischenschritte) bekommt der Planer im Gespräch mit. Bei „Auszüge“ sind die Antworten auf die Länge der Auszüge gekürzt. Leer = 12."},
 			{Key: "excerpt_chars", Label: "Länge der Auszüge (Zeichen)", Type: tNum,
 				Help: "So lang dürfen Kurzfassungen und Werte sein, die hinausgehen (Stufe Auszüge); bei „Nur im Haus“ die Länge, die je Treffer gelesen wird. Leer = 300."},
 			{Key: "description", Label: "Beschreibung", Type: tArea, Wide: true},
@@ -98,7 +100,7 @@ func (m *Module) profileEntity() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "stelle", Title: "Einsatzstelle", Fields: []string{"code", "name", "level", "result_kind", "description", "is_active"}},
 			{Key: "modelle", Title: "Modelle", Fields: []string{"planner", "planner_model", "effort", "executor_model"}},
-			{Key: "rahmen", Title: "Rahmen", Fields: []string{"modules", "system_text", "max_stages", "max_calls", "timeout_seconds", "excerpt_chars"}},
+			{Key: "rahmen", Title: "Rahmen", Fields: []string{"modules", "system_text", "max_stages", "max_calls", "timeout_seconds", "excerpt_chars", "history_messages"}},
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
 			if err := checkCode(rec); err != nil {
@@ -174,7 +176,7 @@ func (m *Module) priceEntity() *crud.Entity {
 
 func (m *Module) runEntity() *crud.Entity {
 	return &crud.Entity{
-		Object: runObject, Title: "Fragen", Icon: "icon-message-circle", Table: "agent__run", Section: "Agent",
+		Object: runObject, Title: "Läufe", Icon: "icon-activity", Table: "agent__run", Section: "Agent",
 		Keys: []string{"id"}, Order: "id DESC", NoCreate: true, TitleField: "question",
 		Filters: []string{"status", "profile"}, Search: []string{"question", "answer"},
 		ListScope: m.ownRuns,

@@ -11,7 +11,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/agent/internal/agent"
 )
 
-const version = "0.1.2"
+const version = "0.2.0"
 
 func main() {
 	plugin.Main(module.NewPlugin(
