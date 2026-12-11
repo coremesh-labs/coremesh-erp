@@ -108,7 +108,18 @@ type settings struct {
 	RewritePrompt   string  `json:"rewrite_prompt"`
 	RewriteWeight   float64 `json:"rewrite_weight"`
 	RewriteSeconds  int     `json:"rewrite_seconds"`
+
+	// Anzeige der Treffer (seit 0.3.0). OpenNewTab: Titel öffnet den Datensatz in einem
+	// neuen Tab (Vorgabe ja); ExcerptChars: Länge des Auszugs in Zeichen.
+	OpenNewTab   *bool `json:"open_new_tab"`
+	ExcerptChars int   `json:"excerpt_chars"`
 }
+
+// Suche nach (Filter mode, seit 0.3.0): leer = Wörter und Bedeutung zusammen.
+const (
+	modeWords   = "Wort"
+	modeMeaning = "Bedeutung"
+)
 
 // Module ist das Modul Suche.
 type Module struct {
@@ -231,6 +242,9 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	if strings.TrimSpace(m.cfg.RewritePrompt) == "" {
 		m.cfg.RewritePrompt = defaultRewritePrompt
 	}
+	if m.cfg.ExcerptChars <= 0 {
+		m.cfg.ExcerptChars = 160
+	}
 	if m.cfg.EmbedBatch <= 0 {
 		m.cfg.EmbedBatch = 4 // klein: Suchanfragen warten nicht lange hinter dem Hintergrund
 	}
@@ -341,16 +355,23 @@ func (m *Module) entryEntity() *crud.Entity {
 	return &crud.Entity{
 		Object: entryObject, Title: "Suche", Icon: "icon-search", Table: "entry", Section: secSearch,
 		Keys: []string{"id"}, Order: "doc_date DESC, id DESC", ReadOnly: true, TitleField: "title",
-		Filters:    []string{"source_code", "company_code"},
+		Filters: []string{"mode", "source_code", "company_code"},
+		// mode wählt nur die Art der Suche (SearchRank liest es mit crud.SearchParam).
+		FilterCtx:  map[string]func(context.Context, any) (string, []any, error){"mode": func(context.Context, any) (string, []any, error) { return "1 = 1", nil, nil }},
 		SearchRank: m.searchRank,
 		Fields: []crud.Field{
 			{Key: "id", Label: "Nummer", Type: tNum, ReadOnly: true},
 			{Key: "source_code", Label: "Art", Type: tText, Listable: true, ReadOnly: true,
 				Lookup: &metamodel.Lookup{Object: sourceObject, ValueField: "code", LabelFields: []string{"name"}}},
-			{Key: "title", Label: "Titel", Type: tText, Listable: true, ReadOnly: true, Wide: true,
+			{Key: "mode", Label: "Suche nach", Type: metamodel.TypeSelect, Virtual: true, FilterOnly: true,
+				Options: []metamodel.Option{{Value: modeWords, Label: modeWords}, {Value: modeMeaning, Label: modeMeaning}},
+				Help:    "Alle: Wörter und Bedeutung zusammen – für die meisten Fragen.\nWort: nur Treffer, in denen die Begriffe stehen – für Rechnungsnummern, Namen, IBAN, Aktenzeichen; antwortet sofort.\nBedeutung: nur Treffer, die inhaltlich passen, auch mit anderen Wörtern (Modul Sprachmodell) – wenn man nicht weiß, wie es im Dokument heißt."},
+			{Key: "title", Label: "Titel", Type: tText, Listable: true, ReadOnly: true, Wide: true, Wrap: true,
 				Help: "Ein Klick öffnet den Datensatz in seinem Modul."},
-			{Key: "excerpt", Label: "Auszug", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Wide: true,
-				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge; -Begriff schließt Treffer mit diesem Begriff aus (+Begriff ist erlaubt). Ohne +, - und Anführungszeichen sucht die Suche zusätzlich nach Bedeutung (Modul Sprachmodell): solche Treffer beginnen mit ≈ und der Ähnlichkeit in Prozent."},
+			{Key: "found", Label: "Fund", Type: tText, Listable: true, ReadOnly: true, Virtual: true,
+				Help: "Warum der Treffer in der Liste steht. Wort: die gesuchten Begriffe stehen im Titel oder Text. ≈ NN %: passt nach Bedeutung (Modul Sprachmodell), mit der Ähnlichkeit in Prozent. Beides möglich."},
+			{Key: "excerpt", Label: "Auszug", Type: tText, Listable: true, ReadOnly: true, Virtual: true, Wide: true, Wrap: true,
+				Help: "Stelle, an der die gesuchten Begriffe beieinander stehen; gefundene Begriffe in « ». Bei mehreren Begriffen müssen alle vorkommen; Treffer mit den Begriffen nah beieinander stehen oben. Text in Anführungszeichen sucht genau diese Wortfolge; -Begriff schließt Treffer mit diesem Begriff aus (+Begriff ist erlaubt). Treffer nur nach Bedeutung zeigen den passenden Abschnitt."},
 			{Key: "doc_date", Label: "Datum", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "open_object", Label: "Object", Type: tText, ReadOnly: true},
@@ -373,6 +394,21 @@ func (m *Module) searchRank(ctx context.Context, q string) ([]any, error) {
 	if ix == nil {
 		return nil, fmt.Errorf("%w: Suchindex nicht geöffnet", sdk.ErrUnavailable)
 	}
+	mode := crud.SearchParam(ctx, "mode")
+	if mode == modeMeaning {
+		v := m.vecRankOpt(ctx, ix, q, true)
+		m.rememberWords(q, mode, nil)
+		return idsAny(v), nil
+	}
+	if mode == modeWords {
+		// genau: alle Begriffe, ohne Sprachmodell und ohne ODER-Stufe
+		ft, err := ix.rankOpt(ctx, q, m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, false)
+		if err != nil {
+			return nil, err
+		}
+		m.rememberWords(q, mode, ft)
+		return ft, nil
+	}
 	// Frage in natürlicher Sprache: Suchbegriffe vom Sprachmodell (rewrite.go). Liegen
 	// sie vor, zählt die Frage selbst im Volltext nur, wenn alle Wörter vorkommen (sonst
 	// brächten Wörter wie „Frau“ viele Treffer ohne Bezug).
@@ -382,14 +418,18 @@ func (m *Module) searchRank(ctx context.Context, q string) ([]any, error) {
 		return nil, err
 	}
 	lists, weights := [][]any{ft}, []float64{1}
+	words := append([]any{}, ft...)
+	defer func() { m.rememberWords(q, mode, words) }()
 	if rw != nil {
 		if l, err := ix.rankOpt(ctx, strings.Join(rw.Terms, " "), m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, true); err == nil {
 			lists, weights = append(lists, l), append(weights, m.cfg.RewriteWeight)
+			words = append(words, l...)
 		}
 		if len(rw.Synonyms) > 0 {
 			all := append(append([]string{}, rw.Terms...), rw.Synonyms...)
 			if l, err := ix.rankOpt(ctx, strings.Join(all, " "), m.cfg.MaxHits, m.cfg.TitleWeight, *m.cfg.Near, true); err == nil {
 				lists, weights = append(lists, l), append(weights, m.cfg.RewriteWeight/2)
+				words = append(words, l...)
 			}
 		}
 	}
@@ -409,19 +449,34 @@ func (m *Module) decorateEntry(ctx context.Context, rec crud.Record) error {
 				ts = append(ts, terms(t)...)
 			}
 		}
-		rec["excerpt"] = snippet(txt, ts, 200)
+		mode := crud.SearchParam(ctx, "mode")
+		id := toInt64(rec["id"])
+		word := m.wordHit(q, mode, id)
+		h, vec := m.vecHitOf(q, id)
+		// gemerkte Vektortreffer derselben Anfrage aus einer anderen Art der Suche zählen nicht
+		vec = vec && mode != modeWords && (mode == modeMeaning || !exactQuery(q))
+		var found []string
+		if word {
+			found = append(found, "Wort")
+		}
+		if vec {
+			found = append(found, fmt.Sprintf("≈ %.0f %%", h.sim*100))
+		}
+		rec["found"] = strings.Join(found, " · ")
+		rec["excerpt"] = snippet(txt, ts, m.cfg.ExcerptChars)
 		// Treffer nach Bedeutung ohne die Wörter der Suche: Auszug aus dem passenden Abschnitt.
-		if !strings.Contains(crud.Str(rec["excerpt"]), "«") {
-			if h, ok := m.vecHitOf(q, toInt64(rec["id"])); ok {
-				t := h.text
-				if _, rest, ok := strings.Cut(t, "\n"); ok {
-					t = strings.ReplaceAll(rest, "\n", " · ") // ohne den Titel davor; Überschriften · Text
-				}
-				rec["excerpt"] = fmt.Sprintf("≈ %.0f %% · %s", h.sim*100, clip(t, 0, 200))
+		if vec && (!word || !strings.Contains(crud.Str(rec["excerpt"]), "«")) {
+			t := h.text
+			if _, rest, ok := strings.Cut(t, "\n"); ok {
+				t = strings.ReplaceAll(rest, "\n", " · ") // ohne den Titel davor; Überschriften · Text
 			}
+			rec["excerpt"] = clip(t, 0, m.cfg.ExcerptChars)
 		}
 	} else {
-		rec["excerpt"] = clip(txt, 0, 160)
+		rec["excerpt"] = clip(txt, 0, m.cfg.ExcerptChars)
+	}
+	if m.cfg.OpenNewTab == nil || *m.cfg.OpenNewTab {
+		rec["_link_target"] = "_blank"
 	}
 	if o, k := crud.Str(rec["open_object"]), crud.Str(rec["entity_key"]); o != "" && k != "" {
 		rec["_links"] = map[string]any{"title": "/open/" + url.PathEscape(o) + "/" + url.PathEscape(k)}

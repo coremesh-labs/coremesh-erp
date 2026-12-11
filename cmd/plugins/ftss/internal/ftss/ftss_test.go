@@ -273,7 +273,13 @@ func (e *env) must(object, action string, payload any) map[string]any {
 // search: Titel der Treffer in Rangfolge (mit Auszug und Link des ersten).
 func (e *env) search(q string) ([]string, map[string]any) {
 	e.t.Helper()
-	res := e.must(entryObject, "list", map[string]any{"query": map[string]any{"q": q}})
+	return e.searchMode(q, "")
+}
+
+// searchMode: Suche mit Art (Filter mode: "", modeWords, modeMeaning).
+func (e *env) searchMode(q, mode string) ([]string, map[string]any) {
+	e.t.Helper()
+	res := e.must(entryObject, "list", map[string]any{"query": map[string]any{"q": q, "mode": mode}})
 	var titles []string
 	var first map[string]any
 	for _, it := range res["items"].([]any) {
@@ -527,8 +533,28 @@ func TestVectors(t *testing.T) {
 	if !slices.Equal(got, []string{"Jahresabrechnung 2022"}) {
 		t.Fatalf("nach Bedeutung: %v", got)
 	}
-	if ex := fmt.Sprint(first["excerpt"]); !strings.HasPrefix(ex, "≈ ") || !strings.Contains(ex, "Abrechnung der Kosten") {
+	if ex := fmt.Sprint(first["excerpt"]); !strings.Contains(ex, "Abrechnung der Kosten") {
 		t.Errorf("Auszug: %q", ex)
+	}
+	if f := fmt.Sprint(first["found"]); !strings.HasPrefix(f, "≈ ") || strings.Contains(f, "Wort") {
+		t.Errorf("Fund nach Bedeutung: %q", f)
+	}
+	if first["_link_target"] != "_blank" {
+		t.Errorf("neuer Tab: %v", first["_link_target"])
+	}
+	// Art der Suche: Wort ohne Vektoren, Bedeutung ohne Volltext.
+	if got, _ := e.searchMode("Hausgeldabrechnung", modeWords); len(got) != 0 {
+		t.Errorf("nur Wort: %v", got)
+	}
+	if got, first := e.searchMode("Einladung", modeWords); !slices.Equal(got, []string{"Einladung"}) || first["found"] != "Wort" {
+		t.Errorf("nur Wort: %v / %v", got, first["found"])
+	}
+	if got, first := e.searchMode("Hausgeldabrechnung", modeMeaning); len(got) == 0 || got[0] != "Jahresabrechnung 2022" ||
+		!strings.HasPrefix(fmt.Sprint(first["found"]), "≈ ") {
+		t.Errorf("nur Bedeutung: %v / %v", got, first)
+	}
+	if got, first := e.searchMode("Einladung", ""); len(got) == 0 || !strings.HasPrefix(fmt.Sprint(first["found"]), "Wort") {
+		t.Errorf("Alle: %v / %v", got, first)
 	}
 	// Genaue Suche (+, -, "…"): ohne Vektoren.
 	if got, _ := e.search("+Hausgeldabrechnung"); len(got) != 0 {
