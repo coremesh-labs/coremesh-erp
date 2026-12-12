@@ -133,4 +133,7 @@ func decorateChat(_ context.Context, rec crud.Record) error {
 }
 
 // hashRe: Schlüssel ohne Aussage (z. B. Dokumente im DMS) – als Bezeichnung dient der Titel.
-var hashRe = regexp.MustCompile(`^[0-9a-f]{8}-?[0-9a-f-]{8,}$`)
+var (
+	letterRe = regexp.MustCompile(`[A-Za-z]`)
+	hashRe   = regexp.MustCompile(`^[0-9a-f]{8}-?[0-9a-f-]{8,}$`)
+)

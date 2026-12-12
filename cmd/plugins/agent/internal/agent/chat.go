@@ -547,13 +547,14 @@ func (m *Module) finishChat(ctx context.Context, r *run, status, msg, answer str
 }
 
 // shortRef: Bezeichnung einer Fundstelle für den Verweis – die Nummer (letzter Teil des
-// Schlüssels, z. B. AF-2026-0004); ist sie nur eine Prüfsumme (Dokumente), der Titel.
+// Schlüssels, z. B. AF-2026-0004); sagt sie nichts aus (Prüfsumme, Datum, laufende Nummer),
+// der Titel.
 func shortRef(s source) string {
 	id := s.ID
 	if i := strings.LastIndex(id, "|"); i >= 0 {
 		id = id[i+1:]
 	}
-	if (s.Object == ftssObject || hashRe.MatchString(id)) && s.Title != "" {
+	if (s.Object == ftssObject || hashRe.MatchString(id) || !letterRe.MatchString(id)) && s.Title != "" {
 		return clip(s.Title, 60)
 	}
 	return id

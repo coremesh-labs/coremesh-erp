@@ -104,3 +104,17 @@ func TestCacheHourPrice(t *testing.T) {
 		t.Errorf("ohne Angabe: %v", eur)
 	}
 }
+
+func TestShortRef(t *testing.T) {
+	for _, x := range [][3]string{{"2000|AF-2026-0004", "E-Rechnung", "AF-2026-0004"}, {"baa538fcdc319f5c2d3fd637d383e38e", "Bestätigung", "Bestätigung"},
+		{"100005|2000-01-01", "Faust · Heinrich", "Faust · Heinrich"}, {"2000|GDWE-MUSTER|8", "Wahl des Beirats", "Wahl des Beirats"}, {"2000|8", "", "8"}} {
+		if got := shortRef(source{Object: "X", ID: x[0], Title: x[1]}); got != x[2] {
+			t.Errorf("%s: %s", x[0], got)
+		}
+	}
+	// Verweise im Teil „Offen“ werden wie im Text nummeriert
+	r := &run{objects: map[string]bool{"Process": true}}
+	if got := (&result{Kind: kindAnswer, Text: "a", Missing: "siehe [RN](Process/2000|RN-1)"}).markdown(r); !strings.Contains(got, "siehe RN [1]") {
+		t.Error(got)
+	}
+}
