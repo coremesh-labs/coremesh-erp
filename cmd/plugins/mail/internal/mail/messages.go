@@ -66,7 +66,7 @@ func (m *Module) message() *crud.Entity {
 		}},
 		// seit 0.20.0: mehrzeilig – Stand und Aktionen stehen ohne Blättern neben der Mail
 		ListLayout: &metamodel.ListLayout{Lead: []string{"stage", "datum"},
-			Lines:  [][]string{{"von", "direction"}, {"subject", "parts"}, {"plan_label", "partner_id"}},
+			Lines:  [][]string{{"von", "direction"}, {"subject", "parts"}, {"plan_label"}, {"partner_id"}},
 			Labels: []string{"parts", "plan_label", "partner_id"}},
 		Search: []string{"subject", "sender_name", "sender_email", "recipients", "body"},
 		Fields: []crud.Field{
