@@ -25,6 +25,12 @@ var msgStatus = []metamodel.Option{
 	{Value: stRelevant, Label: "relevant (Partner)", Tone: metamodel.ToneSuccess},
 }
 
+// Stand einer Mail in der Liste (seit 0.20.0): wie der Status, aber mit „vorgemerkt“ – dann
+// fehlt nur noch „Ablegen“, und die Zeile ist hinterlegt.
+const stPlanned = "PLANNED"
+
+var stageOptions = append([]metamodel.Option{{Value: stPlanned, Label: "vorgemerkt", Tone: metamodel.ToneAttention}}, msgStatus...)
+
 var dirOptions = []metamodel.Option{{Value: dirIn, Label: "Eingang"}, {Value: dirOut, Label: "Gesendet"}}
 
 var fwdOptions = []metamodel.Option{{Value: "ATTACHED", Label: "als Anhang weitergeleitet"}, {Value: "INLINE", Label: "im Text weitergeleitet"}}
@@ -51,12 +57,24 @@ func (m *Module) message() *crud.Entity {
 	return &crud.Entity{
 		Object: messageObject, Title: "Posteingang", Icon: "icon-mail", Table: "mail__message", Section: "Posteingang", ReadOnly: true,
 		Keys: []string{"company_code", "msg_id"}, Order: "company_code, mail_date DESC, msg_id", TitleField: "subject",
-		Filters: []string{"company_code", "mailbox", "folder", "status", "direction", "partner_id", "parent_id", "seen_id"},
-		Search:  []string{"subject", "sender_name", "sender_email", "recipients", "body"},
+		Filters: []string{"company_code", "mailbox", "folder", "status", "planned", "direction", "partner_id", "parent_id", "seen_id"},
+		FilterExpr: map[string]func(v any) (string, []any){"planned": func(v any) (string, []any) {
+			if toBool(v) {
+				return "COALESCE(plan_label, '') <> ''", nil
+			}
+			return "COALESCE(plan_label, '') = ''", nil
+		}},
+		// seit 0.20.0: mehrzeilig – Stand und Aktionen stehen ohne Blättern neben der Mail
+		ListLayout: &metamodel.ListLayout{Lead: []string{"stage", "datum"},
+			Lines:  [][]string{{"von", "direction"}, {"subject", "parts"}, {"plan_label", "partner_id"}},
+			Labels: []string{"parts", "plan_label", "partner_id"}},
+		Search: []string{"subject", "sender_name", "sender_email", "recipients", "body"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Lookup: lookupCC},
 			{Key: "msg_id", Label: "ID", Type: tText, ReadOnly: true},
 			{Key: "datum", Label: "Datum", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
+			{Key: "stage", Label: "Stand", Help: "Vorgemerkt: die Ablage steht fest, „Ablegen“ führt sie aus", Type: tSel, ReadOnly: true, Virtual: true, Listable: true, Options: stageOptions},
+			{Key: "planned", Label: "Vorgemerkt", Type: tBool, Virtual: true, FilterOnly: true},
 			{Key: "direction", Label: "Richtung", Type: tSel, ReadOnly: true, Listable: true, Options: dirOptions},
 			// seit 0.3.3: Name und Adresse zusammen; bei gesendeten Mails der Empfänger
 			{Key: "von", Label: "Von / an", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
@@ -65,7 +83,7 @@ func (m *Module) message() *crud.Entity {
 			{Key: "recipients", Label: "An", Type: tText, ReadOnly: true},
 			{Key: "cc", Label: "Kopie an", Type: tText, ReadOnly: true},
 			{Key: "subject", Label: "Betreff", Type: tText, ReadOnly: true, Listable: true, Wide: true},
-			{Key: "status", Label: "Status", Type: tSel, ReadOnly: true, Listable: true, Options: msgStatus},
+			{Key: "status", Label: "Status", Type: tSel, ReadOnly: true, Options: msgStatus},
 			{Key: "partner_id", Label: "Geschäftspartner", Short: "Partner", Type: tText, ReadOnly: true, Listable: true, Lookup: lookupPartner},
 			{Key: "plan_label", Label: "Ablage", Short: "Ablage", Help: "Vorgemerkt\nMit „Vorgang zuordnen …“, „Ins Tagebuch …“, „Neuer Vorgang …“ oder „Nur ins DMS …“ vorgemerkt; „Ablegen“ legt die Mail so ab und nimmt sie aus der Liste", Type: tText, ReadOnly: true, Listable: true, Wide: true},
 			{Key: "plan_process", Label: "Vorgang", Help: "Vorgemerkt", Type: tText, ReadOnly: true, Lookup: lookupProcess},
@@ -77,7 +95,7 @@ func (m *Module) message() *crud.Entity {
 			{Key: "forward_kind", Label: "Weitergeleitet", Type: tSel, ReadOnly: true, Options: fwdOptions},
 			{Key: "parent_id", Label: "Weitergeleitet in der Mail", Type: tText, ReadOnly: true, Lookup: &metamodel.Lookup{Object: messageObject, ValueField: "msg_id", LabelFields: []string{"subject"}, Filters: ccFilter}},
 			{Key: "mailbox", Label: "Postfach", Type: tText, ReadOnly: true, Lookup: lookupMailbox},
-			{Key: "folder", Label: "Ordner", Type: tText, ReadOnly: true, Listable: true},
+			{Key: "folder", Label: "Ordner", Type: tText, ReadOnly: true},
 			{Key: "mail_date", Label: "Datum (UTC)", Type: tText, ReadOnly: true},
 			{Key: "size", Label: "Größe (Bytes)", Type: tNum, ReadOnly: true},
 			{Key: "from_html", Label: "Text aus HTML", Type: tBool, ReadOnly: true},
@@ -115,10 +133,10 @@ func (m *Module) message() *crud.Entity {
 				Match: map[string]string{"company_code": "company_code", "parent_id": "msg_id"}, Columns: []string{"datum", "von", "subject", "status", "partner_id"}}},
 		},
 		Actions: []crud.Action{
+			// seit 0.6.0: vorgemerkte Ablage ausführen; steht vorn, nur bei vorgemerkten Mails
+			{ActionConfig: metamodel.ActionConfig{Name: "file", Label: "Ablegen", Icon: "icon-archive", Record: true, Bulk: true}, Handle: m.fileAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "assign", Label: "Vorgang zuordnen …", Icon: "icon-link", Record: true, FormState: true, Fields: assignFields,
 				Requires: []string{"Process"}, Bulk: true}, Handle: m.planAction(actAssign)},
-			// seit 0.6.0: vorgemerkte Ablage ausführen
-			{ActionConfig: metamodel.ActionConfig{Name: "file", Label: "Ablegen", Icon: "icon-archive", Record: true, Bulk: true}, Handle: m.fileAction},
 			// seit 0.5.6 vorn: ohne „Weitere ▾“ sichtbar
 			{ActionConfig: metamodel.ActionConfig{Name: "reply", Label: "Antworten …", Icon: "icon-reply", Record: true}, Handle: m.replyAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "diary", Label: "Ins Tagebuch …", Icon: "icon-book", Record: true, FormState: true, Fields: diaryFields,
@@ -153,6 +171,13 @@ func (m *Module) message() *crud.Entity {
 				rec["datum"] = germanTime(t)
 			}
 			rec["von"] = fromLabel(rec)
+			// seit 0.20.0: nur die Aktionen, die zum Stand passen
+			if crud.Str(rec["plan_label"]) != "" {
+				rec["stage"] = stPlanned
+			} else {
+				rec["stage"] = rec["status"]
+				rec["_hidden_actions"] = []any{"file", "unplan"}
+			}
 			return nil
 		},
 		FormState: m.messageFormState,
