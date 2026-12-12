@@ -31,7 +31,7 @@ var dashboardSpec = dashkit.Spec{Module: Name, Texts: dashboardTexts, Object: me
 	Figures: []dashkit.Figure{
 		{Key: "open", Tone: metamodel.ToneAttention, Query: map[string]string{"status": stOpen}},
 		{Key: "relevant", Tone: metamodel.ToneAttention, Query: map[string]string{"status": stRelevant}},
-		{Key: "planned"},
+		{Key: "planned", Query: map[string]string{"planned": "true"}},
 	}}
 
 func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Response, error) {

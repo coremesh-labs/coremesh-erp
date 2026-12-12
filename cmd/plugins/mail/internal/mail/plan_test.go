@@ -118,3 +118,26 @@ func TestPlanNewProcessCreatesNow(t *testing.T) {
 		t.Fatalf("beim Ablegen: %d Vorgänge, %d Verlauf", len(w.h.processes), len(w.h.entries))
 	}
 }
+
+// Seit 0.20.0: Stand „vorgemerkt“, passende Aktionen und Filter „Vorgemerkt“ der Liste.
+func TestStageAndPlannedFilter(t *testing.T) {
+	w := newWorld(t, 100)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	w.h.processes = append(w.h.processes, map[string]any{"process_id": "SM-2026-0001", "process_type": "SCHADEN"})
+	id := w.msgID("Zählerstand Wohnung 3")
+	get := func() map[string]any { return w.must(messageObject, "get", map[string]any{"id": id}) }
+	if r := get(); r["stage"] != r["status"] || fmt.Sprint(r["_hidden_actions"]) != "[file unplan]" {
+		t.Fatalf("offen: %v %v", r["stage"], r["_hidden_actions"])
+	}
+	w.must(messageObject, "assign", map[string]any{"id": id, "data": map[string]any{"sel_process": "SM-2026-0001"}})
+	if r := get(); r["stage"] != stPlanned || r["_hidden_actions"] != nil {
+		t.Fatalf("vorgemerkt: %v %v", r["stage"], r["_hidden_actions"])
+	}
+	list := func(q map[string]any) int {
+		return len(w.must(messageObject, "list", map[string]any{"query": q})["items"].([]any))
+	}
+	all, yes, no := list(map[string]any{}), list(map[string]any{"planned": "true"}), list(map[string]any{"planned": "false"})
+	if yes != 1 || no != all-1 {
+		t.Fatalf("Filter: alle %d, vorgemerkt %d, übrige %d", all, yes, no)
+	}
+}
