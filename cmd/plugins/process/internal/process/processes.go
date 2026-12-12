@@ -60,7 +60,7 @@ func (m *Module) process() *crud.Entity {
 			Lines: [][]string{{"subject"}, {"process_id", "process_type", "status", "partner_id"}, {"next_step", "waiting_for", "assignee"},
 				{"reaction_note", "reaction_at"}},
 			Labels: []string{"status", "next_step", "waiting_for", "assignee", "reaction_note"},
-			Names:  []string{"process_type", "status"}},
+			Names:  []string{"process_type", "status", "assignee"}},
 		Search: []string{"process_id", "subject", "short_name", "description", "waiting_for"},
 		Events: true, CompanyCodeField: "company_code", EventFields: []string{"process_type", "status", "assignee", "next_due"},
 		Fields: append([]crud.Field{
