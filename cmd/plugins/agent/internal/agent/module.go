@@ -14,7 +14,7 @@
 //
 // Ablauf: Der Planer (gehostet) zerlegt die Frage in Etappen aus Schritten; jeder Schritt
 // arbeitet in einem Modul. Das lokale Modell führt die Schritte mit wenigen festen Werkzeugen
-// aus (suchen, liste, anzeigen, lesen – Aktionen der Module über den Host, im Namen der
+// aus (suchen, liste, anzeigen, lesen, ansehen – Aktionen der Module über den Host, im Namen der
 // fragenden Person). Hinaus geht nur, was die Stufe der Einsatzstelle erlaubt: bei AUSZUEGE
 // Kurzfassungen, Fundstellen und Werte der Schritte, nie ganze Unterlagen. Mit NUR_LOKAL
 // beantwortet ein fester Ablauf (suchen → lesen → antworten) die Frage ganz im Haus.

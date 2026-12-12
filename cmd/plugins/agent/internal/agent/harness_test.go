@@ -32,6 +32,10 @@ type testHost struct {
 	planner []string         // Antworten des Planers (JSON), der Reihe nach
 	local   []string         // Antworten des lokalen Modells (JSON), der Reihe nach
 	sent    []map[string]any // Payloads an Ai.chat
+
+	// extra: weitere Antworten eines Tests (vor den festen); modules: weitere Module der Registry
+	extra   func(call string, p map[string]any) (any, bool, error)
+	modules []any
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -209,9 +213,14 @@ func (h *testHost) find(object, action string) []map[string]any {
 // fake: Registry, Suche, Akten, lokales Modell und Planer.
 func (h *testHost) fake(call string, p map[string]any) (sdk.Response, bool, error) {
 	ok := func(v any) (sdk.Response, bool, error) { return sdk.Response{Payload: v}, true, nil }
+	if h.extra != nil {
+		if v, hit, err := h.extra(call, p); hit {
+			return sdk.Response{Payload: v}, true, err
+		}
+	}
 	switch call {
 	case "Catalog.ListModules":
-		return ok(map[string]any{"modules": []any{
+		return ok(map[string]any{"modules": append(slices.Clone(h.modules),
 			map[string]any{"name": "dms", "title": "Dokumente", "description": "Ablage der Unterlagen", "available": true,
 				"objects": []any{map[string]any{"object": "DmsDocument", "title": "Dokumente", "available": true},
 					map[string]any{"object": "DmsFolder", "title": "Ablagen", "available": true, "menu": "settings"}}},
@@ -221,7 +230,7 @@ func (h *testHost) fake(call string, p map[string]any) (sdk.Response, bool, erro
 				"objects": []any{map[string]any{"object": "User", "title": "Benutzer", "available": true}}},
 			map[string]any{"name": "ftss", "title": "Suche", "available": true,
 				"objects": []any{map[string]any{"object": "FtssEntry", "title": "Suche", "available": true}}},
-		}})
+		)})
 	case "FtssEntry.list":
 		return ok(map[string]any{"items": []any{
 			map[string]any{"_id": "11", "open_object": "DmsDocument", "entity_key": "D7", "title": "Schreiben SISKA Akonto", "doc_date": "2025-09-02", "excerpt": "Akonto-Periode ab Oktober"},

@@ -107,7 +107,7 @@ func (m *Module) aboutText(ctx context.Context, r *run, w *world, full bool) str
 	if err != nil {
 		return text + " (nicht lesbar: " + err.Error() + ")"
 	}
-	return text + "\nHeutige Werte: " + clip(compact(w, rec, 60, 400), 4000)
+	return text + "\nHeutige Werte: " + clip(compact(w, rec, nil, 60, 400), 4000)
 }
 
 // chatForm: Maske von „Neues Gespräch …“ bzw. „Agent fragen …“ – zeigt, worum es geht.

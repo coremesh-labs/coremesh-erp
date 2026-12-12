@@ -4,17 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
 )
 
 // Werkzeuge des Ausführers: allgemein, nicht je Object. Jeder Aufruf geht über den Host im
 // Namen der fragenden Person – was sie in der Oberfläche nicht darf, darf der Agent nicht.
-// Der Agent ruft nur lesende Aktionen (list, get) auf; ändern kann er nichts.
+// Der Agent ruft nur lesende Aktionen (list, get, content) auf; ändern kann er nichts.
 
 // domain: ein Modul mit seinen Arbeits-Objects (aus der Registry).
 type domain struct {
@@ -32,21 +34,24 @@ type world struct {
 	hidden   map[string]bool
 	seen     map[string]string    // „Object/id“ → Titel: kam in einem Werkzeugergebnis vor
 	ftss     map[string][2]string // Nummer des Suchtreffers → Object, id des Datensatzes
-	changes  []changeSpec         // was der Agent zum Ändern vorschlagen darf (Freigaben)
+	changes  []changeSpec         // was der Agent vorschlagen darf: ändern, anlegen (Freigaben)
+	defs     map[string]*metamodel.ObjectDefinition
+	options  map[string][]metamodel.Option // Object eines Verweises → Werte
 }
 
 type ruleRow struct{ Module, Object string }
 
 func (m *Module) loadWorld(ctx context.Context, p *profile) (*world, error) {
-	w := &world{moduleOf: map[string]string{}, hidden: map[string]bool{}, seen: map[string]string{}, ftss: map[string][2]string{}}
+	w := &world{moduleOf: map[string]string{}, hidden: map[string]bool{}, seen: map[string]string{}, ftss: map[string][2]string{},
+		defs: map[string]*metamodel.ObjectDefinition{}, options: map[string][]metamodel.Option{}}
 	res, err := m.db.Query(ctx, `SELECT module, object, effect, hidden_fields, change_fields FROM agent__rule WHERE is_active = ?`, true)
 	if err != nil {
 		return nil, err
 	}
-	var changeRules [][2]string // Object, Felder
+	var changeRules []changeRule
 	for _, r := range res.Rows {
-		if crud.Str(r[2]) == effectChange {
-			changeRules = append(changeRules, [2]string{crud.Str(r[1]), crud.Str(r[4])})
+		if e := crud.Str(r[2]); e == effectChange || e == effectCreate {
+			changeRules = append(changeRules, changeRule{Object: crud.Str(r[1]), Fields: crud.Str(r[4]), Create: e == effectCreate})
 		}
 		if crud.Str(r[2]) == effectBlocked {
 			w.blocked = append(w.blocked, ruleRow{Module: crud.Str(r[0]), Object: crud.Str(r[1])})
@@ -118,33 +123,42 @@ func (w *world) domain(name string) *domain {
 	return nil
 }
 
-// allowed: darf ein Schritt im Modul dom das Object lesen? (Suche immer; sonst nur Objects
-// des Moduls, nicht gesperrt.)
-func (w *world) allowed(dom *domain, object string) error {
+// allowed: darf der Agent das Object lesen? Die Suche immer, sonst die Objects der Module im
+// Blick, die nicht gesperrt sind – auch außerhalb des Moduls des Schritts: von einer Mail
+// zum Zähler, von einem Vorgang zum Dokument.
+func (w *world) allowed(object string) error {
 	if object == ftssObject {
 		return nil
 	}
-	if dom == nil || !slices.ContainsFunc(dom.Objects, func(o domainObject) bool { return o.Object == object }) {
-		mod := w.moduleOf[object]
-		if mod == "" {
-			var names []string
-			if dom != nil {
-				for _, o := range dom.Objects {
-					names = append(names, o.Object)
-				}
-			}
-			return fmt.Errorf("Object %q gibt es nicht – in diesem Modul: %s", object, firstOf(strings.Join(names, ", "), "nur suchen"))
-		}
-		return fmt.Errorf("Object %s gehört zum Modul %s, dieser Schritt arbeitet im Modul %s", object, mod, nameOf(dom))
+	mod := w.moduleOf[object]
+	if mod == "" {
+		return fmt.Errorf("Object %q gibt es nicht", object)
+	}
+	if d := w.domain(mod); d == nil || !slices.ContainsFunc(d.Objects, func(o domainObject) bool { return o.Object == object }) {
+		return fmt.Errorf("Object %s (Modul %s) ist für den Agenten nicht freigegeben", object, mod)
 	}
 	return nil
 }
 
-func nameOf(d *domain) string {
-	if d == nil {
-		return "–"
+// definition: Metamodell eines Objects (Registry), je Lauf einmal gelesen; nil = unbekannt.
+func (m *Module) definition(ctx context.Context, w *world, object string) *metamodel.ObjectDefinition {
+	if d, ok := w.defs[object]; ok {
+		return d
 	}
-	return d.Name
+	w.defs[object] = nil
+	resp, err := m.services.Call(ctx, catalog, "GetDefinition", map[string]any{"object": object})
+	if err != nil {
+		return nil
+	}
+	var def struct {
+		Definition metamodel.ObjectDefinition `json:"definition"`
+		Available  bool                       `json:"available"`
+	}
+	if err := sdk.Decode(resp.Payload, &def); err != nil || !def.Available {
+		return nil
+	}
+	w.defs[object] = &def.Definition
+	return w.defs[object]
 }
 
 // --- die Werkzeuge ----------------------------------------------------------------------
@@ -190,14 +204,35 @@ func (m *Module) toolSearch(ctx context.Context, w *world, text string, limit in
 
 type hit struct{ Ftss, Object, ID, Title, Date, Excerpt, Found string }
 
-// toolList: Übersicht eines Objects mit Suchtext (Aktion list), höchstens limit Einträge.
-func (m *Module) toolList(ctx context.Context, w *world, dom *domain, object, text string, limit int) (string, error) {
-	if err := w.allowed(dom, object); err != nil {
+// toolList: Übersicht eines Objects (Aktion list) mit Suchtext und Filtern
+// („feld=wert; feld=wert“), höchstens limit Einträge, je Eintrag die Spalten der Übersicht.
+func (m *Module) toolList(ctx context.Context, w *world, object, text, filter string, limit int) (string, error) {
+	if err := w.allowed(object); err != nil {
 		return "", err
+	}
+	def := m.definition(ctx, w, object)
+	var can []string
+	if def != nil {
+		for _, f := range def.Filters {
+			if !w.hidden[strings.ToLower(f)] {
+				can = append(can, f)
+			}
+		}
 	}
 	q := map[string]any{}
 	if strings.TrimSpace(text) != "" {
 		q["q"] = text
+	}
+	for _, part := range strings.FieldsFunc(filter, func(r rune) bool { return r == ';' || r == '\n' }) {
+		k, v, ok := strings.Cut(part, "=")
+		k, v = strings.TrimSpace(k), strings.Trim(strings.TrimSpace(v), `"`)
+		if k == "" && v == "" {
+			continue
+		}
+		if !ok || !slices.Contains(can, k) {
+			return "", fmt.Errorf("Filter %q geht bei %s nicht – möglich: %s (Form feld=wert; feld=wert)", strings.TrimSpace(part), object, firstOf(strings.Join(can, ", "), "keine"))
+		}
+		q[k] = v
 	}
 	resp, err := m.services.Call(ctx, object, "list", q)
 	if err != nil {
@@ -207,25 +242,63 @@ func (m *Module) toolList(ctx context.Context, w *world, dom *domain, object, te
 	if err := sdk.Decode(resp.Payload, &out); err != nil {
 		return "", err
 	}
-	if len(out.Items) == 0 {
-		return "keine Einträge", nil
+	hint := ""
+	if len(can) > 0 {
+		hint = "(Filter möglich: " + strings.Join(can, ", ") + ")\n"
 	}
+	if len(out.Items) == 0 {
+		return "keine Einträge " + hint, nil
+	}
+	cols := listColumns(def)
 	var b strings.Builder
 	for i, it := range out.Items {
 		if i >= limit {
-			fmt.Fprintf(&b, "(%d weitere – Suchtext genauer fassen)\n", len(out.Items)-limit)
+			fmt.Fprintf(&b, "(%d weitere – Suchtext oder Filter genauer fassen)\n", len(out.Items)-limit)
 			break
 		}
 		id := crud.Str(it["_id"])
-		w.see(object, id, crud.Str(it["_label"]))
-		fmt.Fprintf(&b, "- id=%s | %s\n", id, compact(w, it, 8, 60))
+		title := crud.Str(it["_label"])
+		if title == "" && def != nil && def.TitleField != "" {
+			title = crud.Str(it[def.TitleField])
+		}
+		w.see(object, id, title)
+		fmt.Fprintf(&b, "- id=%s | %s\n", id, compact(w, it, cols, 8, 80))
 	}
-	return b.String(), nil
+	return b.String() + hint, nil
+}
+
+// listColumns: was die Übersicht der Oberfläche zeigt – Felder der mehrzeiligen Darstellung,
+// sonst die Spalten; nil = unbekannt.
+func listColumns(def *metamodel.ObjectDefinition) []string {
+	if def == nil {
+		return nil
+	}
+	var out []string
+	add := func(keys ...string) {
+		for _, k := range keys {
+			if k != "" && !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	add(def.TitleField)
+	if l := def.ListLayout; l != nil {
+		add(l.Lead...)
+		for _, line := range l.Lines {
+			add(line...)
+		}
+	}
+	for _, f := range def.Fields {
+		if f.Listable {
+			add(f.Key)
+		}
+	}
+	return out
 }
 
 // toolShow: ein Eintrag (Aktion get), vertrauliche Felder entfernt.
-func (m *Module) toolShow(ctx context.Context, w *world, dom *domain, object, id string, maxChars int) (string, error) {
-	if err := w.allowed(dom, object); err != nil {
+func (m *Module) toolShow(ctx context.Context, w *world, object, id string, maxChars int) (string, error) {
+	if err := w.allowed(object); err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(id) == "" {
@@ -257,16 +330,55 @@ func (m *Module) toolShow(ctx context.Context, w *world, dom *domain, object, id
 		return clip(fmt.Sprintf("object=%s id=%s | %s | %s\n%s", rec["open_object"], rec["entity_key"], crud.Str(rec["title"]),
 			crud.Str(rec["doc_date"]), crud.Str(rec["text"])), maxChars), nil
 	}
-	return clip(compact(w, rec, 60, 400), maxChars), nil
+	return clip(compact(w, rec, nil, 60, 400), maxChars) + m.related(ctx, w, object, id, rec), nil
 }
 
-// compact: „Feld: Wert; …“ ohne interne und vertrauliche Felder, Werte gekürzt.
-func compact(w *world, rec map[string]any, maxFields, maxValue int) string {
-	keys := make([]string, 0, len(rec))
-	for k := range rec {
-		keys = append(keys, k)
+// related: was zu dem Eintrag gehört (Abschnitte seiner Detailansicht) – mit dem Filter, der
+// es liefert – und ob er eine Datei hat.
+func (m *Module) related(ctx context.Context, w *world, object, id string, rec map[string]any) string {
+	def := m.definition(ctx, w, object)
+	if def == nil {
+		return ""
 	}
-	sort.Strings(keys)
+	var parts []string
+	file := false
+	for _, s := range def.Sections {
+		file = file || s.Viewer
+		rel := s.Relation
+		if rel == nil || w.allowed(rel.Object) != nil {
+			continue
+		}
+		var fs []string
+		if len(rel.Match) == 0 {
+			fs = append(fs, rel.ForeignKey+"="+id)
+		}
+		for _, sub := range slices.Sorted(maps.Keys(rel.Match)) {
+			fs = append(fs, sub+"="+crud.Str(rec[rel.Match[sub]]))
+		}
+		for _, k := range slices.Sorted(maps.Keys(rel.Filter)) {
+			fs = append(fs, k+"="+rel.Filter[k])
+		}
+		parts = append(parts, fmt.Sprintf("\n- %s: liste object=%s filter=%s", s.Title, rel.Object, strings.Join(fs, "; ")))
+	}
+	out := ""
+	if file {
+		out = "\nDer Eintrag hat eine Datei: ansehen mit object=" + object + " id=" + id
+	}
+	if len(parts) > 0 {
+		out += "\nDazu gehört:" + strings.Join(parts, "")
+	}
+	return out
+}
+
+// compact: „Feld: Wert; …“ ohne interne und vertrauliche Felder, Werte gekürzt. cols: nur
+// diese Felder in dieser Reihenfolge (nil = alle, alphabetisch). Schlüssel aus Katalogen
+// stehen mit ihrer Bezeichnung: „status: WAIT (wartet auf Rückmeldung)“.
+func compact(w *world, rec map[string]any, cols []string, maxFields, maxValue int) string {
+	keys := cols
+	if keys == nil {
+		keys = slices.Sorted(maps.Keys(rec))
+	}
+	labels, _ := rec["_labels"].(map[string]any)
 	var parts []string
 	if l := crud.Str(rec["_label"]); l != "" {
 		parts = append(parts, l)
@@ -286,7 +398,11 @@ func compact(w *world, rec map[string]any, maxFields, maxValue int) string {
 		if s == "" || s == "false" {
 			continue
 		}
-		parts = append(parts, k+": "+clip(strings.Join(strings.Fields(s), " "), maxValue))
+		s = clip(strings.Join(strings.Fields(s), " "), maxValue)
+		if l := crud.Str(labels[k]); l != "" && l != s {
+			s += " (" + clip(l, 80) + ")"
+		}
+		parts = append(parts, k+": "+s)
 		if len(parts) >= maxFields {
 			break
 		}
