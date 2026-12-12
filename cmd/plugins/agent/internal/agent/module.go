@@ -115,6 +115,9 @@ type Module struct {
 	cancels  map[int64]context.CancelFunc // laufende Läufe
 	lastID   int64
 	lastChat int64
+
+	stop chan struct{} // Zeitgeber (cleanup.go)
+	wg   sync.WaitGroup
 }
 
 var (
@@ -139,6 +142,9 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Agent")
 	r.Menu(metamodel.MenuPosition, stepObject, sourceObject, messageObject)
 	r.Menu(metamodel.MenuSettings, profileObject, ruleObject, priceObject)
+	r.Object(setupObject).Customizing().Handle(cleanupAction, m.cleanupAction)
+	r.Command(metamodel.CommandDefinition{Name: "cleanup", Object: setupObject, Action: cleanupAction,
+		Description: "Alte Gespräche jetzt löschen (sonst alle 6 Stunden): ohne Haken „Aufbewahren“, Frist an der Einsatzstelle"})
 	r.RecordAction(chatObject, startAction, "Agent fragen …")
 }
 
@@ -162,11 +168,13 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	if _, err := m.db.Exec(ctx, `UPDATE agent__chat SET status = ?, current_run = NULL WHERE status = ?`, chatReady, chatBusy); err != nil {
 		m.log.WarnContext(ctx, "offene Gespräche nicht freigegeben", "err", err)
 	}
+	m.startTimer()
 	m.log.InfoContext(ctx, "Modul bereit", "budget_eur", m.cfg.BudgetMonth, "profil", m.cfg.Profile)
 	return nil
 }
 
 func (m *Module) Shutdown(context.Context) error {
+	m.stopTimer()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, c := range m.cancels {
@@ -210,6 +218,10 @@ table "agent__profile" {
   }
   column "cache_ttl"       {
     type = text
+    null = true
+  }
+  column "keep_days"       {
+    type = integer
     null = true
   }
   column "executor_kind"   {
@@ -354,6 +366,10 @@ table "agent__chat" {
   column "current_run" {
     type = integer
     null = true
+  }
+  column "keep"         {
+    type    = boolean
+    default = false
   }
   column "about_object" {
     type = text

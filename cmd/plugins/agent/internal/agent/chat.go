@@ -52,7 +52,7 @@ func (m *Module) chatEntity() *crud.Entity {
 		Keys: []string{"id"}, Order: "updated_at DESC", NoCreate: true, TitleField: "title",
 		Decorate: decorateChat, FormState: m.chatForm,
 		Filters: []string{"status", "profile"}, Search: []string{"title"},
-		ListScope: m.ownRuns,
+		ListScope: m.ownRuns, CheckRecord: m.ownRecord,
 		Fields: []crud.Field{
 			{Key: "id", Label: "Nummer", Type: tNum, ReadOnly: true},
 			{Key: "title", Label: "Gespräch", Type: tText, Listable: true, ReadOnly: true, Wide: true, Wrap: true},
@@ -60,6 +60,8 @@ func (m *Module) chatEntity() *crud.Entity {
 			{Key: "profile", Label: "Einsatzstelle", Type: tText, Listable: true, ReadOnly: true, Ref: refProfile},
 			{Key: "messages", Label: "Nachrichten", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "cost_eur", Label: "Kosten (€)", Short: "€", Type: tNum, Listable: true, ReadOnly: true},
+			{Key: "keep", Label: "Aufbewahren", Type: tBool, Listable: true,
+				Help: "Ja: Das Gespräch wird nicht von selbst gelöscht. Sonst löscht es das System, wenn es länger ruht als an der Einsatzstelle eingestellt (Vorgabe 90 Tage)."},
 			{Key: "about_label", Label: "Datensatz", Type: tText, ReadOnly: true,
 				Help: "Das Gespräch wurde mit „Agent fragen …“ an diesem Datensatz begonnen. Der Agent bekommt in jeder Runde seinen heutigen Stand."},
 			{Key: "current_run", Label: "Laufende Runde", Type: tNum, ReadOnly: true},
@@ -75,7 +77,7 @@ func (m *Module) chatEntity() *crud.Entity {
 			{Key: "verlauf", Title: "Verlauf", Thread: &metamodel.Thread{Object: messageObject, ForeignKey: "chat", Seq: "nr", Role: "role",
 				Mine: []string{roleUser}, Minor: []string{roleStep}, Body: "text", Detail: "detail", Refs: "refs",
 				Input: "say", Stop: "stop", Status: "status", Busy: []string{chatBusy}, Actions: []string{decideAction}, Choices: "choices"}},
-			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"about_label", "profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
+			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"keep", "about_label", "profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
 		},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: startAction, Kind: metamodel.KindCustom, Label: "Neues Gespräch …", Fields: []string{"say_text", "say_profile"}, FormState: true},
@@ -84,6 +86,9 @@ func (m *Module) chatEntity() *crud.Entity {
 				Handle: m.chatSayAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "stop", Kind: metamodel.KindCustom, Label: "Anhalten", Record: true},
 				Handle: m.chatStopAction},
+			{ActionConfig: metamodel.ActionConfig{Name: removeAction, Kind: metamodel.KindCustom, Label: "Löschen …", Icon: "icon-trash", Record: true, Bulk: true,
+				Confirm: "Gespräch mit allen Nachrichten löschen? Das lässt sich nicht rückgängig machen. Kosten und ausgeführte Änderungen bleiben nachvollziehbar."},
+				Handle: m.chatRemoveAction},
 		},
 	}
 }
@@ -93,7 +98,7 @@ func (m *Module) messageEntity() *crud.Entity {
 		Object: messageObject, Title: "Nachrichten der Gespräche", Icon: "icon-list", Table: "agent__message", Section: "Agent",
 		Keys: []string{"chat", "nr"}, Order: "chat DESC, nr", NoCreate: true, Filters: []string{"chat", "role", "after"},
 		FilterExpr: map[string]func(v any) (string, []any){"after": func(v any) (string, []any) { return "nr > ?", []any{toInt(v)} }},
-		ListScope:  m.ownMessages,
+		ListScope:  m.ownMessages, CheckRecord: m.ownChild("chat", "agent__chat"),
 		Fields: []crud.Field{
 			{Key: "chat", Label: "Gespräch", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "nr", Label: "Nr.", Type: tNum, Listable: true, ReadOnly: true},

@@ -110,6 +110,8 @@ func (m *Module) profileEntity() *crud.Entity {
 			{Key: "timeout_seconds", Label: "Zeitlimit des Laufs (Sekunden)", Type: tNum, Help: "Leer = 900."},
 			{Key: "history_messages", Label: "Gespräch: bisherige Nachrichten für den Planer", Type: tNum,
 				Help: "So viele frühere Nachrichten (Ihre und die Antworten, ohne Zwischenschritte) bekommt der Planer im Gespräch mit. Bei „Auszüge“ sind die Antworten auf die Länge der Auszüge gekürzt. Leer = 12."},
+			{Key: "keep_days", Label: "Gespräche löschen nach (Tagen)", Type: tNum,
+				Help: "So viele Tage nach der letzten Nachricht löscht das System ein Gespräch selbst – außer es trägt den Haken „Aufbewahren“. Kosten und ausgeführte Änderungen bleiben unter „Läufe“ nachvollziehbar. Leer = 90, 0 = nie."},
 			{Key: "excerpt_chars", Label: "Länge der Auszüge (Zeichen)", Type: tNum,
 				Help: "So lang dürfen Kurzfassungen und Werte sein, die hinausgehen (Stufe Auszüge); bei „Nur im Haus“ die Länge, die je Treffer gelesen wird. Leer = 300."},
 			{Key: "description", Label: "Beschreibung", Type: tArea, Wide: true},
@@ -118,7 +120,7 @@ func (m *Module) profileEntity() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "stelle", Title: "Einsatzstelle", Fields: []string{"code", "name", "level", "result_kind", "description", "is_active"}},
 			{Key: "modelle", Title: "Modelle", Fields: []string{"planner", "planner_model", "effort", "cache_ttl", "executor_kind", "executor_provider", "executor_model", "executor_effort"}},
-			{Key: "rahmen", Title: "Rahmen", Fields: []string{"modules", "system_text", "max_stages", "max_calls", "timeout_seconds", "excerpt_chars", "history_messages"}},
+			{Key: "rahmen", Title: "Rahmen", Fields: []string{"modules", "system_text", "max_stages", "max_calls", "timeout_seconds", "excerpt_chars", "history_messages", "keep_days"}},
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
 			if err := checkCode(rec); err != nil {
@@ -126,6 +128,9 @@ func (m *Module) profileEntity() *crud.Entity {
 			}
 			if !inOptions(levels, crud.Str(rec["level"])) {
 				return fmt.Errorf("%w: Stufe %q unbekannt", sdk.ErrInvalidArgument, rec["level"])
+			}
+			if toInt(rec["keep_days"]) < 0 {
+				return fmt.Errorf("%w: Gespräche löschen nach: 0 oder mehr Tage", sdk.ErrInvalidArgument)
 			}
 			if e := crud.Str(rec["effort"]); e != "" && !inOptions(efforts, e) {
 				return fmt.Errorf("%w: Denktiefe %q unbekannt", sdk.ErrInvalidArgument, e)
@@ -220,7 +225,7 @@ func (m *Module) runEntity() *crud.Entity {
 		Object: runObject, Title: "Läufe", Icon: "icon-activity", Table: "agent__run", Section: "Agent",
 		Keys: []string{"id"}, Order: "id DESC", NoCreate: true, TitleField: "question",
 		Filters: []string{"status", "profile"}, Search: []string{"question", "answer"},
-		ListScope: m.ownRuns,
+		ListScope: m.ownRuns, CheckRecord: m.ownRecord,
 		Fields: []crud.Field{
 			{Key: "id", Label: "Nummer", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "question", Label: "Frage", Type: tArea, Listable: true, ReadOnly: true, Wide: true, Wrap: true},
@@ -276,7 +281,7 @@ func (m *Module) stepEntity() *crud.Entity {
 	return &crud.Entity{
 		Object: stepObject, Title: "Schritte der Fragen", Icon: "icon-list", Table: "agent__step", Section: "Agent",
 		Keys: []string{"run", "line_no"}, Order: "run DESC, line_no", NoCreate: true, Filters: []string{"run", "actor", "kind"},
-		ListScope: m.ownSteps,
+		ListScope: m.ownSteps, CheckRecord: m.ownChild("run", "agent__run"),
 		Fields: []crud.Field{
 			{Key: "run", Label: "Frage", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "line_no", Label: "Nr.", Type: tNum, Listable: true, ReadOnly: true},
@@ -309,7 +314,7 @@ func (m *Module) sourceEntity() *crud.Entity {
 	return &crud.Entity{
 		Object: sourceObject, Title: "Fundstellen der Fragen", Icon: "icon-link", Table: "agent__source", Section: "Agent",
 		Keys: []string{"run", "line_no"}, Order: "run DESC, line_no", NoCreate: true, Filters: []string{"run"},
-		ListScope: m.ownSteps,
+		ListScope: m.ownSteps, CheckRecord: m.ownChild("run", "agent__run"),
 		Fields: []crud.Field{
 			{Key: "run", Label: "Frage", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "line_no", Label: "Nr.", Type: tNum, Listable: true, ReadOnly: true},

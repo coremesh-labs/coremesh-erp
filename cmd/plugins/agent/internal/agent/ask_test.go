@@ -78,7 +78,7 @@ func TestAskAboutRecord(t *testing.T) {
 		t.Errorf("bereit: %v", c)
 	}
 	e.db.Exec(`UPDATE agent__chat SET status = ? WHERE id = 1`, chatBusy)
-	if c := e.must(chatObject, "get", map[string]any{"id": "1"}); fmt.Sprint(c["_hidden_actions"]) != "[say]" {
+	if c := e.must(chatObject, "get", map[string]any{"id": "1"}); fmt.Sprint(c["_hidden_actions"]) != "[say remove]" {
 		t.Errorf("arbeitet: %v", c["_hidden_actions"])
 	}
 

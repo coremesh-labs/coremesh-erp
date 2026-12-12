@@ -125,7 +125,7 @@ func (m *Module) chatForm(ctx context.Context, req metamodel.FormStateRequest) (
 // decorateChat: „Anhalten“ nur, solange der Agent arbeitet; „Antworten …“ nur, wenn nicht.
 func decorateChat(_ context.Context, rec crud.Record) error {
 	if crud.Str(rec["status"]) == chatBusy {
-		rec["_hidden_actions"] = []any{"say"}
+		rec["_hidden_actions"] = []any{"say", removeAction}
 	} else {
 		rec["_hidden_actions"] = []any{"stop"}
 	}
