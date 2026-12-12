@@ -53,6 +53,9 @@ func TestNotices(t *testing.T) {
 func TestExportNotices(t *testing.T) {
 	e := setup(t)
 	e.at("2026-11-07")
+	call := sdk.CallFromContext(e.ctx) // der Export nimmt das Arbeitsdatum der Anfrage
+	call.Metadata = map[string]string{sdk.MetaKeyDate: "2026-11-07"}
+	e.ctx = sdk.WithCall(e.ctx, call)
 	e.h.refs["Building|1000|AK"] = true
 	e.h.refs["BusinessEntity|1000|WE-AK"] = true
 	e.h.records = map[string]map[string]any{"Building|1000|AK": {"id": "1000|AK", "designation": "Auerbachs Keller", "street": "Grimmaische Str. 2",

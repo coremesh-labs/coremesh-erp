@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -205,7 +206,11 @@ func (m *Module) pushEvents(ctx context.Context) (int, error) {
 		}
 		cc := crud.Str(r[1])
 		if err := events.Push(ctx, m.services, events.Event{Object: eventObject, Action: crud.Str(r[3]), CompanyCode: cc,
-			EntityID: cc + "|" + crud.Str(r[2]), Source: Name, UserID: crud.Str(r[4]), Data: data}); err != nil {
+			EntityID: cc + "|" + crud.Str(r[2]), Source: Name, UserID: crud.Str(r[4]), Data: data}); errors.Is(err, sdk.ErrInvalidArgument) {
+			// Der Dispatcher nimmt dieses Ereignis nie an: einmal melden und weitermachen,
+			// sonst hielte es alle folgenden auf.
+			m.log.WarnContext(ctx, "Ereignis nicht gemeldet", "seq", toInt(r[0]), "event", crud.Str(r[3]), "err", err)
+		} else if err != nil {
 			return n, err
 		}
 		if _, err := m.db.Exec(ctx, "UPDATE process__event SET pushed_at = ? WHERE seq = ?", m.stamp(), r[0]); err != nil {
