@@ -3,6 +3,7 @@ package dms
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -210,40 +211,105 @@ func (m *Module) runCatalogCommand(ctx context.Context, d *docRow, c *commandDef
 	if err != nil {
 		return "", "", err
 	}
-	dir, err := os.MkdirTemp("", "dms-cmd-*")
-	if err != nil {
-		return "", "", err
-	}
-	defer os.RemoveAll(dir)
-	in := filepath.Join(dir, "in"+extOf(d.FileName))
-	if err := os.WriteFile(in, content, 0o600); err != nil {
-		return "", "", err
-	}
-	out := filepath.Join(dir, "out.pdf")
-	langs := ""
-	if strings.Contains(c.Lines, "{lang}") {
-		langs = m.usableLangs(ctx, d.ID, firstOf(wantLangs, "deu+eng"))
-	}
-	text, err := m.runCommands(ctx, c.Lines, map[string]string{"{in}": in, "{work}": dir, "{lang}": langs, "{out}": out})
-	note := ""
-	if n := m.takeLangNote(d.ID); n != "" {
-		note = " (" + n + ")"
-	}
+	text, file, note, err := m.runOnFile(ctx, d.ID, d.FileName, content, c, wantLangs)
 	if err != nil {
 		return "", note, err
 	}
 	switch c.Result {
 	case cmdFile:
-		b, err := os.ReadFile(out)
-		if err != nil || len(b) == 0 {
+		if len(file) == 0 {
 			return "", note, crud.Invalid("Befehl %s hat keine Datei {out} geschrieben", c.Code)
 		}
-		return "", note, m.replaceContent(ctx, d, b)
+		return "", note, m.replaceContent(ctx, d, file)
 	case cmdText:
 		text = strings.ToValidUTF8(text, "")
 		return text, note, m.saveText(ctx, d.ID, text)
 	}
 	return text, note, nil
+}
+
+// runOnFile führt den Befehl auf einen Inhalt aus (eigenes Arbeitsverzeichnis) und liefert
+// Ausgabe, geschriebene Datei {out} und einen Hinweis; noteKey: Merker für den Hinweis.
+func (m *Module) runOnFile(ctx context.Context, noteKey, fileName string, content []byte, c *commandDef, wantLangs string) (text string, file []byte, note string, err error) {
+	dir, err := os.MkdirTemp("", "dms-cmd-*")
+	if err != nil {
+		return "", nil, "", err
+	}
+	defer os.RemoveAll(dir)
+	in := filepath.Join(dir, "in"+extOf(fileName))
+	if err := os.WriteFile(in, content, 0o600); err != nil {
+		return "", nil, "", err
+	}
+	out := filepath.Join(dir, "out.pdf")
+	langs := ""
+	if strings.Contains(c.Lines, "{lang}") {
+		langs = m.usableLangs(ctx, noteKey, firstOf(wantLangs, "deu+eng"))
+	}
+	text, err = m.runCommands(ctx, c.Lines, map[string]string{"{in}": in, "{work}": dir, "{lang}": langs, "{out}": out})
+	if n := m.takeLangNote(noteKey); n != "" {
+		note = " (" + n + ")"
+	}
+	if err != nil {
+		return "", nil, note, err
+	}
+	if c.Result == cmdFile {
+		file, _ = os.ReadFile(out)
+	}
+	return text, file, note, nil
+}
+
+// minText: ab so vielen Zeichen gilt ein Text als erkannt.
+const minText = 20
+
+// textCommands: die aktiven Befehle mit Ergebnis Text, die zum Inhaltstyp passen, der Reihe nach.
+func (m *Module) textCommands(ctx context.Context, contentType string) ([]*commandDef, error) {
+	res, err := m.db.Query(ctx, `SELECT code FROM dms__command WHERE result = ? AND is_active = ? ORDER BY sort_order, code`, cmdText, true)
+	if err != nil {
+		return nil, err
+	}
+	var out []*commandDef
+	for _, r := range res.Rows {
+		if c, err := m.loadCommand(ctx, crud.Str(r[0])); err == nil && c.fits(contentType) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// readTextAction (seit 0.47.0): DmsDocument.readText {content, content_type, file_name} –
+// Text einer Datei, die nicht im DMS liegt (z. B. Anhang einer Mail), mit denselben Befehlen
+// wie „Text erkennen“. Gespeichert wird nichts. Ohne erkannten Text: text leer, message sagt warum.
+func (m *Module) readTextAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in metamodel.Content
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
+	if g, err := sdk.GrantedCompanyCodes(ctx, docObject, "read"); err != nil {
+		return sdk.Response{}, err
+	} else if !g.All && len(g.CompanyCodes) == 0 {
+		return sdk.Response{}, fmt.Errorf("%w: Dokumente lesen", sdk.ErrPermissionDenied)
+	}
+	content, err := base64.StdEncoding.DecodeString(in.Content)
+	if err != nil || len(content) == 0 {
+		return sdk.Response{}, crud.Invalid("content: Datei Base64-kodiert erwartet")
+	}
+	cmds, err := m.textCommands(ctx, in.ContentType)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	msg := "Kein Befehl mit Ergebnis Text passt zu " + in.ContentType
+	for _, c := range cmds {
+		text, _, note, err := m.runOnFile(ctx, "readText:"+crud.NewID(), in.FileName, content, c, "")
+		if err != nil {
+			msg = err.Error()
+			continue
+		}
+		if text = strings.TrimSpace(strings.ToValidUTF8(text, "")); countChars(text) >= minText {
+			return sdk.Response{Payload: map[string]any{"text": text, "command": c.Code, "message": c.Name + note}}, nil
+		}
+		msg = "Kein Text erkannt (" + c.Name + ")"
+	}
+	return sdk.Response{Payload: map[string]any{"text": "", "message": msg}}, nil
 }
 
 // recognizeAction: Aktion „Text erkennen“ – die aktiven Befehle mit Ergebnis Text,
@@ -253,24 +319,20 @@ func (m *Module) recognizeAction(ctx context.Context, req sdk.Request) (sdk.Resp
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	res, err := m.db.Query(ctx, `SELECT code FROM dms__command WHERE result = ? AND is_active = ? ORDER BY sort_order, code`, cmdText, true)
+	cmds, err := m.textCommands(ctx, d.ContentType)
 	if err != nil {
 		return sdk.Response{}, err
 	}
 	var tried []string
 	var last error
-	for _, r := range res.Rows {
-		c, err := m.loadCommand(ctx, crud.Str(r[0]))
-		if err != nil || !c.fits(d.ContentType) {
-			continue
-		}
+	for _, c := range cmds {
 		tried = append(tried, c.Code)
 		text, note, err := m.runCatalogCommand(ctx, d, c, "")
 		if err != nil {
 			last = err
 			continue
 		}
-		if n := countChars(text); n >= 20 {
+		if n := countChars(text); n >= minText {
 			return sdk.Response{Payload: map[string]any{"chars": n, "message": fmt.Sprintf("%d Zeichen erkannt (%s)%s", n, c.Name, note)}}, nil
 		}
 	}

@@ -379,3 +379,27 @@ func TestMissingLanguage(t *testing.T) {
 		t.Fatalf("mit deu: %q", e.run.calls)
 	}
 }
+
+// TestReadText: Text einer Datei außerhalb des DMS (DmsDocument.readText) mit den Befehlen
+// des Katalogs; nichts wird gespeichert, ohne Text kommt der Grund.
+func TestReadText(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("pdftotext nicht installiert")
+	}
+	e := setup(t)
+	e.m.run = execRunner{}
+	e.company()
+	in := func(b []byte, typ, name string) map[string]any {
+		return map[string]any{"content": base64.StdEncoding.EncodeToString(b), "content_type": typ, "file_name": name}
+	}
+	out := e.must(docObject, "readText", in(minimalPDF("Zaehlernummer 260000310 im Keller"), "application/pdf", "a.pdf"))
+	if !strings.Contains(fmt.Sprint(out["text"]), "260000310") || out["command"] != "PDFTEXT" {
+		t.Fatalf("PDF: %v", out)
+	}
+	if out = e.must(docObject, "readText", in([]byte("x"), "application/x-unbekannt", "a.bin")); out["text"] != "" || !strings.Contains(fmt.Sprint(out["message"]), "passt zu") {
+		t.Errorf("unbekannt: %v", out)
+	}
+	if n := len(e.must(docObject, "list", map[string]any{})["items"].([]any)); n != 0 {
+		t.Errorf("Dokumente angelegt: %d", n)
+	}
+}
