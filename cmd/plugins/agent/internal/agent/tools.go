@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
@@ -234,26 +235,23 @@ func (m *Module) toolList(ctx context.Context, w *world, object, text, filter st
 		}
 		q[k] = v
 	}
-	resp, err := m.services.Call(ctx, object, "list", q)
+	items, note, err := m.listItems(ctx, object, q)
 	if err != nil {
-		return "", err
-	}
-	var out struct{ Items []map[string]any }
-	if err := sdk.Decode(resp.Payload, &out); err != nil {
 		return "", err
 	}
 	hint := ""
 	if len(can) > 0 {
 		hint = "(Filter möglich: " + strings.Join(can, ", ") + ")\n"
 	}
-	if len(out.Items) == 0 {
+	if len(items) == 0 {
 		return "keine Einträge " + hint, nil
 	}
 	cols := listColumns(def)
 	var b strings.Builder
-	for i, it := range out.Items {
+	b.WriteString(note)
+	for i, it := range items {
 		if i >= limit {
-			fmt.Fprintf(&b, "(%d weitere – Suchtext oder Filter genauer fassen)\n", len(out.Items)-limit)
+			fmt.Fprintf(&b, "(%d weitere – Suchtext oder Filter genauer fassen)\n", len(items)-limit)
 			break
 		}
 		id := crud.Str(it["_id"])
@@ -266,6 +264,67 @@ func (m *Module) toolList(ctx context.Context, w *world, object, text, filter st
 	}
 	return b.String() + hint, nil
 }
+
+// listItems: Aktion list – und wo sie nichts findet, zwei Nachbesserungen, damit „keine
+// Einträge“ stimmt: Filterwerte als volle id (2000|ZA0095) auf den letzten Teil gekürzt; ein
+// Suchtext aus mehreren Wörtern (list sucht ihn am Stück) Wort für Wort, beste Treffer zuerst.
+func (m *Module) listItems(ctx context.Context, object string, q map[string]any) ([]map[string]any, string, error) {
+	call := func(q map[string]any) ([]map[string]any, error) {
+		resp, err := m.services.Call(ctx, object, "list", q)
+		if err != nil {
+			return nil, err
+		}
+		var out struct{ Items []map[string]any }
+		err = sdk.Decode(resp.Payload, &out)
+		return out.Items, err
+	}
+	items, err := call(q)
+	if err != nil || len(items) > 0 {
+		return items, "", err
+	}
+	q = maps.Clone(q)
+	short := false
+	for k, v := range q {
+		if i := strings.LastIndex(crud.Str(v), "|"); k != "q" && i >= 0 {
+			q[k], short = crud.Str(v)[i+1:], true
+		}
+	}
+	if short {
+		if items, err = call(q); err != nil || len(items) > 0 {
+			return items, "", err
+		}
+	}
+	var words []string
+	for _, x := range strings.FieldsFunc(crud.Str(q["q"]), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(x)) >= 4 && !slices.Contains(words, x) && len(words) < maxWords {
+			words = append(words, x)
+		}
+	}
+	if len(words) == 0 || len(words) == 1 && words[0] == crud.Str(q["q"]) {
+		return nil, "", nil
+	}
+	hits := map[string]int{}
+	for _, word := range words {
+		q["q"] = word
+		found, err := call(q)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, it := range found {
+			id := crud.Str(it["_id"])
+			if hits[id]++; hits[id] == 1 {
+				items = append(items, it)
+			}
+		}
+	}
+	slices.SortStableFunc(items, func(a, b map[string]any) int { return hits[crud.Str(b["_id"])] - hits[crud.Str(a["_id"])] })
+	if len(items) == 0 {
+		return nil, "", nil
+	}
+	return items, "(kein Eintrag mit dem ganzen Suchtext – Treffer nach einzelnen Wörtern, beste zuerst)\n", nil
+}
+
+const maxWords = 8
 
 // listColumns: was die Übersicht der Oberfläche zeigt – Felder der mehrzeiligen Darstellung,
 // sonst die Spalten; nil = unbekannt.

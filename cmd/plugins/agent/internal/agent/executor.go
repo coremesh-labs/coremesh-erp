@@ -77,7 +77,7 @@ const executorRules = `Du arbeitest einen Schritt in CoreMesh ab, einer Software
 
 Werkzeuge (Feld aktion):
 - suchen: text = Suchbegriffe. Durchsucht alle Unterlagen (Dokumente, Mails, Vorgänge …) nach Wörtern und Bedeutung. Meist der beste Einstieg.
-- liste: object = ein Object des Moduls, text = Suchtext (darf leer sein), filter = Einschränkung in der Form feld=wert; feld=wert (darf leer sein; welche Felder gehen, steht unter dem Ergebnis). Zeigt Einträge mit id.
+- liste: object = ein Object des Moduls, text = Suchtext (darf leer sein; ein, zwei treffende Wörter), filter = Einschränkung in der Form feld=wert; feld=wert (darf leer sein; welche Felder gehen, steht unter dem Ergebnis). Zeigt Einträge mit id.
 - anzeigen: object und id. Zeigt einen Eintrag mit seinen Feldern und was dazugehört (z. B. die Anhänge einer Mail) samt dem Filter dafür.
 - lesen: object = "FtssEntry", id = die ftss-Nummer eines Suchtreffers. Liefert den Text der Unterlage.
 - ansehen: object und id eines Eintrags mit Datei (Dokument, Anhang einer Mail). Liefert den Text der Datei; Fotos und PDF ohne Text bekommst du zu sehen, soweit es freigegeben ist.
