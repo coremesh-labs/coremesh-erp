@@ -199,7 +199,7 @@ func TestTimerAndViews(t *testing.T) {
 		t.Fatalf("zweimal gemeldet: %+v", again)
 	}
 	restore = e.as("wagner")
-	if today := list("MEINE_HEUTE"); len(today) != 1 || today[0]["signal"] != "heute" {
+	if today := list("MEINE_HEUTE"); len(today) != 1 || today[0]["signal"] != sigToday {
 		t.Fatalf("heute (Wagner): %v", today)
 	}
 	restore()
@@ -213,7 +213,7 @@ func TestTimerAndViews(t *testing.T) {
 		t.Fatalf("eskaliert: %+v", r)
 	}
 	// auch die Anfrage (Schritt 10 seit 4. März, Eskalation nach 3 Tagen)
-	if esc := list("ESKALIERT"); len(esc) != 2 || esc[1]["signal"] != "eskaliert" {
+	if esc := list("ESKALIERT"); len(esc) != 2 || esc[1]["signal"] != sigEscalated {
 		t.Fatalf("Sicht eskaliert: %v", esc)
 	}
 	if n := e.count("SELECT COUNT(*) FROM process__notice WHERE kind = ? AND user_id IN ('faust', 'wagner')", noticeEscalated); n != 2 {
