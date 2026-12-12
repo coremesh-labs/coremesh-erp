@@ -35,6 +35,8 @@ const (
 	roleStep  = "SCHRITT"
 	roleError = "FEHLER"
 
+	startAction = "start" // „Neues Gespräch …“, an Datensätzen „Agent fragen …“
+
 	defaultHistory = 12
 )
 
@@ -48,6 +50,7 @@ func (m *Module) chatEntity() *crud.Entity {
 	return &crud.Entity{
 		Object: chatObject, Title: "Gespräche", Icon: "icon-message-circle", Table: "agent__chat", Section: "Agent",
 		Keys: []string{"id"}, Order: "updated_at DESC", NoCreate: true, TitleField: "title",
+		Decorate: decorateChat, FormState: m.chatForm,
 		Filters: []string{"status", "profile"}, Search: []string{"title"},
 		ListScope: m.ownRuns,
 		Fields: []crud.Field{
@@ -57,6 +60,8 @@ func (m *Module) chatEntity() *crud.Entity {
 			{Key: "profile", Label: "Einsatzstelle", Type: tText, Listable: true, ReadOnly: true, Ref: refProfile},
 			{Key: "messages", Label: "Nachrichten", Type: tNum, Listable: true, ReadOnly: true},
 			{Key: "cost_eur", Label: "Kosten (€)", Short: "€", Type: tNum, Listable: true, ReadOnly: true},
+			{Key: "about_label", Label: "Datensatz", Type: tText, ReadOnly: true,
+				Help: "Das Gespräch wurde mit „Agent fragen …“ an diesem Datensatz begonnen. Der Agent bekommt in jeder Runde seinen heutigen Stand."},
 			{Key: "current_run", Label: "Laufende Runde", Type: tNum, ReadOnly: true},
 			{Key: "user_id", Label: "Person", Type: tText, ReadOnly: true},
 			{Key: "created_at", Label: "Begonnen", Type: tText, ReadOnly: true},
@@ -69,11 +74,11 @@ func (m *Module) chatEntity() *crud.Entity {
 		Sections: []metamodel.SectionDefinition{
 			{Key: "verlauf", Title: "Verlauf", Thread: &metamodel.Thread{Object: messageObject, ForeignKey: "chat", Seq: "nr", Role: "role",
 				Mine: []string{roleUser}, Minor: []string{roleStep}, Body: "text", Detail: "detail", Refs: "refs",
-				Input: "say", Stop: "stop", Status: "status", Busy: []string{chatBusy}, Actions: []string{decideAction}}},
-			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
+				Input: "say", Stop: "stop", Status: "status", Busy: []string{chatBusy}, Actions: []string{decideAction}, Choices: "choices"}},
+			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"about_label", "profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
 		},
 		Actions: []crud.Action{
-			{ActionConfig: metamodel.ActionConfig{Name: "start", Kind: metamodel.KindCustom, Label: "Neues Gespräch …", Fields: []string{"say_text", "say_profile"}},
+			{ActionConfig: metamodel.ActionConfig{Name: startAction, Kind: metamodel.KindCustom, Label: "Neues Gespräch …", Fields: []string{"say_text", "say_profile"}, FormState: true},
 				Handle: m.chatStartAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "say", Kind: metamodel.KindCustom, Label: "Antworten …", Record: true, Fields: []string{"say_text"}},
 				Handle: m.chatSayAction},
@@ -96,6 +101,7 @@ func (m *Module) messageEntity() *crud.Entity {
 			{Key: "text", Label: "Text", Type: tMD, Listable: true, ReadOnly: true, Wide: true, Wrap: true},
 			{Key: "detail", Label: "Einzelheiten", Type: tArea, ReadOnly: true, Wide: true},
 			{Key: "refs", Label: "Verweise", Type: tArea, ReadOnly: true},
+			{Key: "choices", Label: "Antworten zur Auswahl", Type: tArea, ReadOnly: true},
 			{Key: "run", Label: "Runde (Lauf)", Type: tNum, ReadOnly: true},
 			{Key: "proposal_state", Label: "Vorschlag", Type: tSel, Listable: true, ReadOnly: true, Options: propStates},
 			{Key: "proposal", Label: "Vorschlag (Daten)", Type: tArea, ReadOnly: true},
@@ -133,6 +139,12 @@ func (m *Module) chatStartAction(ctx context.Context, req sdk.Request) (sdk.Resp
 	if err := m.checkBudget(ctx, p); err != nil {
 		return sdk.Response{}, err
 	}
+	var ab about
+	if rid := crud.Str(d["id"]); strings.TrimSpace(rid) != "" { // „Agent fragen …“ am Datensatz
+		if ab, err = m.loadAbout(ctx, rid); err != nil {
+			return sdk.Response{}, err
+		}
+	}
 	user := sdk.CallFromContext(ctx).UserID
 	m.mu.Lock()
 	res, err := m.db.Query(ctx, `SELECT COALESCE(MAX(id), 0) FROM agent__chat`)
@@ -146,13 +158,14 @@ func (m *Module) chatStartAction(ctx context.Context, req sdk.Request) (sdk.Resp
 	}
 	m.lastChat = id
 	t := now()
-	_, err = m.db.Exec(ctx, `INSERT INTO agent__chat (id, title, profile, user_id, status, messages, cost_eur, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)`, id, clip(strings.Join(strings.Fields(text), " "), 80), p.Code, nilIfEmpty(user), chatReady, t, t)
+	_, err = m.db.Exec(ctx, `INSERT INTO agent__chat (id, title, profile, user_id, status, messages, cost_eur, created_at, updated_at,
+		about_object, about_id, about_label) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`, id, clip(strings.Join(strings.Fields(text), " "), 80), p.Code, nilIfEmpty(user), chatReady, t, t,
+		nilIfEmpty(ab.Object), nilIfEmpty(ab.ID), nilIfEmpty(ab.Label))
 	m.mu.Unlock()
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	if err := m.chatRound(ctx, id, p, text); err != nil {
+	if err := m.chatRound(ctx, id, p, text, ab, true); err != nil {
 		return sdk.Response{}, err
 	}
 	sid := strconv.FormatInt(id, 10)
@@ -185,7 +198,7 @@ func (m *Module) chatSayAction(ctx context.Context, req sdk.Request) (sdk.Respon
 	if err := m.checkBudget(ctx, p); err != nil {
 		return sdk.Response{}, err
 	}
-	if err := m.chatRound(ctx, id, p, text); err != nil {
+	if err := m.chatRound(ctx, id, p, text, c.about, false); err != nil {
 		return sdk.Response{}, err
 	}
 	return sdk.Response{Payload: map[string]any{"message": "gesendet"}}, nil
@@ -221,12 +234,13 @@ func (m *Module) chatStopAction(ctx context.Context, req sdk.Request) (sdk.Respo
 type chatRow struct {
 	status, profile, user string
 	run                   int64
+	about                 about
 }
 
 // ownChat: Gespräch der Person (wer Einsatzstellen pflegen darf: jedes).
 func (m *Module) ownChat(ctx context.Context, id int64) (*chatRow, error) {
 	w, a, _, _ := m.ownRuns(ctx)
-	q := `SELECT status, profile, user_id, current_run FROM agent__chat WHERE id = ?`
+	q := `SELECT status, profile, user_id, current_run, about_object, about_id, about_label FROM agent__chat WHERE id = ?`
 	if w != "" {
 		q += " AND " + w
 	}
@@ -238,7 +252,8 @@ func (m *Module) ownChat(ctx context.Context, id int64) (*chatRow, error) {
 		return nil, fmt.Errorf("%w: Gespräch %d", sdk.ErrNotFound, id)
 	}
 	r := res.Rows[0]
-	return &chatRow{status: crud.Str(r[0]), profile: crud.Str(r[1]), user: crud.Str(r[2]), run: int64(toInt(r[3]))}, nil
+	return &chatRow{status: crud.Str(r[0]), profile: crud.Str(r[1]), user: crud.Str(r[2]), run: int64(toInt(r[3])),
+		about: about{Object: crud.Str(r[4]), ID: crud.Str(r[5]), Label: crud.Str(r[6])}}, nil
 }
 
 func (m *Module) checkBudget(ctx context.Context, p *profile) error {
@@ -257,7 +272,7 @@ func (m *Module) checkBudget(ctx context.Context, p *profile) error {
 }
 
 // chatRound: Nachricht der Person speichern, Verlauf für den Planer aufbereiten, Runde starten.
-func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, text string) error {
+func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, text string, ab about, first bool) error {
 	history, prior, err := m.chatHistory(ctx, chat, p)
 	if err != nil {
 		return err
@@ -279,11 +294,15 @@ func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, text str
 		m.db.Exec(wctx, `UPDATE agent__chat SET status = ?, current_run = NULL WHERE id = ?`, chatReady, chat)
 		m.pushStatus(wctx, chat, user, false, "bereit")
 	}
-	if _, err := m.addMessage(ctx, chat, user, roleUser, text, "", nil, 0); err != nil {
+	var refs []msgRef
+	if first {
+		refs = ab.ref() // womit das Gespräch begann
+	}
+	if _, err := m.addMessage(ctx, chat, user, roleUser, text, "", refs, 0); err != nil {
 		release("Nachricht nicht gespeichert: " + err.Error())
 		return err
 	}
-	r := &run{P: p, Question: text, Kind: p.Kind, start: time.Now(), Chat: chat, User: user, History: history, prior: prior}
+	r := &run{P: p, Question: text, Kind: p.Kind, start: time.Now(), Chat: chat, User: user, History: history, prior: prior, About: ab}
 	if err := m.startRun(ctx, r); err != nil {
 		release("Runde nicht gestartet: " + err.Error())
 		return err
@@ -293,14 +312,15 @@ func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, text str
 
 // chatHistory: bisheriger Verlauf (Nachrichten der Person und Antworten, ohne Schritte) –
 // höchstens history_messages; bei AUSZUEGE die Antworten gekürzt auf excerpt_chars, denn sie
-// stammen aus den Unterlagen. Dazu die Fundstellen der Antworten (Titel und Nummer).
+// stammen aus den Unterlagen. Dazu die Fundstellen der Antworten (Titel und Nummer), die
+// Antworten zur Auswahl einer Rückfrage und Vorschläge mit ihrem Ausgang (seit 0.5.0).
 func (m *Module) chatHistory(ctx context.Context, chat int64, p *profile) (string, []source, error) {
 	n := p.History
 	if n <= 0 {
 		n = defaultHistory
 	}
-	res, err := m.db.Query(ctx, `SELECT role, text, refs FROM agent__message WHERE chat = ? AND role IN (?, ?) ORDER BY nr DESC LIMIT ?`,
-		chat, roleUser, roleAgent, n)
+	res, err := m.db.Query(ctx, `SELECT role, text, refs, choices, proposal, proposal_state FROM agent__message WHERE chat = ? AND role IN (?, ?, ?) ORDER BY nr DESC LIMIT ?`,
+		chat, roleUser, roleAgent, roleProposal, n)
 	if err != nil {
 		return "", nil, err
 	}
@@ -313,8 +333,25 @@ func (m *Module) chatHistory(ctx context.Context, chat int64, p *profile) (strin
 			lines = append(lines, "Person: "+text)
 			continue
 		}
+		if crud.Str(row[0]) == roleProposal {
+			var pr proposal
+			if json.Unmarshal([]byte(crud.Str(row[4])), &pr) != nil {
+				continue
+			}
+			text = pr.historyText(crud.Str(row[5]))
+			if p.Level != levelFull {
+				text = clip(text, p.Excerpt)
+			}
+			lines = append(lines, "Agent, "+text)
+			prior = append(prior, source{Object: pr.Object, ID: pr.ID, Title: pr.Label, Checked: true})
+			continue
+		}
 		if p.Level != levelFull {
 			text = clip(text, p.Excerpt)
+		}
+		var choices []string
+		if json.Unmarshal([]byte(crud.Str(row[3])), &choices) == nil && len(choices) > 0 {
+			text += "\n  Zur Auswahl: " + strings.Join(choices, " | ")
 		}
 		var refs []msgRef
 		_ = json.Unmarshal([]byte(crud.Str(row[2])), &refs)
@@ -336,19 +373,33 @@ type msgRef struct {
 	Object string `json:"object"`
 	ID     string `json:"id"`
 	Label  string `json:"label"`
+	N      int    `json:"n,omitempty"` // Nummer im Text ([n] wird zum Link)
 }
 
 // addMessage: nächste Nummer im Gespräch, Nachricht speichern, UiEvent message.
 func (m *Module) addMessage(ctx context.Context, chat int64, user, role, text, detail string, refs []msgRef, runID int64) (int64, error) {
-	return m.insertMessage(ctx, chat, user, role, text, detail, refs, runID, "", "")
+	return m.insertMessage(ctx, chat, user, message{Role: role, Text: text, Detail: detail, Refs: refs, Run: runID})
 }
 
-// insertMessage: Nachricht speichern und offenen Seiten melden; proposal/state nur bei Vorschlägen.
-func (m *Module) insertMessage(ctx context.Context, chat int64, user, role, text, detail string, refs []msgRef, runID int64, proposal, state string) (int64, error) {
-	var refsJSON string
-	if len(refs) > 0 {
-		b, _ := json.Marshal(refs)
+// message: eine neue Nachricht; Proposal/State nur bei Vorschlägen, Choices nur bei Rückfragen.
+type message struct {
+	Role, Text, Detail string
+	Refs               []msgRef
+	Choices            []string
+	Run                int64
+	Proposal, State    string
+}
+
+// insertMessage: Nachricht speichern und offenen Seiten melden.
+func (m *Module) insertMessage(ctx context.Context, chat int64, user string, msg message) (int64, error) {
+	var refsJSON, choicesJSON string
+	if len(msg.Refs) > 0 {
+		b, _ := json.Marshal(msg.Refs)
 		refsJSON = string(b)
+	}
+	if len(msg.Choices) > 0 {
+		b, _ := json.Marshal(msg.Choices)
+		choicesJSON = string(b)
 	}
 	m.mu.Lock()
 	res, err := m.db.Query(ctx, `SELECT COALESCE(MAX(nr), 0) FROM agent__message WHERE chat = ?`, chat)
@@ -357,9 +408,10 @@ func (m *Module) insertMessage(ctx context.Context, chat int64, user, role, text
 		return 0, err
 	}
 	nr := int64(toInt(res.Rows[0][0])) + 1
-	_, err = m.db.Exec(ctx, `INSERT INTO agent__message (chat, nr, role, text, detail, refs, run, proposal, proposal_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		chat, nr, role, clip(text, 20000), nilIfEmpty(clip(detail, 8000)), nilIfEmpty(refsJSON), nilIfZero(runID), nilIfEmpty(proposal), nilIfEmpty(state), now())
-	if err == nil && role != roleStep {
+	_, err = m.db.Exec(ctx, `INSERT INTO agent__message (chat, nr, role, text, detail, refs, choices, run, proposal, proposal_state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		chat, nr, msg.Role, clip(msg.Text, 20000), nilIfEmpty(clip(msg.Detail, 8000)), nilIfEmpty(refsJSON), nilIfEmpty(choicesJSON), nilIfZero(msg.Run),
+		nilIfEmpty(msg.Proposal), nilIfEmpty(msg.State), now())
+	if err == nil && msg.Role != roleStep {
 		_, err = m.db.Exec(ctx, `UPDATE agent__chat SET messages = messages + 1, updated_at = ? WHERE id = ?`, now(), chat)
 	}
 	m.mu.Unlock()
@@ -432,6 +484,8 @@ func stepLine(s step) (string, string) {
 		return "stellt die Antwort zusammen", ""
 	case "FEHLER":
 		return "Fehler: " + clip(firstOf(s.Output, s.Title), 300), ""
+	case "DATENSATZ":
+		return "beginnt mit: " + clip(s.Title, 200), "Ging hinaus:\n" + s.SentOut
 	case kindPropose:
 		return "prüft den Vorschlag: " + clip(s.Title, 200), s.Output
 	}
@@ -444,9 +498,9 @@ func (m *Module) finishChat(ctx context.Context, r *run, status, msg, answer str
 		return
 	}
 	var refs []msgRef
-	for _, s := range r.sources {
+	for i, s := range r.sources {
 		if s.Checked && objectRe.MatchString(s.Object) {
-			refs = append(refs, msgRef{Object: s.Object, ID: s.ID, Label: firstOf(shortRef(s), s.ID)})
+			refs = append(refs, msgRef{Object: s.Object, ID: s.ID, Label: firstOf(shortRef(s), s.ID), N: i + 1})
 		}
 	}
 	text, role := answer, roleAgent
@@ -475,7 +529,11 @@ func (m *Module) finishChat(ctx context.Context, r *run, status, msg, answer str
 		details = append([]string{"Fundstellen:" + b.String()}, details...)
 	}
 	wctx := context.WithoutCancel(ctx)
-	if _, err := m.addMessage(wctx, r.Chat, r.User, role, text, strings.Join(details, "\n\n"), refs, r.ID); err != nil {
+	answerMsg := message{Role: role, Text: text, Detail: strings.Join(details, "\n\n"), Refs: refs, Run: r.ID}
+	if role == roleAgent {
+		answerMsg.Choices = r.choices
+	}
+	if _, err := m.insertMessage(wctx, r.Chat, r.User, answerMsg); err != nil {
 		m.log.WarnContext(wctx, "Antwort nicht in das Gespräch geschrieben", "chat", r.Chat, "err", err)
 	}
 	if role == roleAgent {
@@ -489,13 +547,13 @@ func (m *Module) finishChat(ctx context.Context, r *run, status, msg, answer str
 }
 
 // shortRef: Bezeichnung einer Fundstelle für den Verweis – die Nummer (letzter Teil des
-// Schlüssels, z. B. AF-2026-0004), sonst der Titel.
+// Schlüssels, z. B. AF-2026-0004); ist sie nur eine Prüfsumme (Dokumente), der Titel.
 func shortRef(s source) string {
 	id := s.ID
 	if i := strings.LastIndex(id, "|"); i >= 0 {
 		id = id[i+1:]
 	}
-	if s.Object == ftssObject && s.Title != "" {
+	if (s.Object == ftssObject || hashRe.MatchString(id)) && s.Title != "" {
 		return clip(s.Title, 60)
 	}
 	return id

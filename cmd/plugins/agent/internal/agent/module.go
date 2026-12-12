@@ -67,6 +67,12 @@ const (
 	execHosted = "DIENST" // Ausführer: KI-Dienst (Ai.chat) – nur bei Stufe Voll
 )
 
+// Speicherdauer des festen Anfangs beim Anbieter (Ai.chat cache_ttl).
+const (
+	ttlShort = "5m"
+	ttlHour  = "1h"
+)
+
 // Status eines Laufs.
 const (
 	stRunning  = "LAEUFT"
@@ -81,6 +87,7 @@ const (
 	kindSources = "FUNDSTELLEN"
 	kindTable   = "TABELLE"
 	kindPropose = "VORSCHLAG" // Änderungen, die die Person bestätigt
+	kindAsk     = "FRAGE"     // Rückfrage an die Person (Gespräch: Antworten zum Anklicken)
 )
 
 // settings: settings.modules.agent der Plugin-Konfiguration.
@@ -132,6 +139,7 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	m.set.Register(r, "Agent")
 	r.Menu(metamodel.MenuPosition, stepObject, sourceObject, messageObject)
 	r.Menu(metamodel.MenuSettings, profileObject, ruleObject, priceObject)
+	r.RecordAction(chatObject, startAction, "Agent fragen …")
 }
 
 func (m *Module) Initialize(ctx context.Context, env module.Env) error {
@@ -197,6 +205,10 @@ table "agent__profile" {
     null = true
   }
   column "executor_model"  {
+    type = text
+    null = true
+  }
+  column "cache_ttl"       {
     type = text
     null = true
   }
@@ -310,6 +322,10 @@ table "agent__price" {
     type = real
     null = true
   }
+  column "cache_write_1h_usd" {
+    type = real
+    null = true
+  }
   column "is_active"    {
     type    = boolean
     default = true
@@ -339,6 +355,18 @@ table "agent__chat" {
     type = integer
     null = true
   }
+  column "about_object" {
+    type = text
+    null = true
+  }
+  column "about_id" {
+    type = text
+    null = true
+  }
+  column "about_label" {
+    type = text
+    null = true
+  }
   column "created_at"  { type = text }
   column "updated_at"  { type = text }
   primary_key { columns = [column.id] }
@@ -360,6 +388,10 @@ table "agent__message" {
   }
   column "run"        {
     type = integer
+    null = true
+  }
+  column "choices"    {
+    type = text
     null = true
   }
   column "proposal"   {
@@ -533,7 +565,7 @@ var seedRules = sdk.SchemaSeed{Table: "agent__rule", Rows: []map[string]any{
 
 // seedPrices: Listenpreise je 1 Mio. Token in US-Dollar (Stand 11/2026) – pflegbar.
 var seedPrices = sdk.SchemaSeed{Table: "agent__price", Rows: []map[string]any{
-	{"code": "OPUS_5_5", "model": "claude-opus-5-5", "input_usd": 4.0, "output_usd": 20.0, "cache_read_usd": 0.20, "cache_write_usd": 5.0},
-	{"code": "SONNET_5_5", "model": "claude-sonnet-5-5", "input_usd": 2.0, "output_usd": 10.0, "cache_read_usd": 0.10, "cache_write_usd": 2.5},
-	{"code": "HAIKU_5_5", "model": "claude-haiku-5-5", "input_usd": 0.10, "output_usd": 0.50, "cache_read_usd": 0.01, "cache_write_usd": 0.125},
+	{"code": "OPUS_5_5", "model": "claude-opus-5-5", "input_usd": 4.0, "output_usd": 20.0, "cache_read_usd": 0.20, "cache_write_usd": 5.0, "cache_write_1h_usd": 8.0},
+	{"code": "SONNET_5_5", "model": "claude-sonnet-5-5", "input_usd": 2.0, "output_usd": 10.0, "cache_read_usd": 0.10, "cache_write_usd": 2.5, "cache_write_1h_usd": 4.0},
+	{"code": "HAIKU_5_5", "model": "claude-haiku-5-5", "input_usd": 0.10, "output_usd": 0.50, "cache_read_usd": 0.01, "cache_write_usd": 0.125, "cache_write_1h_usd": 0.20},
 }}

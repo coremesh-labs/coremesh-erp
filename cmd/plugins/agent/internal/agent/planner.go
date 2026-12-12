@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,28 @@ type plan struct {
 	Missing string     `json:"offen"`
 	// Proposals: Änderungen, die die Person bestätigt (ergebnis_art VORSCHLAG).
 	Proposals []proposalIn `json:"vorschlaege"`
+	// Ask: Rückfrage an die Person, mit Antworten zum Anklicken (seit 0.5.0).
+	Ask askIn `json:"frage_an_person"`
 }
+
+type askIn struct {
+	Question string   `json:"frage"`
+	Choices  []string `json:"antworten"`
+}
+
+// choices: höchstens maxChoices verschiedene, kurze Antworten.
+func (a askIn) choices() []string {
+	var out []string
+	for _, c := range a.Choices {
+		c = clip(strings.Join(strings.Fields(c), " "), 160)
+		if c != "" && !slices.Contains(out, c) && len(out) < maxChoices {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+const maxChoices = 5
 
 type planStep struct {
 	Domain string `json:"modul"`
@@ -52,8 +74,11 @@ var planSchema = map[string]any{
 		"antwort":      map[string]any{"type": "string"},
 		"offen":        map[string]any{"type": "string"},
 		"vorschlaege":  proposalSchema,
+		"frage_an_person": map[string]any{"type": "object",
+			"properties": map[string]any{"frage": map[string]any{"type": "string"}, "antworten": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+			"required":   []string{"frage", "antworten"}, "additionalProperties": false},
 	},
-	"required":             []string{"ergebnis_art", "spalten", "schritte", "abschluss", "aufbereitung", "antwort", "offen", "vorschlaege"},
+	"required":             []string{"ergebnis_art", "spalten", "schritte", "abschluss", "aufbereitung", "antwort", "offen", "vorschlaege", "frage_an_person"},
 	"additionalProperties": false,
 }
 
@@ -69,13 +94,18 @@ Antworte immer mit JSON:
 - antwort: nur nach einer Rückfrage, wenn du die Antwort selbst schreibst (Markdown, kurz, jede Aussage mit Fundstelle in der Form [Titel](object/id)); sonst "".
 - offen: was sich nicht klären ließ; sonst "".
 - vorschlaege: nur bei VORSCHLAG, sonst [].
+- frage_an_person: nur bei einer Rückfrage an die Person (siehe unten), sonst frage "" und antworten [].
 
 Im Gespräch: Bezieht sich die neue Nachricht auf das bisherige Gespräch (z. B. „Und bis wann?“), nutze es. Steht die Antwort schon in den bisherigen Antworten und Fundstellen, schreibe sie gleich selbst (schritte leer, antwort gesetzt, Fundstellen aus dem Gespräch).
+
+Rückfrage an die Person: Nur wenn du ohne ihre Antwort nicht richtig weiterkommst und die Unterlagen es nicht entscheiden – z. B. passen mehrere Vorgänge, Personen oder Zeiträume gleich gut. Suche zuerst; frage nie nach etwas, das du nachsehen kannst. Dann schritte [], abschluss ERGEBNIS, frage_an_person.frage = genau eine kurze Frage, antworten = 2 bis 5 kurze Antworten, die für sich allein verständlich sind (mit Nummer und Bezeichnung, z. B. „AF-2026-0004 – E-Rechnung Schneider“); antwort = was du schon weißt, mit Fundstellen, sonst "". Die Person kann auch frei antworten.
+
+Gilt das Gespräch einem Datensatz, steht er mit seinen heutigen Werten am Anfang der Nachricht: Beziehe die Frage darauf, suche ihn nicht erneut, und belege Aussagen daraus mit seiner Fundstelle. Reichen die Werte, antworte sofort ohne Schritte.
 
 Ändern: Der Agent ändert nie selbst. Er darf nur vorschlagen, was unten unter „Änderbar“ steht; die Person sieht den Vorschlag, kann die Werte ändern und führt ihn aus. Soll etwas geändert werden:
 1. Mit Schritten den Datensatz finden und seine jetzigen Werte lesen lassen (abschluss RUECKFRAGE).
 2. Dann ergebnis_art VORSCHLAG, schritte [], abschluss ERGEBNIS, antwort = ein bis zwei Sätze, was du vorschlägst und warum, mit Fundstelle; vorschlaege = je Datensatz: object, id (genau wie in der Fundstelle, z. B. 2000|AF-2026-0004), felder [{feld, wert}] mit Feldschlüssel und Wert wie unter „Änderbar“ (Auswahl: der Schlüssel; Datum JJJJ-MM-TT), begruendung (kurz, mit Bezug auf die Unterlagen).
-Gibt es mehrere passende Werte (z. B. verschiedene Arten von „wartet“), wähle den passendsten und begründe ihn. Schlage Angaben, die laut Hinweis zum Feld dazu Pflicht sind, mit vor (z. B. „wartet auf“, Wiedervorlage). Ist nichts freigegeben oder nichts zu ändern, sage es in antwort.
+Gibt es mehrere passende Werte (z. B. verschiedene Arten von „wartet“), wähle den passendsten und begründe ihn, statt zurückzufragen. Frühere Vorschläge stehen mit ihrem Ausgang im Gespräch; will die Person einen offenen Vorschlag anders, mache einen neuen, der alle Änderungen vollständig enthält. Schlage Angaben, die laut Hinweis zum Feld dazu Pflicht sind, mit vor (z. B. „wartet auf“, Wiedervorlage). Ist nichts freigegeben oder nichts zu ändern, sage es in antwort.
 
 Ohne Fundstelle keine Aussage; erfinde nichts. Antworte auf Deutsch.`
 
@@ -120,6 +150,10 @@ func (m *Module) plannerFlow(ctx context.Context, r *run) (*result, error) {
 	for _, s := range r.prior {
 		w.see(s.Object, s.ID, s.Title)
 	}
+	if t := m.aboutText(ctx, r, w, r.P.Level == levelFull); t != "" {
+		question = "Das Gespräch gilt diesem Datensatz: " + t + "\n\n" + question
+		m.logStep(ctx, r, step{Actor: actorSystem, Kind: "DATENSATZ", Title: r.About.Label, SentOut: t})
+	}
 	msgs := []map[string]any{{"role": "user", "content": question}}
 	var all []*stepResult
 	for r.stage = 1; ; r.stage++ {
@@ -140,6 +174,17 @@ func (m *Module) plannerFlow(ctx context.Context, r *run) (*result, error) {
 			r.Kind = p.Kind
 		}
 		msgs = append(msgs, map[string]any{"role": "assistant", "content": raw})
+		if q := strings.TrimSpace(p.Ask.Question); q != "" && len(p.Steps) == 0 && len(p.Proposals) == 0 { // Rückfrage an die Person
+			r.Kind, r.choices = kindAsk, p.Ask.choices()
+			res := &result{Kind: kindAsk, Text: strings.TrimSpace(strings.TrimSpace(p.Answer) + "\n\n" + "**" + mdEscape(q) + "**"), Missing: p.Missing}
+			if r.Chat == 0 { // einzelne Frage ohne Gespräch: Antworten als Liste
+				for _, c := range r.choices {
+					res.Text += "\n- " + c
+				}
+			}
+			m.checkResult(r, w, res)
+			return res, nil
+		}
 		if (strings.TrimSpace(p.Answer) != "" || len(p.Proposals) > 0) && len(p.Steps) == 0 { // Planer schreibt die Antwort selbst
 			res := &result{Kind: r.Kind, Text: p.Answer, Columns: p.Columns, Missing: p.Missing}
 			if len(p.Proposals) > 0 {
@@ -190,7 +235,7 @@ func (m *Module) plannerFlow(ctx context.Context, r *run) (*result, error) {
 
 // askPlanner: ein Aufruf des Planers (Ai.chat), Token und Kosten gezählt.
 func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []map[string]any) (*plan, string, error) {
-	in := map[string]any{"system": system, "messages": msgs, "json_schema": planSchema, "max_tokens": 8000, "cache": true}
+	in := map[string]any{"system": system, "messages": msgs, "json_schema": planSchema, "max_tokens": 8000, "cache": true, "cache_ttl": r.P.CacheTTL}
 	if r.P.Planner != "" {
 		in["provider"] = r.P.Planner
 	}
@@ -214,13 +259,14 @@ func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []m
 		Out        int64    `json:"tokens_out"`
 		CacheRead  int64    `json:"cache_read"`
 		CacheWrite int64    `json:"cache_write"`
+		Write1h    int64    `json:"cache_write_1h"`
 		Notes      []string `json:"notes"`
 	}
 	if err := sdk.Decode(resp.Payload, &out); err != nil {
 		return nil, "", err
 	}
 	r.notes = append(r.notes, out.Notes...)
-	eur := m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite)
+	eur := m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite, out.Write1h)
 	var p plan
 	b, _ := json.Marshal(out.JSON)
 	if out.JSON == nil || json.Unmarshal(b, &p) != nil {
@@ -230,11 +276,18 @@ func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []m
 	if len(p.Steps) == 0 && p.Answer != "" {
 		title = "Antwort selbst geschrieben"
 	}
+	if p.Ask.Question != "" && len(p.Steps) == 0 {
+		title = "Rückfrage an die Person"
+	}
+	cost := fmt.Sprintf("%.4f €", eur)
+	if out.CacheRead > 0 {
+		cost += fmt.Sprintf(", %d Token aus dem Zwischenspeicher", out.CacheRead)
+	}
 	var in2 strings.Builder
 	for _, s := range p.Steps {
 		fmt.Fprintf(&in2, "%s: %s\n", s.Domain, s.Goal)
 	}
-	m.logStep(ctx, r, step{Actor: actorPlanner, Kind: "PLAN", Title: fmt.Sprintf("%s (%s, %.4f €)", title, out.Model, eur),
+	m.logStep(ctx, r, step{Actor: actorPlanner, Kind: "PLAN", Title: fmt.Sprintf("%s (%s, %s)", title, out.Model, cost),
 		Input: in2.String(), Output: string(b), In: out.In + out.CacheRead + out.CacheWrite, Out: out.Out, Dur: time.Since(t0)})
 	return &p, string(b), nil
 }
@@ -341,7 +394,7 @@ func (m *Module) composeLocal(ctx context.Context, r *run, w *world, p *plan, al
 // Werkzeugergebnis vorkamen, als ungeprüft gemeldet.
 func (m *Module) checkResult(r *run, w *world, res *result) {
 	defer func() {
-		if len(r.sources) == 0 {
+		if len(r.sources) == 0 && res.Kind != kindAsk {
 			r.notes = append(r.notes, "ohne Fundstelle – Antwort nicht belegt")
 		}
 	}()
