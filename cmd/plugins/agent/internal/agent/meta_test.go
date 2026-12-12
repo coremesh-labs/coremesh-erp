@@ -50,6 +50,9 @@ func texts(t *testing.T, d metamodel.DescribeResponse) map[string]string {
 	}
 	for _, m := range d.Modules {
 		out[m.TitleKey], out[m.DescriptionKey] = m.Title, m.Description
+		if a := m.RecordAction; a != nil {
+			out[a.LabelKey] = a.Label
+		}
 		for _, o := range m.Objects {
 			if o.SectionKey != "" {
 				out[o.SectionKey] = o.Section

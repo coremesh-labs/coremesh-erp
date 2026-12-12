@@ -30,16 +30,21 @@ func (m *Module) localFlow(ctx context.Context, r *run) (*result, error) {
 	r.know(w)
 	r.stage = 1
 	t0 := time.Now()
-	list, hits, err := m.toolSearch(ctx, w, r.Question, 6)
+	self := m.aboutText(ctx, r, w, true) // bleibt im Haus
+	list, hits, err := m.toolSearch(ctx, w, strings.TrimSpace(r.Question+" "+r.About.Label), 6)
 	m.logStep(ctx, r, step{Actor: actorSystem, Kind: "SUCHEN", Domain: "ftss", Title: clip(r.Question, 200), Output: firstOf(list, errText(err)), Dur: time.Since(t0)})
 	if err != nil {
 		return nil, err
 	}
-	if len(hits) == 0 {
+	if len(hits) == 0 && self == "" {
 		return &result{Kind: kindAnswer, Text: "Dazu habe ich in den Unterlagen nichts gefunden."}, nil
 	}
 	var task strings.Builder
 	fmt.Fprintf(&task, "Frage: %s\n\nUnterlagen:\n", r.Question)
+	if self != "" {
+		r.addSource(source{Object: r.About.Object, ID: r.About.ID, Title: r.About.Label, Note: "Datensatz des Gesprächs", Checked: true})
+		fmt.Fprintf(&task, "\n[%d] Die Frage gilt diesem Datensatz: %s\n", len(r.sources), self)
+	}
 	read := 0
 	for _, h := range hits {
 		obj, id := h.Object, h.ID

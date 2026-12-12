@@ -33,11 +33,15 @@ var (
 		{Value: execLocal, Label: "Im Haus (Sprachmodell)"},
 		{Value: execHosted, Label: "KI-Dienst (Unterlagen gehen hinaus)"},
 	}
+	cacheTTLs = []metamodel.Option{{Value: ttlShort, Label: "5 Minuten"}, {Value: ttlHour, Label: "1 Stunde"}}
+
 	resultKinds = []metamodel.Option{
 		{Value: kindAnswer, Label: "Antwort (Text mit Fundstellen)"},
 		{Value: kindSources, Label: "Fundstellen (Liste mit Links)"},
 		{Value: kindTable, Label: "Tabelle"},
 	}
+	runKinds = append(resultKinds[:len(resultKinds):len(resultKinds)],
+		metamodel.Option{Value: kindPropose, Label: "Vorschlag"}, metamodel.Option{Value: kindAsk, Label: "Rückfrage"})
 	effects = []metamodel.Option{
 		{Value: effectRead, Label: "Lesen erlaubt"},
 		{Value: effectBlocked, Label: "Gesperrt"},
@@ -85,6 +89,8 @@ func (m *Module) profileEntity() *crud.Entity {
 				Help: "z. B. claude-opus-5-5. Leer = das Modell des KI-Dienstes. Für die Kosten braucht das Modell einen Eintrag unter Preise."},
 			{Key: "effort", Label: "Denktiefe des Planers", Type: tSel, Options: efforts,
 				Help: "Nur bei Anthropic: wie gründlich der Planer nachdenkt. Höher = bessere Pläne, mehr Token und Zeit. Leer = Vorgabe des Modells."},
+			{Key: "cache_ttl", Label: "Zwischenspeicher des Planers", Type: tSel, Options: cacheTTLs,
+				Help: "Nur bei Anthropic: So lange hält der Dienst den festen Anfang (Regeln, Module, Freigaben) bereit; jede Nutzung verlängert. In dieser Zeit kostet er bei der nächsten Frage nur einen Bruchteil.\n1 Stunde: das Speichern ist teurer, lohnt sich aber, sobald zwischen zwei Fragen mehr als 5 Minuten liegen. 5 Minuten: für einzelne Fragen. Leer = 1 Stunde."},
 			{Key: "executor_kind", Label: "Ausführer", Type: tSel, Options: execKinds,
 				Help: "Wer die Schritte abarbeitet und die Antwort schreibt.\nIm Haus: das Sprachmodell auf diesem Rechner (Modul Sprachmodell) – die Unterlagen bleiben im Haus.\nKI-Dienst: ein gehostetes Modell (Modul KI), z. B. claude-haiku-5-5 – schneller und genauer, aber der Ausführer liest die Unterlagen im Wortlaut: sie gehen an den Dienst. Deshalb nur mit der Stufe „Voll“. Leer = im Haus."},
 			{Key: "executor_provider", Label: "KI-Dienst des Ausführers", Type: tText,
@@ -111,7 +117,7 @@ func (m *Module) profileEntity() *crud.Entity {
 		},
 		Sections: []metamodel.SectionDefinition{
 			{Key: "stelle", Title: "Einsatzstelle", Fields: []string{"code", "name", "level", "result_kind", "description", "is_active"}},
-			{Key: "modelle", Title: "Modelle", Fields: []string{"planner", "planner_model", "effort", "executor_kind", "executor_provider", "executor_model", "executor_effort"}},
+			{Key: "modelle", Title: "Modelle", Fields: []string{"planner", "planner_model", "effort", "cache_ttl", "executor_kind", "executor_provider", "executor_model", "executor_effort"}},
 			{Key: "rahmen", Title: "Rahmen", Fields: []string{"modules", "system_text", "max_stages", "max_calls", "timeout_seconds", "excerpt_chars", "history_messages"}},
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error {
@@ -126,6 +132,9 @@ func (m *Module) profileEntity() *crud.Entity {
 			}
 			if e := crud.Str(rec["executor_effort"]); e != "" && !inOptions(efforts, e) {
 				return fmt.Errorf("%w: Denktiefe %q unbekannt", sdk.ErrInvalidArgument, e)
+			}
+			if t := crud.Str(rec["cache_ttl"]); t != "" && !inOptions(cacheTTLs, t) {
+				return fmt.Errorf("%w: Zwischenspeicher %q unbekannt", sdk.ErrInvalidArgument, t)
 			}
 			switch k := crud.Str(rec["executor_kind"]); k {
 			case "", execLocal:
@@ -196,6 +205,8 @@ func (m *Module) priceEntity() *crud.Entity {
 			{Key: "output_usd", Label: "Ausgabe (US-$ je 1 Mio. Token)", Short: "Ausgabe", Type: tNum, Listable: true},
 			{Key: "cache_read_usd", Label: "Aus dem Zwischenspeicher gelesen (US-$ je 1 Mio. Token)", Short: "Cache lesen", Type: tNum},
 			{Key: "cache_write_usd", Label: "In den Zwischenspeicher geschrieben (US-$ je 1 Mio. Token)", Short: "Cache schreiben", Type: tNum},
+			{Key: "cache_write_1h_usd", Label: "Für eine Stunde gespeichert (US-$ je 1 Mio. Token)", Short: "Cache 1 Std.", Type: tNum,
+				Help: "Preis für das Speichern mit einer Stunde Dauer (Einsatzstelle, Zwischenspeicher des Planers). Leer = doppelter Preis des Eingangs."},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Validate: func(_ context.Context, rec, _ crud.Record) error { return checkCode(rec) },
@@ -217,7 +228,7 @@ func (m *Module) runEntity() *crud.Entity {
 			{Key: "profile", Label: "Einsatzstelle", Type: tText, Listable: true, ReadOnly: true, Ref: refProfile},
 			{Key: "answer", Label: "Antwort", Type: tMD, ReadOnly: true, Wide: true},
 			{Key: "message", Label: "Meldung", Type: tText, ReadOnly: true, Wide: true},
-			{Key: "result_kind", Label: "Ergebnis", Type: tSel, ReadOnly: true, Options: resultKinds},
+			{Key: "result_kind", Label: "Ergebnis", Type: tSel, ReadOnly: true, Options: runKinds},
 			{Key: "level", Label: "Stufe", Type: tSel, ReadOnly: true, Options: levels},
 			{Key: "planner", Label: "Planer", Type: tText, ReadOnly: true},
 			{Key: "stages", Label: "Etappen", Type: tNum, ReadOnly: true},

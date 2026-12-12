@@ -252,10 +252,7 @@ func (m *Module) checkProposals(ctx context.Context, r *run, w *world, in []prop
 				bad = true
 				continue
 			}
-			old := crud.Str(rec[def.Key])
-			if def.Type == metamodel.TypeDate && len(old) > 10 {
-				old = old[:10]
-			}
+			old := recordValue(def, rec)
 			if old == v {
 				continue // steht schon so
 			}
@@ -293,23 +290,16 @@ func (m *Module) getRecord(ctx context.Context, w *world, object, id string) (ma
 	if strings.TrimSpace(id) == "" {
 		return nil, "", errors.New("id fehlt")
 	}
-	resp, err := m.services.Call(ctx, object, "get", map[string]any{"id": id})
+	rec, err := m.readRecord(ctx, object, id)
 	if err != nil {
 		full := w.fullID(object, id)
 		if full == "" {
 			return nil, "", err
 		}
-		if resp, err = m.services.Call(ctx, object, "get", map[string]any{"id": full}); err != nil {
+		if rec, err = m.readRecord(ctx, object, full); err != nil {
 			return nil, "", err
 		}
 		id = full
-	}
-	var rec map[string]any
-	if err := sdk.Decode(resp.Payload, &rec); err != nil {
-		return nil, "", err
-	}
-	if x, ok := rec["record"].(map[string]any); ok {
-		rec = x
 	}
 	return rec, id, nil
 }
@@ -415,6 +405,44 @@ func proposalText(p proposal, state string) string {
 	return b.String()
 }
 
+// historyText: der Vorschlag mit Ausgang für den Planer (Verlauf des Gesprächs).
+func (p proposal) historyText(state string) string {
+	var cs []string
+	for _, c := range p.Changes {
+		v := c.New
+		if state == propDone {
+			v = c.Done
+		}
+		cs = append(cs, fmt.Sprintf("%s (%s): %s → %s", c.Label, c.Field, showValue(c.Def, c.Old), showValue(c.Def, v)))
+	}
+	out := map[string]string{propDone: "von der Person ausgeführt " + whenText(p.At), propDiscarded: "von der Person verworfen " + whenText(p.At)}[state]
+	return fmt.Sprintf("Vorschlag zu %s/%s (%s), %s: %s", p.Object, p.ID, p.Label, firstOf(strings.TrimSpace(out), "noch offen, nicht ausgeführt"), strings.Join(cs, "; "))
+}
+
+// drift: was sich am Datensatz seit dem Vorschlag geändert hat.
+func (m *Module) drift(ctx context.Context, p proposal) []string {
+	rec, err := m.readRecord(ctx, p.Object, p.ID)
+	if err != nil {
+		return nil // Lesen nicht möglich: update meldet es
+	}
+	var out []string
+	for _, c := range p.Changes {
+		if cur := recordValue(c.Def, rec); cur != c.Old {
+			out = append(out, fmt.Sprintf("%s ist jetzt „%s“ (beim Vorschlag: „%s“)", c.Label, showValue(c.Def, cur), showValue(c.Def, c.Old)))
+		}
+	}
+	return out
+}
+
+// recordValue: heutiger Wert eines Felds (Datum ohne Uhrzeit).
+func recordValue(def metamodel.FieldDefinition, rec map[string]any) string {
+	v := crud.Str(rec[def.Key])
+	if def.Type == metamodel.TypeDate && len(v) > 10 {
+		v = v[:10]
+	}
+	return v
+}
+
 func whenText(at string) string {
 	if t, err := time.Parse(time.RFC3339, at); err == nil {
 		return "am " + t.Local().Format("02.01.2006 15:04")
@@ -431,7 +459,7 @@ func (m *Module) addProposals(ctx context.Context, r *run) {
 	for _, p := range r.proposals {
 		b, _ := json.Marshal(p)
 		refs := []msgRef{{Object: p.Object, ID: p.ID, Label: firstOf(shortRef(source{Object: p.Object, ID: p.ID, Title: p.Label}), p.Label)}}
-		if _, err := m.insertMessage(ctx, r.Chat, r.User, roleProposal, proposalText(p, propOpen), "", refs, r.ID, string(b), propOpen); err != nil {
+		if _, err := m.insertMessage(ctx, r.Chat, r.User, message{Role: roleProposal, Text: proposalText(p, propOpen), Refs: refs, Run: r.ID, Proposal: string(b), State: propOpen}); err != nil {
 			m.log.WarnContext(ctx, "Vorschlag nicht in das Gespräch geschrieben", "chat", r.Chat, "err", err)
 		}
 	}
@@ -486,6 +514,9 @@ func (m *Module) proposalForm(ctx context.Context, req metamodel.FormStateReques
 		was = append(was, c.Label+" "+showValue(c.Def, c.Old))
 	}
 	var msg strings.Builder
+	if ds := m.drift(ctx, p); len(ds) > 0 {
+		msg.WriteString("Achtung, seit dem Vorschlag geändert: " + strings.Join(ds, "; ") + ". ")
+	}
 	fmt.Fprintf(&msg, "%s %s – bisher: %s. ", p.Title, p.Label, strings.Join(was, " · "))
 	msg.WriteString("Werte bei Bedarf ändern, dann „Ausführen“ – geändert wird mit Ihren Rechten.")
 	st := metamodel.FormState{Message: msg.String(), Fields: map[string]metamodel.FieldState{},

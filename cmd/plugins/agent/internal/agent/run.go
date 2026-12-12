@@ -26,7 +26,7 @@ const (
 // profile: eine Einsatzstelle.
 type profile struct {
 	Code, Name, Level, Planner, PlannerModel, Effort, Executor, Kind, System string
-	ExecKind, ExecProvider, ExecEffort                                       string
+	ExecKind, ExecProvider, ExecEffort, CacheTTL                             string
 	Modules                                                                  []string
 	MaxStages, MaxCalls, Timeout, Excerpt, History                           int
 }
@@ -34,7 +34,7 @@ type profile struct {
 func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error) {
 	res, err := m.db.Query(ctx, `SELECT code, name, level, planner, planner_model, effort, executor_model, result_kind, system_text,
 		modules, max_stages, max_calls, timeout_seconds, excerpt_chars, history_messages,
-		executor_kind, executor_provider, executor_effort FROM agent__profile WHERE code = ? AND is_active = ?`, code, true)
+		executor_kind, executor_provider, executor_effort, cache_ttl FROM agent__profile WHERE code = ? AND is_active = ?`, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,8 @@ func (m *Module) loadProfile(ctx context.Context, code string) (*profile, error)
 	p := &profile{Code: crud.Str(r[0]), Name: crud.Str(r[1]), Level: crud.Str(r[2]), Planner: crud.Str(r[3]), PlannerModel: crud.Str(r[4]),
 		Effort: crud.Str(r[5]), Executor: crud.Str(r[6]), Kind: firstOf(crud.Str(r[7]), kindAnswer), System: crud.Str(r[8]),
 		Modules: splitList(strings.ToLower(crud.Str(r[9]))), MaxStages: toInt(r[10]), MaxCalls: toInt(r[11]), Timeout: toInt(r[12]), Excerpt: toInt(r[13]), History: toInt(r[14]),
-		ExecKind: firstOf(crud.Str(r[15]), execLocal), ExecProvider: crud.Str(r[16]), ExecEffort: crud.Str(r[17])}
+		ExecKind: firstOf(crud.Str(r[15]), execLocal), ExecProvider: crud.Str(r[16]), ExecEffort: crud.Str(r[17]),
+		CacheTTL: firstOf(crud.Str(r[18]), ttlHour)}
 	if p.MaxStages <= 0 {
 		p.MaxStages = 4
 	}
@@ -76,6 +77,7 @@ type run struct {
 	sources   []source
 	notes     []string
 	proposals []proposal      // geprüfte Vorschläge (Gespräch: je eine Nachricht)
+	choices   []string        // Rückfrage: Antworten zum Anklicken
 	objects   map[string]bool // bekannte Objects (Verweise im Text erkennen)
 
 	// Gespräch (seit 0.2.0): Runde eines Gesprächs, fragende Person, bisheriger Verlauf
@@ -84,6 +86,7 @@ type run struct {
 	User    string
 	History string
 	prior   []source
+	About   about             // Datensatz, dem das Gespräch gilt („Agent fragen …“)
 	alias   map[string]string // Verweis im Text („Process/AF-2026-0004“) → Datensatz („Process/2000|AF-2026-0004“)
 }
 
@@ -319,22 +322,23 @@ func (r *run) addSource(s source) {
 // --- Kosten und Budget ----------------------------------------------------------------
 
 // price: US-$ je 1 Mio. Token für Dienst und Modell (Eintrag mit Dienst geht vor).
-func (m *Module) price(ctx context.Context, provider, model string) (in, out, cr, cw float64, ok bool) {
-	res, err := m.db.Query(ctx, `SELECT input_usd, output_usd, cache_read_usd, cache_write_usd FROM agent__price
+func (m *Module) price(ctx context.Context, provider, model string) (in, out, cr, cw, cw1h float64, ok bool) {
+	res, err := m.db.Query(ctx, `SELECT input_usd, output_usd, cache_read_usd, cache_write_usd, cache_write_1h_usd FROM agent__price
 		WHERE is_active = ? AND model = ? AND (provider = ? OR provider IS NULL OR provider = '')
 		ORDER BY CASE WHEN provider = ? THEN 0 ELSE 1 END LIMIT 1`, true, model, provider, provider)
 	if err != nil || len(res.Rows) == 0 {
-		return 0, 0, 0, 0, false
+		return 0, 0, 0, 0, 0, false
 	}
 	r := res.Rows[0]
-	return toFloat(r[0]), toFloat(r[1]), toFloat(r[2]), toFloat(r[3]), true
+	return toFloat(r[0]), toFloat(r[1]), toFloat(r[2]), toFloat(r[3]), toFloat(r[4]), true
 }
 
-// charge: Token eines Planer-Aufrufs zählen und Kosten in Euro aufschlagen.
-func (m *Module) charge(ctx context.Context, r *run, provider, model string, in, out, cacheRead, cacheWrite int64) float64 {
+// charge: Token eines Planer-Aufrufs zählen und Kosten in Euro aufschlagen; write1h ist der
+// Teil von cacheWrite, der eine Stunde gespeichert bleibt (eigener Preis).
+func (m *Module) charge(ctx context.Context, r *run, provider, model string, in, out, cacheRead, cacheWrite, write1h int64) float64 {
 	r.in += in + cacheRead + cacheWrite
 	r.out += out
-	pi, po, pr, pw, ok := m.price(ctx, provider, model)
+	pi, po, pr, pw, ph, ok := m.price(ctx, provider, model)
 	if !ok {
 		note := "kein Preis für " + model + " (Preise) – Kosten nicht gezählt"
 		if !strings.Contains(strings.Join(r.notes, ";"), note) {
@@ -348,7 +352,11 @@ func (m *Module) charge(ctx context.Context, r *run, provider, model string, in,
 	if pw == 0 {
 		pw = pi
 	}
-	usd := (float64(in)*pi + float64(out)*po + float64(cacheRead)*pr + float64(cacheWrite)*pw) / 1e6
+	if ph == 0 {
+		ph = 2 * pi
+	}
+	write1h = min(write1h, cacheWrite)
+	usd := (float64(in)*pi + float64(out)*po + float64(cacheRead)*pr + float64(cacheWrite-write1h)*pw + float64(write1h)*ph) / 1e6
 	eur := usd * m.cfg.USDEUR
 	r.cost += eur
 	return eur

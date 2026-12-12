@@ -236,7 +236,7 @@ func (m *Module) hostedJSON(ctx context.Context, r *run, system string, msgs []m
 			r.notes = append(r.notes, n)
 		}
 	}
-	m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite)
+	m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite, 0)
 	tokens := out.In + out.Out + out.CacheRead + out.CacheWrite
 	raw := strings.TrimSpace(out.Text)
 	if out.JSON == nil {

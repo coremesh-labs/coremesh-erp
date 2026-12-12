@@ -75,6 +75,16 @@ func TestProposal(t *testing.T) {
 	}
 	mustContain(t, st.Message, "bisher: Status neu · Wartet auf – · Wiedervorlage 04.12.2026")
 
+	if strings.Contains(st.Message, "Achtung") {
+		t.Errorf("unverändert, aber Hinweis: %s", st.Message)
+	}
+	// inzwischen geändert: Hinweis in der Maske
+	e.h.status = "WAIT_CRAFT"
+	resp, _ = e.p.Handle(e.ctx, sdk.Request{Object: messageObject, Action: "formState", Payload: metamodel.FormStateRequest{Mode: "action", Action: decideAction, ID: id}})
+	_ = sdk.Decode(resp.Payload, &st)
+	mustContain(t, st.Message, "Achtung, seit dem Vorschlag geändert: Status ist jetzt „wartet auf Handwerker“ (beim Vorschlag: „neu“)")
+	e.h.status = ""
+
 	// Ausführen mit leerem „wartet auf“: Fehler des Fachmoduls, Vorschlag bleibt offen
 	_, err = e.call(messageObject, decideAction, map[string]any{"id": id, "button": btnExecute, "data": map[string]any{"v_waiting_for": ""}})
 	if !errors.Is(err, sdk.ErrInvalidArgument) || !strings.Contains(err.Error(), "wartet auf") {
@@ -96,6 +106,10 @@ func TestProposal(t *testing.T) {
 	if s := e.rows(`SELECT title FROM agent__step WHERE kind = 'AUSGEFUEHRT'`); len(s) != 1 || !strings.Contains(fmt.Sprint(s[0][0]), "tester") {
 		t.Errorf("Protokoll: %v", s)
 	}
+	// der Planer erfährt den Ausgang mit der nächsten Nachricht
+	e.h.planner = []string{`{"ergebnis_art":"ANTWORT","spalten":[],"schritte":[],"abschluss":"ERGEBNIS","aufbereitung":"","antwort":"Gern.","offen":"","vorschlaege":[],"frage_an_person":{"frage":"","antworten":[]}}`}
+	e.must(chatObject, "say", map[string]any{"id": "1", "data": map[string]any{"say_text": "Danke"}})
+	mustContain(t, fmt.Sprint(e.h.sent[len(e.h.sent)-1]["messages"]), "Vorschlag zu Process/2000|AF-2026-0004", "von der Person ausgeführt am", "Wartet auf (waiting_for): – → Rückmeldung Andreas Gruber")
 	// ein zweites Mal geht nicht
 	if _, err := e.call(messageObject, decideAction, map[string]any{"id": id, "button": btnDiscard}); !errors.Is(err, sdk.ErrFailedPrecondition) {
 		t.Errorf("zweimal entschieden: %v", err)
