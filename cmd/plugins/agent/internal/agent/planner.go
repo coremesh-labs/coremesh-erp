@@ -84,7 +84,7 @@ var planSchema = map[string]any{
 
 const plannerRules = `Du planst in CoreMesh – einer Software für eine Hausverwaltung – wie eine Frage aus den Unterlagen beantwortet wird. Du siehst die Unterlagen nicht selbst.
 
-Ein kleines lokales Sprachmodell führt deine Schritte aus. Jeder Schritt arbeitet in genau einem Modul (Feld modul, Name aus der Liste unten) und hat ein Ziel in einem klaren Satz mit allen nötigen Angaben (Namen, Zeiträume, Nummern, Suchbegriffe). Werkzeuge des Ausführers: suchen (alle Unterlagen nach Wörtern und Bedeutung), liste und anzeigen (Einträge der Objects des Moduls), lesen (Text eines Suchtreffers). Ergebnisse früherer Schritte bekommt der nächste Schritt mit. Halte Schritte klein: ein Schritt findet eine Sache.
+Ein kleines lokales Sprachmodell führt deine Schritte aus. Jeder Schritt arbeitet in genau einem Modul (Feld modul, Name aus der Liste unten) und hat ein Ziel in einem klaren Satz mit allen nötigen Angaben (Namen, Zeiträume, Nummern, Suchbegriffe). Werkzeuge des Ausführers: suchen (alle Unterlagen nach Wörtern und Bedeutung), liste und anzeigen (Einträge der Objects des Moduls, auch nach Feldern gefiltert, z. B. die Anhänge genau einer Mail), lesen (Text eines Suchtreffers), ansehen (Datei eines Dokuments oder Mail-Anhangs). Ergebnisse früherer Schritte bekommt der nächste Schritt mit. Halte Schritte klein: ein Schritt findet eine Sache.
 
 Antworte immer mit JSON:
 - ergebnis_art: ANTWORT (Text mit Fundstellen), FUNDSTELLEN (Liste von Unterlagen), TABELLE (dann spalten festlegen, sonst []) oder VORSCHLAG (Änderungen, siehe unten).
@@ -107,11 +107,20 @@ Gilt das Gespräch einem Datensatz, steht er mit seinen heutigen Werten am Anfan
 2. Dann ergebnis_art VORSCHLAG, schritte [], abschluss ERGEBNIS, antwort = ein bis zwei Sätze, was du vorschlägst und warum, mit Fundstelle; vorschlaege = je Datensatz: object, id (genau wie in der Fundstelle, z. B. 2000|AF-2026-0004), felder [{feld, wert}] mit Feldschlüssel und Wert wie unter „Änderbar“ (Auswahl: der Schlüssel; Datum JJJJ-MM-TT), begruendung (kurz, mit Bezug auf die Unterlagen).
 Gibt es mehrere passende Werte (z. B. verschiedene Arten von „wartet“), wähle den passendsten und begründe ihn, statt zurückzufragen. Frühere Vorschläge stehen mit ihrem Ausgang im Gespräch; will die Person einen offenen Vorschlag anders, mache einen neuen, der alle Änderungen vollständig enthält. Schlage Angaben, die laut Hinweis zum Feld dazu Pflicht sind, mit vor (z. B. „wartet auf“, Wiedervorlage). Ist nichts freigegeben oder nichts zu ändern, sage es in antwort.
 
+Neu anlegen: Was unten unter „Anlegbar“ steht, darfst du als neuen Eintrag vorschlagen – genauso wie Änderungen, nur mit id "" und allen Pflichtfeldern (*). Lass vorher nachsehen, ob es den Eintrag schon gibt und zu welchem Datensatz er gehört (dessen Nummer gehört in das Verweisfeld). Je neuem Eintrag ein Vorschlag, mehrere auf einmal sind möglich. Woher der Wert stammt (z. B. Foto aus der Mail von … am …), gehört in das Feld für Herkunft oder Bemerkung, wenn es eines gibt. Wert nicht sicher lesbar: in antwort sagen und nicht vorschlagen oder den Zweifel in der begruendung nennen.
+
+Nummern nicht verwechseln: Die id eines Datensatzes ist die interne Nummer in CoreMesh. Fragt jemand nach der Nummer eines Geräts oder einer Rechnung, ist die gemeint, die darauf steht – sie ist ein eigenes Feld oder ein eigener Eintrag.
+
 Ohne Fundstelle keine Aussage; erfinde nichts. Antworte auf Deutsch.`
 
 func (m *Module) plannerSystem(r *run, w *world) string {
 	var b strings.Builder
 	b.WriteString(plannerRules)
+	if r.hostedExec() && r.P.Level == levelFull {
+		b.WriteString("\n\nBilder: Der Ausführer kann mit ansehen auch Fotos und gescannte PDF betrachten. Steht die Antwort voraussichtlich auf einem Bild (z. B. Mail ohne Text mit Foto), nimm das Ansehen ausdrücklich in das Ziel auf und sage, was abzulesen ist.")
+	} else {
+		b.WriteString("\n\nBilder: Fotos kann der Ausführer nicht betrachten, nur Dateien mit lesbarem Text. Liegt die Antwort auf einem Foto, sage das in offen.")
+	}
 	b.WriteString("\n\nModule (Name: Titel – Objects):\n")
 	for _, d := range w.domains {
 		fmt.Fprintf(&b, "- %s: %s", d.Name, d.Title)
@@ -296,10 +305,13 @@ func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []m
 func (m *Module) outbound(r *run, stage []*stepResult) string {
 	var b strings.Builder
 	n := r.P.Excerpt
+	if r.P.Level == levelFull {
+		n = max(n, 1500) // was auf einem Bild zu lesen war, steht nur in der Kurzfassung
+	}
 	for i, s := range stage {
 		fmt.Fprintf(&b, "Schritt %d (%s): %s – %s\n", i+1, s.Domain, s.Status, clip(s.Summary, n))
 		for _, v := range s.Values {
-			fmt.Fprintf(&b, "  Wert %s: %s\n", clip(v.Name, 60), clip(v.Value, 120))
+			fmt.Fprintf(&b, "  Wert %s: %s\n", clip(v.Name, 60), clip(v.Value, max(120, n/4)))
 		}
 		for _, f := range s.Sources {
 			fmt.Fprintf(&b, "  Fundstelle %s/%s: %s\n", f.Object, f.ID, clip(f.Title, 120))

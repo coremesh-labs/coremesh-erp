@@ -17,6 +17,7 @@ const (
 	effectRead    = "LESEN"
 	effectBlocked = "GESPERRT"
 	effectChange  = "AENDERN" // Ändern nur als Vorschlag, den die Person bestätigt
+	effectCreate  = "ANLEGEN" // neue Einträge nur als Vorschlag, den die Person bestätigt (seit 0.7.0)
 )
 
 var (
@@ -46,6 +47,7 @@ var (
 		{Value: effectRead, Label: "Lesen erlaubt"},
 		{Value: effectBlocked, Label: "Gesperrt"},
 		{Value: effectChange, Label: "Ändern mit Bestätigung"},
+		{Value: effectCreate, Label: "Anlegen mit Bestätigung"},
 	}
 	runStatus = []metamodel.Option{
 		{Value: stRunning, Label: "läuft"}, {Value: stDone, Label: "fertig"},
@@ -82,7 +84,7 @@ func (m *Module) profileEntity() *crud.Entity {
 				Help: "Großbuchstaben, Ziffern und _, z. B. FRAGE. Beim Fragen wählbar; ohne Angabe gilt die Einstellung default_profile."},
 			{Key: "name", Label: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "level", Label: "Was hinausgehen darf", Short: "Stufe", Type: tSel, Required: true, Listable: true, Options: levels,
-				Help: "Nur im Haus: kein gehosteter Dienst; ein fester Ablauf sucht, liest die besten Treffer mit dem lokalen Modell und antwortet.\nAuszüge: der gehostete Planer sieht nur die Frage und je Schritt Kurzfassung, Fundstellen (Titel, Nummer) und Werte – nie ganze Unterlagen.\nVoll: zusätzlich Textausschnitte der Unterlagen (nur bewusst wählen, z. B. bei einem Dienst mit Auftragsverarbeitung).\nVertrauliche Felder (Freigaben) gehen in keinem Fall hinaus."},
+				Help: "Nur im Haus: kein gehosteter Dienst; ein fester Ablauf sucht, liest die besten Treffer mit dem lokalen Modell und antwortet.\nAuszüge: der gehostete Planer sieht nur die Frage und je Schritt Kurzfassung, Fundstellen (Titel, Nummer) und Werte – nie ganze Unterlagen.\nVoll: zusätzlich Textausschnitte der Unterlagen; mit Ausführer „KI-Dienst“ auch Fotos und PDF ohne lesbaren Text (nur bewusst wählen, z. B. bei einem Dienst mit Auftragsverarbeitung).\nVertrauliche Felder (Freigaben) gehen in keinem Fall hinaus."},
 			{Key: "planner", Label: "KI-Dienst des Planers", Short: "Planer", Type: tText, Listable: true,
 				Help: "Schlüssel eines KI-Dienstes im Modul KI (z. B. ANTROPIC_01). Leer = der erste aktive Dienst. Nicht genutzt bei „Nur im Haus“."},
 			{Key: "planner_model", Label: "Modell des Planers", Type: tText, Listable: true,
@@ -170,9 +172,9 @@ func (m *Module) ruleEntity() *crud.Entity {
 			{Key: "module", Label: "Modul", Type: tText, Listable: true, Help: "Name des Moduls, z. B. dms. Leer = alle Module."},
 			{Key: "object", Label: "Object", Type: tText, Listable: true, Help: "z. B. DmsDocument. Leer = alle Objects des Moduls."},
 			{Key: "effect", Label: "Wirkung", Type: tSel, Required: true, Listable: true, Options: effects,
-				Help: "Gesperrt: der Agent ruft hier nichts auf.\nLesen erlaubt: Übersicht und Anzeige.\nÄndern mit Bestätigung: der Agent darf die genannten Felder eines Objects zum Ändern vorschlagen; ausgeführt wird erst, wenn die Person im Gespräch „Ausführen“ drückt – mit ihren Rechten und allen Prüfungen des Moduls."},
-			{Key: "change_fields", Label: "Felder, die der Agent ändern darf", Type: tText, Wide: true,
-				Help: "Nur bei „Ändern mit Bestätigung“ (Object angeben): Feldnamen mit Komma getrennt, z. B. status, waiting_for, follow_up."},
+				Help: "Gesperrt: der Agent ruft hier nichts auf.\nLesen erlaubt: Übersicht und Anzeige.\nÄndern mit Bestätigung: der Agent darf die genannten Felder eines Objects zum Ändern vorschlagen; ausgeführt wird erst, wenn die Person im Gespräch „Ausführen“ drückt – mit ihren Rechten und allen Prüfungen des Moduls.\nAnlegen mit Bestätigung: genauso für neue Einträge, z. B. die Seriennummer eines Zählers (TechObjectNumber) oder einen Ablesewert (MeterReading)."},
+			{Key: "change_fields", Label: "Felder, die der Agent ändern oder füllen darf", Type: tText, Wide: true,
+				Help: "Nur bei „Ändern mit Bestätigung“ und „Anlegen mit Bestätigung“ (Object angeben): Feldnamen mit Komma getrennt, z. B. status, waiting_for, follow_up. Beim Anlegen kommen die Pflichtfelder von selbst dazu."},
 			{Key: "hidden_fields", Label: "Felder, die nie hinausgehen", Type: tText, Wide: true,
 				Help: "Feldnamen mit Komma getrennt, z. B. iban, birth_date. Sie werden aus allen Ergebnissen entfernt, bevor ein Modell sie sieht."},
 			{Key: "hint", Label: "Hinweis", Type: tText, Wide: true},
@@ -188,7 +190,9 @@ func (m *Module) ruleEntity() *crud.Entity {
 			rec["module"] = strings.ToLower(strings.TrimSpace(crud.Str(rec["module"])))
 			rec["hidden_fields"] = strings.Join(splitList(crud.Str(rec["hidden_fields"])), ", ")
 			rec["change_fields"] = strings.Join(splitList(crud.Str(rec["change_fields"])), ", ")
-			if crud.Str(rec["effect"]) == effectChange && (strings.TrimSpace(crud.Str(rec["object"])) == "" || crud.Str(rec["change_fields"]) == "") {
+			if e := crud.Str(rec["effect"]); e == effectCreate && strings.TrimSpace(crud.Str(rec["object"])) == "" {
+				return fmt.Errorf("%w: „Anlegen mit Bestätigung“ braucht ein Object", sdk.ErrInvalidArgument)
+			} else if e == effectChange && (strings.TrimSpace(crud.Str(rec["object"])) == "" || crud.Str(rec["change_fields"]) == "") {
 				return fmt.Errorf("%w: „Ändern mit Bestätigung“ braucht ein Object und die Felder, die der Agent ändern darf", sdk.ErrInvalidArgument)
 			}
 			return nil

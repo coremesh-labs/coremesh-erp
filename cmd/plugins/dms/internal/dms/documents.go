@@ -211,7 +211,7 @@ func (m *Module) document() *crud.Entity {
 				Confirm: "Dokument endgültig aus dem Archiv löschen? Nur nach Ablauf der Ablagefrist möglich."}, Handle: m.removeAction},
 		},
 		Routes: map[string]module.HandlerFunc{metamodel.ContentAction: m.contentAction, "store": m.storeAction, "fileAccounts": m.fileAccountsAction, "transfer": m.transferAction,
-			"text": m.textAction},
+			"text": m.textAction, "readText": m.readTextAction},
 	}
 }
 

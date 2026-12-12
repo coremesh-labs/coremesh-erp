@@ -53,7 +53,7 @@ func (m *Module) localFlow(ctx context.Context, r *run) (*result, error) {
 		}
 		if read < localRead && h.Ftss != "" {
 			t1 := time.Now()
-			text, err := m.toolShow(ctx, w, nil, ftssObject, h.Ftss, r.P.Excerpt)
+			text, err := m.toolShow(ctx, w, ftssObject, h.Ftss, r.P.Excerpt)
 			m.logStep(ctx, r, step{Actor: actorSystem, Kind: "LESEN", Domain: "ftss", Title: clip(h.Title, 200), Output: firstOf(text, errText(err)), Dur: time.Since(t1)})
 			if err != nil {
 				continue
