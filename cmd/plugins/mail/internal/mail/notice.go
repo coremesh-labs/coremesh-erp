@@ -36,6 +36,10 @@ func (m *Module) notice() *crud.Entity {
 		ListScope: func(ctx context.Context) (string, []any, bool, error) {
 			return "ack_status = ?", []any{ackNew}, false, nil
 		},
+		// seit 0.21.0: mehrzeilig wie der Posteingang
+		ListLayout: &metamodel.ListLayout{Lead: []string{"datum"},
+			Lines:  [][]string{{"sender"}, {"subject"}, {"ack_process"}, {"reason"}},
+			Labels: []string{"ack_process", "reason"}},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, ReadOnly: true, Lookup: lookupCC},
 			{Key: "seen_id", Label: "ID", Type: tText, ReadOnly: true},

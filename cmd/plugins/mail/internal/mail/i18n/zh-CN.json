@@ -370,6 +370,8 @@
   "mail.MailOutgoing.fields.attach_doc.help": "不在列表中的已归档文档 – 按名称或标题搜索",
   "mail.MailOutgoing.fields.attach_docs": "文档",
   "mail.MailOutgoing.fields.attach_docs.help": "可勾选的、与该邮件的事务、合同和收件人（业务伙伴）关联的已归档文档",
+  "mail.MailOutgoing.fields.attach_count": "附件数量",
+  "mail.MailOutgoing.fields.attach_count.short": "附件",
   "mail.MailOutgoing.fields.bcc": "密送",
   "mail.MailOutgoing.fields.body": "文本",
   "mail.MailOutgoing.fields.cc": "抄送",

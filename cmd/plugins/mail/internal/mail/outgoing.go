@@ -49,7 +49,11 @@ func (m *Module) outgoing() *crud.Entity {
 		Object: outgoingObject, Title: "Postausgang", Icon: "icon-send", Table: "mail__outgoing", Section: "Posteingang",
 		Keys: []string{"company_code", "out_id"}, Order: "company_code, created_at DESC, out_id", TitleField: "subject",
 		Filters: []string{"company_code", "mailbox", "status", "partner_id", "contract_id", "process_id"},
-		Search:  []string{"subject", "recipients", "body"},
+		// seit 0.21.0: mehrzeilig wie der Posteingang
+		ListLayout: &metamodel.ListLayout{Lead: []string{"status", "datum"},
+			Lines:  [][]string{{"recipients"}, {"subject", "attach_count"}, {"process_id"}, {"partner_id", "empfang", "mdn_at"}, {"error"}},
+			Labels: []string{"attach_count", "process_id", "partner_id", "empfang", "mdn_at", "error"}},
+		Search: []string{"subject", "recipients", "body"},
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Immutable: true, Lookup: lookupCC, Trigger: true},
 			{Key: "out_id", Label: "Nummer", Type: tText, ReadOnly: true},
@@ -66,6 +70,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "qr_info", Label: "QR-Codes", Help: "Stehen unter dem Text (von einem anderen Modul mitgegeben, z. B. der Einladungslink der App); im Klartext als Link",
 				Type: tArea, ReadOnly: true, Virtual: true, Wide: true},
 			attachFields[0], attachFields[1], attachFields[2], attachFields[3],
+			{Key: "attach_count", Label: "Zahl der Anhänge", Short: "Anhänge", Type: tNum, ReadOnly: true, Virtual: true, Listable: true},
 			{Key: "process_id", Label: "Bezug: Vorgang", Help: "Verlaufseintrag, im DMS am Vorgang", Short: "Vorgang", Type: tText, Listable: true, Lookup: lookupProcess, Group: "Bezug"},
 			{Key: "contract_id", Label: "Bezug: Vertrag", Help: "Im DMS am Vertrag", Short: "Vertrag", Type: tText, Lookup: lookupContract, Group: "Bezug"},
 			{Key: "empfang", Label: "Empfang", Type: tText, ReadOnly: true, Virtual: true, Listable: true},
@@ -75,7 +80,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "confirm_note", Label: "Vermerk", Help: "„automatisch?“ = vermutlich der Linkprüfer eines Mailprogramms, keine echte Bestätigung", Short: "Vermerk", Type: tText, ReadOnly: true, Wide: true, Group: "Empfangsbestätigung"},
 			{Key: "track_id", Label: "Kennung der Empfangsbestätigung", Short: "Kennung", Type: tText, ReadOnly: true, Group: "Empfangsbestätigung"},
 			// Lesebestätigung per Mail (seit 0.7.0, mdn.go)
-			{Key: "mdn_at", Label: "Gelesen am", Help: "Lesebestätigung, die das Mailprogramm des Empfängers geschickt hat (auf Anforderung in der Mail)", Short: "Gelesen", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
+			{Key: "mdn_at", Label: "Gelesen am", Help: "Lesebestätigung, die das Mailprogramm des Empfängers geschickt hat (auf Anforderung in der Mail)", Short: "Gelesen", Type: tText, ReadOnly: true, Listable: true, Group: "Lesebestätigung per Mail"},
 			{Key: "mdn_by", Label: "Bestätigt von", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
 			{Key: "mdn_note", Label: "Art", Help: "gelesen; „ungelesen gelöscht“ bzw. „verarbeitet“, wenn das Programm das meldet", Type: tText, ReadOnly: true, Group: "Lesebestätigung per Mail"},
 			{Key: "protokoll", Label: "Versandprotokoll", Help: "Versand, Ablage im DMS, Lesebestätigung per Mail und Bestätigung über den Link. Steht auch in der Notiz des Dokuments im DMS.",
@@ -83,7 +88,7 @@ func (m *Module) outgoing() *crud.Entity {
 			{Key: "file_account_pick", Label: "Ablage", Help: "Leer = nach der Rolle des Empfängers (Regeln „Ablage gesendeter Mails“), sonst Ablagefindung des DMS bzw. Ablage gesendeter Mails am Postfach", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
 			{Key: "sent_by", Label: "Gesendet von", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "document_name", Label: "Im DMS", Type: tText, ReadOnly: true, Group: "Stand"},
-			{Key: "error", Label: "Fehler", Type: tText, ReadOnly: true, Wide: true, Group: "Stand"},
+			{Key: "error", Label: "Fehler", Type: tText, ReadOnly: true, Listable: true, Wide: true, Group: "Stand"},
 			{Key: "in_reply_to", Label: "Antwort auf (Message-ID)", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "message_ident", Label: "Message-ID", Type: tText, ReadOnly: true, Group: "Stand"},
 			{Key: "created_at", Label: "Angelegt", Type: tText, ReadOnly: true, Group: "Stand"},
@@ -132,7 +137,7 @@ func (m *Module) outgoing() *crud.Entity {
 					att = append(att, m.docLabel(ctx, id))
 				}
 			}
-			rec["anhaenge"] = strings.Join(att, "\n")
+			rec["anhaenge"], rec["attach_count"] = strings.Join(att, "\n"), len(att)
 			for _, k := range []string{"confirmed_at", "mdn_at"} {
 				if d, err := time.Parse(time.RFC3339, crud.Str(rec[k])); err == nil {
 					rec[k] = germanTime(d)
