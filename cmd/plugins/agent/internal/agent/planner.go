@@ -398,7 +398,7 @@ func (m *Module) checkResult(r *run, w *world, res *result) {
 			r.notes = append(r.notes, "ohne Fundstelle – Antwort nicht belegt")
 		}
 	}()
-	for _, ref := range refRe.FindAllStringSubmatch(res.Text, -1) {
+	for _, ref := range refRe.FindAllStringSubmatch(res.Text+"\n"+res.Missing, -1) {
 		if !r.objects[ref[1]] {
 			continue
 		}
@@ -442,7 +442,7 @@ func (res *result) markdown(r *run) string {
 		}
 	}
 	if strings.TrimSpace(res.Missing) != "" {
-		b.WriteString("\n\n**Offen:** " + res.Missing)
+		b.WriteString("\n\n**Offen:** " + r.numberRefs(strings.TrimSpace(res.Missing)))
 	}
 	return b.String()
 }
