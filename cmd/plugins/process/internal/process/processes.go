@@ -25,7 +25,24 @@ const (
 	levelEscalate = 3
 )
 
-var newsOptions = []metamodel.Option{{Value: newsNew, Label: "neu", Tone: metamodel.ToneAttention}}
+var newsOptions = []metamodel.Option{{Value: newsNew, Label: "neuer Eingang", Tone: metamodel.ToneAttention}}
+
+// Kennzeichen zur Frist (signal)
+const (
+	sigEscalated  = "ESCALATED"
+	sigOverdue    = "OVERDUE"
+	sigToday      = "TODAY"
+	sigSubOverdue = "SUB_OVERDUE"
+	sigSubToday   = "SUB_TODAY"
+)
+
+var signalOptions = []metamodel.Option{
+	{Value: sigEscalated, Label: "eskaliert", Tone: metamodel.ToneDanger},
+	{Value: sigOverdue, Label: "überfällig", Tone: metamodel.ToneDanger},
+	{Value: sigToday, Label: "heute fällig", Tone: metamodel.ToneAttention},
+	{Value: sigSubOverdue, Label: "Teilvorgang überfällig", Tone: metamodel.ToneDanger},
+	{Value: sigSubToday, Label: "Teilvorgang heute fällig", Tone: metamodel.ToneAttention},
+}
 
 const newsHelp = "Im Vorgang ist etwas eingegangen, das noch niemand bearbeitet hat: eine Mail, eine Anmerkung oder Meldung aus der App. " +
 	"Solche Vorgänge stehen oben. Die Marke verschwindet mit „Zur Kenntnis genommen“, mit einem eigenen Eintrag oder wenn Sie aus dem Vorgang antworten."
@@ -38,8 +55,14 @@ func (m *Module) process() *crud.Entity {
 		Filters:    []string{"company_code", "view", "process_type", "status", "parent_id", "assignee", "perspective", "partner_id", "contract_id", "object_id", "entity_id", "asset_id", "building_id", "reaction_new", "status_kind", "due"},
 		FilterCtx:  map[string]func(context.Context, any) (string, []any, error){"view": m.viewFilter, "due": m.dueFilter},
 		FilterExpr: map[string]func(any) (string, []any){"status_kind": statusKindFilter},
-		Search:     []string{"process_id", "subject", "description", "waiting_for"},
-		Events:     true, CompanyCodeField: "company_code", EventFields: []string{"process_type", "status", "assignee", "next_due"},
+		// seit 0.26.0: mehrzeilig – Frist, Stand und Aktionen stehen ohne Blättern neben dem Betreff
+		ListLayout: &metamodel.ListLayout{Lead: []string{"news", "signal", "next_due"},
+			Lines: [][]string{{"subject"}, {"process_id", "process_type", "status", "partner_id"}, {"next_step", "waiting_for", "assignee"},
+				{"reaction_note", "reaction_at"}},
+			Labels: []string{"status", "next_step", "waiting_for", "assignee", "reaction_note"},
+			Names:  []string{"process_type", "status"}},
+		Search: []string{"process_id", "subject", "short_name", "description", "waiting_for"},
+		Events: true, CompanyCodeField: "company_code", EventFields: []string{"process_type", "status", "assignee", "next_due"},
 		Fields: append([]crud.Field{
 			{Key: "view", Label: "Sicht", Type: tText, Virtual: true, FilterOnly: true, Lookup: catalogLookup(viewObject)},
 			{Key: "status_kind", Label: "Art des Status", Help: "Mehrere durch Komma, z. B. OPEN,WAITING", Type: metamodel.TypeSelect, Virtual: true, FilterOnly: true, Options: statusKinds},
@@ -52,11 +75,11 @@ func (m *Module) process() *crud.Entity {
 			{Key: "process_type", Label: "Vorgangsart", Short: "Art", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: catalogLookup("ProcessType")},
 			{Key: "process_id", Label: "Vorgang", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "short_name", Label: "Kurzbezeichnung", Help: "Ordner im DMS neben der Nummer, z. B. HGA 2025; leer = aus dem Betreff", Short: "Kurz",
-				Type: tText, Listable: true},
+				Type: tText},
 			{Key: "subject", Label: "Betreff", Type: tText, Required: true, Listable: true, Wide: true},
 			{Key: "reaction_note", Label: "Letzter Eingang", Type: tText, Listable: true, ReadOnly: true},
-			{Key: "reaction_at", Label: "Eingegangen am", Type: tText, ReadOnly: true},
-			{Key: "signal", Label: "Frist", Type: tText, Listable: true, ReadOnly: true, Virtual: true},
+			{Key: "reaction_at", Label: "Eingegangen am", Type: tText, Listable: true, ReadOnly: true},
+			{Key: "signal", Label: "Frist", Type: metamodel.TypeSelect, Listable: true, ReadOnly: true, Virtual: true, Options: signalOptions},
 			{Key: "next_due", Label: "Nächste Frist", Short: "Fällig", Type: tDate, Listable: true, ReadOnly: true},
 			{Key: "next_step", Label: "Nächster Schritt", Type: tText, Listable: true, ReadOnly: true},
 			{Key: "sub_due", Label: "Nächste Frist der Teilvorgänge", Short: "Teilvorgänge fällig", Type: tDate, ReadOnly: true},
@@ -65,7 +88,7 @@ func (m *Module) process() *crud.Entity {
 			{Key: "assignee", Label: "Verantwortlich", Help: "Leer = ich", Short: "Verantwortlich", Type: tText, Listable: true, Lookup: crud.LookupUser},
 			{Key: "deputy", Label: "Vertreter", Type: tText, Lookup: crud.LookupUser},
 			{Key: "follow_up", Label: "Wiedervorlage bzw. Erinnerung", Help: "Pflicht, solange offen", Short: "Wiedervorlage", Type: tDate},
-			{Key: "waiting_for", Label: "Wartet auf", Help: "Wer bzw. was; Pflicht bei „wartet …“", Short: "Wartet auf", Type: tText},
+			{Key: "waiting_for", Label: "Wartet auf", Help: "Wer bzw. was; Pflicht bei „wartet …“", Short: "Wartet auf", Type: tText, Listable: true},
 			{Key: "description", Label: "Beschreibung", Type: tArea},
 			{Key: "parent_id", Label: "Übergeordneter Vorgang", Help: "Bei einem Teilvorgang; Bezüge werden übernommen", Short: "Übergeordnet",
 				Type: tText, Group: "Bezug", Lookup: lookupProcess},
@@ -571,20 +594,20 @@ func (m *Module) decorateProcess(ctx context.Context, rec crud.Record) error {
 	case due == "":
 		rec["signal"] = ""
 	case due < today:
-		rec["signal"] = "überfällig"
+		rec["signal"] = sigOverdue
 	case due == today:
-		rec["signal"] = "heute"
+		rec["signal"] = sigToday
 	default:
 		rec["signal"] = ""
 	}
 	if sub := dateStr(rec["sub_due"]); rec["signal"] == "" && sub != "" && sub <= today {
-		rec["signal"] = "Teilvorgang heute"
+		rec["signal"] = sigSubToday
 		if sub < today {
-			rec["signal"] = "Teilvorgang überfällig"
+			rec["signal"] = sigSubOverdue
 		}
 	}
 	if toInt(rec["escalation"]) >= levelEscalate {
-		rec["signal"] = "eskaliert"
+		rec["signal"] = sigEscalated
 	}
 	rec["_hidden_fields"] = []any{"reaction_new"} // nur Filter; angezeigt wird news
 	rec["news"] = ""
