@@ -370,6 +370,8 @@
   "mail.MailOutgoing.fields.attach_doc.help": "A filed document not in the list – search by name or title",
   "mail.MailOutgoing.fields.attach_docs": "Documents",
   "mail.MailOutgoing.fields.attach_docs.help": "Filed documents on the process, the contract and the recipient (business partner) of the mail to tick",
+  "mail.MailOutgoing.fields.attach_count": "Number of attachments",
+  "mail.MailOutgoing.fields.attach_count.short": "Attachments",
   "mail.MailOutgoing.fields.bcc": "Bcc",
   "mail.MailOutgoing.fields.body": "Text",
   "mail.MailOutgoing.fields.cc": "Cc",
