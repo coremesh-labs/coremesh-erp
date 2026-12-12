@@ -245,6 +245,18 @@ func TestTimerAndViews(t *testing.T) {
 	if again, _ := e.m.pushEvents(context.Background()); again != 0 {
 		t.Fatalf("doppelt gemeldet: %d", again)
 	}
+	// Ein abgelehntes Ereignis hält die übrigen nicht auf.
+	if _, err := e.h.db.Exec(`UPDATE process__event SET pushed_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	e.h.rejectEvent = "STEP_DONE"
+	if _, err := e.m.pushEvents(context.Background()); err != nil {
+		t.Fatalf("abgelehntes Ereignis hält auf: %v", err)
+	}
+	e.h.rejectEvent = ""
+	if again, err := e.m.pushEvents(context.Background()); again != 0 || err != nil {
+		t.Fatalf("offen geblieben: %d %v", again, err)
+	}
 	var escalated bool
 	for _, ev := range e.h.events {
 		if ev["object"] == eventObject && ev["action"] == "ESCALATED" && ev["entity_id"] == "1000|WV-2026-0001" {

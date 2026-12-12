@@ -21,8 +21,9 @@ import (
 // testHost: SQLite (Fremdschlüssel an) und Rechte als Attrappe: rules je
 // "Object.action"; ohne Eintrag ist alles erlaubt.
 type testHost struct {
-	db    *sql.DB
-	rules map[string][]sdk.GrantRule
+	rejectEvent string // Action, die der Event-Dispatcher ablehnt
+	db          *sql.DB
+	rules       map[string][]sdk.GrantRule
 	// Partnermodul (Attrappe): Name je Partner.
 	partners   map[string]string
 	refs       map[string]bool // Object|Buchungskreis|Schlüssel anderer Module
@@ -91,6 +92,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 	case "SystemEvent.Push":
 		var ev map[string]any
 		_ = sdk.Decode(req.Payload, &ev)
+		if h.rejectEvent != "" && ev["action"] == h.rejectEvent {
+			return sdk.Response{}, sdk.ErrInvalidArgument
+		}
 		h.events = append(h.events, ev)
 		return sdk.Response{Payload: map[string]any{"subscribers": 0}}, nil
 	case "DmsDocument.list":
