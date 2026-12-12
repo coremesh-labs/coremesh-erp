@@ -203,6 +203,47 @@ func TestViewFiles(t *testing.T) {
 	}
 }
 
+// TestListRetry (0.7.1): mehrere Suchwörter einzeln, Filter mit voller id gekürzt.
+func TestListRetry(t *testing.T) {
+	e := meterWorld(t)
+	p, _ := e.m.loadProfile(e.ctx, "BILD")
+	w, err := e.m.loadWorld(e.ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixed := e.h.extra
+	e.h.extra = func(call string, p map[string]any) (any, bool, error) {
+		it := func(ids ...string) (any, bool, error) {
+			items := []any{}
+			for _, id := range ids {
+				items = append(items, map[string]any{"_id": "2000|" + id, "subject": "Betreff " + id})
+			}
+			return map[string]any{"items": items}, true, nil
+		}
+		switch {
+		case call == "MailMessage.list" && p["q"] == "Foto":
+			return it("a", "b")
+		case call == "MailMessage.list" && p["q"] == "Zählernummer":
+			return it("c", "b")
+		case call == "MailMessage.list" && p["msg_id"] == "abc" && p["q"] == nil:
+			return it("abc")
+		case call == "MailMessage.list":
+			return it()
+		}
+		return fixed(call, p)
+	}
+	out, err := e.m.toolList(e.ctx, w, "MailMessage", "Foto der Zählernummer", "", 12)
+	if err != nil || !strings.Contains(out, "nach einzelnen Wörtern") || strings.Index(out, "Betreff b") > strings.Index(out, "Betreff a") || !strings.Contains(out, "Betreff c") {
+		t.Errorf("Wörter: %s %v", out, err)
+	}
+	if out, err = e.m.toolList(e.ctx, w, "MailMessage", "", "msg_id=2000|abc", 12); err != nil || !strings.Contains(out, "Betreff abc") {
+		t.Errorf("volle id: %s %v", out, err)
+	}
+	if out, _ = e.m.toolList(e.ctx, w, "MailMessage", "Unbekannt", "", 12); !strings.HasPrefix(out, "keine Einträge") {
+		t.Errorf("nichts: %s", out)
+	}
+}
+
 // fitImage: zu große Bilder werden verkleinert, fremde Formate gemeldet.
 func TestFitImage(t *testing.T) {
 	var b bytes.Buffer
