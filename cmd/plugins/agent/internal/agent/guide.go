@@ -90,7 +90,8 @@ type guideProp struct {
 	Label    string        `json:"button_label"`
 	Unsure   bool          `json:"unsure,omitempty"`
 	Answers  []guideAnswer `json:"answers,omitempty"`
-	Done     string        `json:"done,omitempty"` // Knopf, den die Person gedrückt hat
+	Failed   string        `json:"failed,omitempty"` // Meldung des letzten vergeblichen Versuchs
+	Done     string        `json:"done,omitempty"`   // Knopf, den die Person gedrückt hat
 }
 
 // guideMove: Antwort des Modells je Runde.
@@ -151,6 +152,7 @@ So arbeitest du:
 - Treibe den Ablauf so weit wie möglich. Frage nicht, was du aus Dokument, Hinweisen oder Daten erkennen kannst. Bist du nicht sicher, aber eine Antwort ist deutlich wahrscheinlicher, nimm sie und setze unsicher = true; die Person sieht das gekennzeichnet.
 - Die Hinweise des Programms (Vorbelegung, erkannter Partner) können falsch sein. Prüfe sie am Dokument.
 - Neu anlegen (Partner, Vertrag, Rechnung …) nur, wenn es den Eintrag nicht gibt: vorher suchen, auch mit anderer Schreibweise.
+- Felder mit „Pflichtangabe“ dürfen beim Anlegen nicht leer bleiben. Nennt das Dokument den Wert nicht, sieh nach, wie er bei früheren Einträgen desselben Partners gefüllt ist, und trage ihn ebenso ein (unsicher = true); sonst sag in der begruendung als Erstes, was die Person noch eintragen muss. Gehören die Kosten zu einem Haus oder einer Wohnung, fülle Objektart und Objekt auch in jeder Position.
 - Überspringe einen Schritt, wenn das Dokument dazu nichts hergibt und Überspringen angeboten wird, z. B. kein Vorgang passt. Wähle nie einen Vorgang oder Vertrag nur, weil er in der Liste steht.
 - Ablage und Dokumentart: richte dich danach, wie ähnliche Dokumente abgelegt sind (NACHSEHEN), und nach dem Inhalt, nicht nach dem Dateinamen allein.
 - Dokumentdatum ist das Datum des Schreibens, nicht der Abrechnungszeitraum, nicht ein Datum aus dem Dateinamen, wenn das Dokument selbst eines nennt.
@@ -708,6 +710,9 @@ func (st *guideState) prompt(w *world, known map[string]bool) string {
 		if f.Type == metamodel.TypeDate {
 			b.WriteString(", Datum JJJJ-MM-TT")
 		}
+		if f.Help != "" {
+			b.WriteString(", Hinweis: " + clip(strings.Join(strings.Fields(f.Help), " "), 160))
+		}
 		if len(f.Options) > 0 {
 			b.WriteString(", Auswahl:\n")
 			for _, o := range f.Options {
@@ -900,6 +905,9 @@ func guideText(p proposal, state string) string {
 			b.WriteString("\n")
 		}
 	}
+	if g.Failed != "" && state == propOpen {
+		b.WriteString("\n⚠ **Hat nicht geklappt:** " + mdEscape(g.Failed) + "\n")
+	}
 	if g.Why != "" && state == propOpen {
 		b.WriteString("\nWarum Sie gefragt werden: " + mdEscape(g.Why) + ".\n")
 	}
@@ -1020,6 +1028,10 @@ func (m *Module) guideDecide(ctx context.Context, chat, nr int64, p proposal, ow
 	}
 	if _, err := m.services.Call(ctx, p.Object, "continue", map[string]any{"id": p.ID, "step": st.Step, "button": button, "confirmed": true, "note": note, "data": data}); err != nil {
 		m.logDecision(ctx, p, "FEHLER", "Schritt nicht ausgeführt", err.Error())
+		p.Guide.Failed = clip(strings.Join(strings.Fields(err.Error()), " "), 400) // auch für den Agenten: „ergänze das“
+		if cerr := m.closeProposal(context.WithoutCancel(ctx), chat, nr, p, propOpen, owner); cerr != nil {
+			m.log.WarnContext(ctx, "Meldung am Vorschlag nicht gespeichert", "chat", chat, "err", cerr)
+		}
 		return sdk.Response{}, err
 	}
 	after, err := m.loadGuide(ctx, p.Object, p.ID, "")
