@@ -43,7 +43,7 @@ func (m *Module) plant() *crud.Entity {
 		Fields: []crud.Field{
 			{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 			{Key: "plant_id", Label: "Anlage", Help: "ID; leer = nächste freie, z. B. AN0001", Short: "Anlage", Type: tText, Listable: true, Immutable: true},
-			{Key: "designation", Label: "Bezeichnung", Help: "Z. B. Heizkostenverteilung Goethestr. 29", Short: "Bezeichnung", Type: tText, Required: true, Listable: true},
+			{Key: "designation", Label: "Bezeichnung", Help: "Z. B. Heizkostenverteilung Musterstr. 29", Short: "Bezeichnung", Type: tText, Required: true, Listable: true},
 			{Key: "plant_type", Label: "Art", Type: tText, Listable: true, Lookup: catalogLookup("TechPlantType")},
 			{Key: "parent_id", Label: "Teil von (übergeordnete Anlage)", Short: "Teil von", Type: tText, Listable: true, Lookup: plantLookup},
 			{Key: "path", Label: "Pfad", Type: tText, Virtual: true, ReadOnly: true, Listable: true},

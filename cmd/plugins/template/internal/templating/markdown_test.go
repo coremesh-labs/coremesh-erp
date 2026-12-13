@@ -9,7 +9,7 @@ func TestMdtex(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"Die Miete beträgt **850,00 €** und ist *im Voraus* fällig.", `Die Miete beträgt \textbf{850,00 €} und ist \emph{im Voraus} fällig.`},
 		{"Zeile eins\nZeile zwei\n\nNeuer Absatz", "Zeile eins\nZeile zwei\n\nNeuer Absatz"},
-		{"Kantstr. 17  \n04275 Leipzig", "Kantstr. 17\\\\\n04275 Leipzig"},
+		{"Musterstr. 17  \n12345 Musterstadt", "Musterstr. 17\\\\\n12345 Musterstadt"},
 		{"100 % & $ {x} STEUER_ID \\cmd", `100 \% \& \$ \{x\} STEUER\_ID \textbackslash{}cmd`},
 		{"a) in Küchen alle 5 Jahre\nb) in Wohnräumen\n   alle 7 Jahre", "\\begin{enumerate}[label=\\alph*)]\n\\item in Küchen alle 5 Jahre\n\\item in Wohnräumen\nalle 7 Jahre\n\\end{enumerate}"},
 		{"- 3 Zimmer\n- 1 Küche", "\\begin{itemize}\n\\item 3 Zimmer\n\\item 1 Küche\n\\end{itemize}"},

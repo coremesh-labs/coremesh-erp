@@ -746,7 +746,7 @@
   "techobj.TechPlant.fields.company_code": "Company code",
   "techobj.TechPlant.fields.company_code.short": "CoCd",
   "techobj.TechPlant.fields.designation": "Name",
-  "techobj.TechPlant.fields.designation.help": "E.g. heating cost allocation Goethestr. 29",
+  "techobj.TechPlant.fields.designation.help": "E.g. heating cost allocation Musterstr. 29",
   "techobj.TechPlant.fields.designation.short": "Name",
   "techobj.TechPlant.fields.location_id": "Location (optional)",
   "techobj.TechPlant.fields.location_id.short": "Location",

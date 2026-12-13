@@ -25,7 +25,7 @@ type replaceInfo struct {
 	level                  string // replaceShould … (leer = noch nichts fällig)
 	owner                  string // Eigentümer tauscht selbst (z. B. Versorger): nur Hinweis
 	fromCalibration        bool   // Pflicht aus der Eichfrist (keine eigene Grenze)
-	plant                  string // Pflicht aus der Anlage („AN0001 Oelßnerstr. 10“)
+	plant                  string // Pflicht aus der Anlage („AN0001 Musterstr. 10“)
 	base                   int64  // Bezugsjahr
 	baseText               string // „Eichjahr“, „Baujahr“, „Einbau“
 	should, must, critical int64  // Jahr, ab dem die Stufe gilt (0 = keine Grenze)

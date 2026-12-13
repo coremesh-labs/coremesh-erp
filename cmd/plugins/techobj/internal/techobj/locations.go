@@ -122,7 +122,7 @@ func (m *Module) checkLocation(ctx context.Context, rec, old crud.Record) error 
 	return m.checkValidity(ctx, rec, true, true)
 }
 
-// locationPath: „Gebäude Oelßnerstr. 10 › Keller › Zählerschrank“ (von oben).
+// locationPath: „Gebäude Musterstr. 10 › Keller › Zählerschrank“ (von oben).
 func (m *Module) locationPath(ctx context.Context, cc, id string) (string, error) {
 	var parts []string
 	seen := map[string]bool{}
