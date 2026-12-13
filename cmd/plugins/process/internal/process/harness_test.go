@@ -118,6 +118,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 				map[string]any{"rolle": "TENANT", "partner_id": "BP-BRANDER"}}}}, nil
 		}
 		return sdk.Response{Payload: map[string]any{"items": []any{}}}, nil
+	case "MailOutgoing.replyFiled": // seit 0.27.0
+		h.composed = append(h.composed, p)
+		return sdk.Response{Payload: map[string]any{"id": "1000|OUT-2", "out_id": "OUT-2"}}, nil
 	case "MailOutgoing.compose":
 		h.composed = append(h.composed, p)
 		return sdk.Response{Payload: map[string]any{"id": "1000|OUT-1", "out_id": "OUT-1", "status": "DRAFT"}}, nil
