@@ -178,6 +178,7 @@ func (m *Module) document() *crud.Entity {
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: "continue", Label: "Weiter …", Record: true, FormState: true,
 				Fields: []string{"wf_search", "wf_choice", "wf_choices", "wf_text", "wf_date"}}, Handle: m.continueAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "prepare", Label: "Vom Agenten vorbereiten", Icon: "icon-message-circle", Record: true, Bulk: true, Requires: []string{agentObject}}, Handle: m.prepareAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "back", Label: "Zurück", Record: true}, Handle: m.backAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "startOver", Label: "Von vorn", Record: true}, Handle: m.startOverAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "aiCreateLater", Label: "Objekt mit KI anlegen …", Record: true, FormState: true,
@@ -211,7 +212,7 @@ func (m *Module) document() *crud.Entity {
 				Confirm: "Dokument endgültig aus dem Archiv löschen? Nur nach Ablauf der Ablagefrist möglich."}, Handle: m.removeAction},
 		},
 		Routes: map[string]module.HandlerFunc{metamodel.ContentAction: m.contentAction, "store": m.storeAction, "fileAccounts": m.fileAccountsAction, "transfer": m.transferAction,
-			"text": m.textAction, "readText": m.readTextAction},
+			"text": m.textAction, "readText": m.readTextAction, "guide": m.guideAction},
 	}
 }
 
@@ -328,7 +329,7 @@ func (m *Module) decorateDocument(ctx context.Context, rec crud.Record) error {
 //	abgelegt:  Bezug, Text erkennen, Objekt mit KI anlegen, Ablageort korrigieren, Herausgeben, Datum berichtigen; Löschen erst nach Ablauf der Frist
 //	verworfen, weitergeleitet: nur Wieder aufnehmen
 func unavailableActions(status, wfStatus, retainUntil, today string) []any {
-	inbox := []string{"continue", "back", "startOver", "file", "handover", "restart", "discard", "forward"}
+	inbox := []string{"prepare", "continue", "back", "startOver", "file", "handover", "restart", "discard", "forward"}
 	var out []any
 	add := func(names ...string) {
 		for _, n := range names {
@@ -339,7 +340,7 @@ func unavailableActions(status, wfStatus, retainUntil, today string) []any {
 	case stInbox:
 		add("remove", "reopen", "relocate", "rename", "handOut", "redate")
 		if wfStatus != wfWaiting {
-			add("continue", "back")
+			add("prepare", "continue", "back")
 		}
 	case stFiled:
 		add(inbox...)

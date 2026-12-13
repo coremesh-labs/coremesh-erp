@@ -585,6 +585,11 @@ table "dms__step" {
     type    = boolean
     default = false
   }
+  # seit 0.48.0: Führt der Agent den Workflow, entscheidet diesen Schritt die Person
+  column "agent_confirm" {
+    type    = boolean
+    default = false
+  }
   # Eingabe: TEXT | DATE | NUMBER | YESNO
   column "input_type" {
     type = text` + opt + `

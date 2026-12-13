@@ -89,6 +89,7 @@ func (m *Module) step() *crud.Entity {
 				ShowIf: &metamodel.Condition{Field: "target", Values: []string{"var"}}},
 			{Key: "if_set", Label: "Ziel schon belegt", Type: tSel, Options: ifSetOptions, ShowIf: showKinds(kSelect, kInput)},
 			{Key: "allow_restart", Label: "„Von vorn“ anbieten", Type: tBool, ShowIf: showKinds(user...)},
+			{Key: "agent_confirm", Label: "Agent: Person entscheidet", Help: "Führt der Agent den Workflow („Vom Agenten vorbereiten“), hält er bei diesem Schritt an und legt Ihnen seinen Vorschlag vor. Ohne Haken beantwortet er ihn selbst. Immer fragt er, wo etwas angelegt, gebucht, verworfen oder abgelegt wird, und bei Ja/Nein-Fragen.", Type: tBool, ShowIf: showKinds(kSelect, kInput)},
 			// Auswahl
 			{Key: "source_kind", Label: "Auswahl aus", Type: tSel, Options: sourceKindOptions, ShowIf: showKinds(kSelect, kAI), Trigger: true},
 			{Key: "source_object", Label: "Object der Liste", Help: "Z. B. BusinessPartner", Type: tText,
