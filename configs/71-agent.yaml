@@ -4,7 +4,7 @@
 # Was hinausgehen darf, steht an der Einsatzstelle (Einstellungen → Einsatzstellen).
 plugins:
   agent:
-    version: 0.7.1
+    version: 0.8.0
     # Läufe arbeiten im Hintergrund weiter (eigene Wurzelanfragen im Namen der Person).
     ingress: true
     databases:
@@ -15,3 +15,4 @@ plugins:
           budget_month_eur: 20       # Kosten des Planers je Monat, alle Personen (0 = ohne Grenze)
           usd_eur: 0.86              # Umrechnung der Preise (US-$) in Euro
           default_profile: FRAGE     # Einsatzstelle ohne Angabe; Privat: LOKAL
+          guide_profile: ABLAGE      # Einsatzstelle für „Vom Agenten vorbereiten“ (Dokumente, Stufe Voll)

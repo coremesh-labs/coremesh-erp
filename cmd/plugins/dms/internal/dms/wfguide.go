@@ -136,6 +136,17 @@ func (m *Module) guideState(ctx context.Context, id, search string) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	if s.Kind == kForm && s.Confirm {
+		// Die Person hat die Werte im Vorschlag vor sich (confirmed): keine zweite Vorschau.
+		c := *s
+		c.Confirm = false
+		for i, b := range st.Buttons {
+			if b.Value == oCreated {
+				st.Buttons[i].Label = defaultButtonLabel(&c, oCreated)
+			}
+		}
+		st.Message = strings.ReplaceAll(st.Message, "„Vorschau“ zeigt, was angelegt wird.", "„Anlegen“ legt es an.")
+	}
 	why := m.decisionReason(ctx, s)
 	out["step"], out["step_name"], out["kind"], out["message"] = s.Step, s.Name, s.Kind, st.Message
 	out["decision"], out["decision_reason"] = why != "", why

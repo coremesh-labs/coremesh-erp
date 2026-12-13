@@ -18,6 +18,7 @@ import (
 	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
+	"github.com/coremesh-labs/coremesh/pkg/sdk/module"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/uievents"
 )
 
@@ -41,7 +42,7 @@ const (
 )
 
 var (
-	chatStates = []metamodel.Option{{Value: chatReady, Label: "bereit"}, {Value: chatBusy, Label: "arbeitet …"}}
+	chatStates = []metamodel.Option{{Value: chatReady, Label: "bereit"}, {Value: chatBusy, Label: "arbeitet …"}, {Value: chatWaiting, Label: "wartet auf Sie"}}
 	roles      = []metamodel.Option{{Value: roleUser, Label: "Sie"}, {Value: roleAgent, Label: "Agent"},
 		{Value: roleStep, Label: "Schritt"}, {Value: roleError, Label: "Fehler"}, {Value: roleProposal, Label: "Vorschlag"}}
 )
@@ -64,6 +65,8 @@ func (m *Module) chatEntity() *crud.Entity {
 				Help: "Ja: Das Gespräch wird nicht von selbst gelöscht. Sonst löscht es das System, wenn es länger ruht als an der Einsatzstelle eingestellt (Vorgabe 90 Tage)."},
 			{Key: "about_label", Label: "Datensatz", Type: tText, ReadOnly: true,
 				Help: "Das Gespräch wurde mit „Agent fragen …“ an diesem Datensatz begonnen. Der Agent bekommt in jeder Runde seinen heutigen Stand."},
+			{Key: "guided", Label: "Führt den Ablauf", Type: tBool, ReadOnly: true,
+				Help: "Ja: Der Agent führt das Dokument durch seinen Workflow („Vom Agenten vorbereiten“). Er hält an, wo Sie entscheiden, und macht danach von selbst weiter."},
 			{Key: "current_run", Label: "Laufende Runde", Type: tNum, ReadOnly: true},
 			{Key: "user_id", Label: "Person", Type: tText, ReadOnly: true},
 			{Key: "created_at", Label: "Begonnen", Type: tText, ReadOnly: true},
@@ -77,8 +80,10 @@ func (m *Module) chatEntity() *crud.Entity {
 			{Key: "verlauf", Title: "Verlauf", Thread: &metamodel.Thread{Object: messageObject, ForeignKey: "chat", Seq: "nr", Role: "role",
 				Mine: []string{roleUser}, Minor: []string{roleStep}, Body: "text", Detail: "detail", Refs: "refs",
 				Input: "say", Stop: "stop", Status: "status", Busy: []string{chatBusy}, Actions: []string{decideAction}, Choices: "choices"}},
-			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"keep", "about_label", "profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
+			{Key: "dokument", Title: "Dokument", Viewer: true}, // nur bei geführten Abläufen (decorateChat)
+			{Key: "gespraech", Title: "Gespräch", Collapsed: true, Fields: []string{"keep", "about_label", "guided", "profile", "messages", "cost_eur", "current_run", "user_id", "created_at", "updated_at"}},
 		},
+		Routes: map[string]module.HandlerFunc{"guide": m.guideAction, metamodel.ContentAction: m.chatContent},
 		Actions: []crud.Action{
 			{ActionConfig: metamodel.ActionConfig{Name: startAction, Kind: metamodel.KindCustom, Label: "Neues Gespräch …", Fields: []string{"say_text", "say_profile"}, FormState: true},
 				Handle: m.chatStartAction},
@@ -150,12 +155,25 @@ func (m *Module) chatStartAction(ctx context.Context, req sdk.Request) (sdk.Resp
 			return sdk.Response{}, err
 		}
 	}
-	user := sdk.CallFromContext(ctx).UserID
+	id, err := m.insertChat(ctx, text, p, ab, false)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if err := m.chatRound(ctx, id, p, round{Text: text, About: ab, First: true}); err != nil {
+		return sdk.Response{}, err
+	}
+	sid := strconv.FormatInt(id, 10)
+	return sdk.Response{Payload: map[string]any{"id": id, "message": "Gespräch " + sid + " begonnen",
+		"open": map[string]any{"object": chatObject, "id": sid}}}, nil
+}
+
+// insertChat: neues Gespräch der Person; guided = es führt einen Datensatz durch seinen Ablauf.
+func (m *Module) insertChat(ctx context.Context, title string, p *profile, ab about, guided bool) (int64, error) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	res, err := m.db.Query(ctx, `SELECT COALESCE(MAX(id), 0) FROM agent__chat`)
 	if err != nil {
-		m.mu.Unlock()
-		return sdk.Response{}, err
+		return 0, err
 	}
 	id := int64(toInt(res.Rows[0][0])) + 1
 	if id <= m.lastChat {
@@ -164,18 +182,9 @@ func (m *Module) chatStartAction(ctx context.Context, req sdk.Request) (sdk.Resp
 	m.lastChat = id
 	t := now()
 	_, err = m.db.Exec(ctx, `INSERT INTO agent__chat (id, title, profile, user_id, status, messages, cost_eur, created_at, updated_at,
-		about_object, about_id, about_label) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`, id, clip(strings.Join(strings.Fields(text), " "), 80), p.Code, nilIfEmpty(user), chatReady, t, t,
-		nilIfEmpty(ab.Object), nilIfEmpty(ab.ID), nilIfEmpty(ab.Label))
-	m.mu.Unlock()
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	if err := m.chatRound(ctx, id, p, text, ab, true); err != nil {
-		return sdk.Response{}, err
-	}
-	sid := strconv.FormatInt(id, 10)
-	return sdk.Response{Payload: map[string]any{"id": id, "message": "Gespräch " + sid + " begonnen",
-		"open": map[string]any{"object": chatObject, "id": sid}}}, nil
+		about_object, about_id, about_label, guided) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)`, id, clip(strings.Join(strings.Fields(title), " "), 80), p.Code,
+		nilIfEmpty(sdk.CallFromContext(ctx).UserID), chatReady, t, t, nilIfEmpty(ab.Object), nilIfEmpty(ab.ID), nilIfEmpty(ab.Label), guided)
+	return id, err
 }
 
 // chatSayAction: „Antworten …“ – neue Nachricht der Person, neue Runde.
@@ -203,7 +212,7 @@ func (m *Module) chatSayAction(ctx context.Context, req sdk.Request) (sdk.Respon
 	if err := m.checkBudget(ctx, p); err != nil {
 		return sdk.Response{}, err
 	}
-	if err := m.chatRound(ctx, id, p, text, c.about, false); err != nil {
+	if err := m.chatRound(ctx, id, p, round{Text: text, About: c.about, Guide: c.guided, Say: true}); err != nil {
 		return sdk.Response{}, err
 	}
 	return sdk.Response{Payload: map[string]any{"message": "gesendet"}}, nil
@@ -240,12 +249,13 @@ type chatRow struct {
 	status, profile, user string
 	run                   int64
 	about                 about
+	guided                bool
 }
 
 // ownChat: Gespräch der Person (wer Einsatzstellen pflegen darf: jedes).
 func (m *Module) ownChat(ctx context.Context, id int64) (*chatRow, error) {
 	w, a, _, _ := m.ownRuns(ctx)
-	q := `SELECT status, profile, user_id, current_run, about_object, about_id, about_label FROM agent__chat WHERE id = ?`
+	q := `SELECT status, profile, user_id, current_run, about_object, about_id, about_label, guided FROM agent__chat WHERE id = ?`
 	if w != "" {
 		q += " AND " + w
 	}
@@ -258,7 +268,7 @@ func (m *Module) ownChat(ctx context.Context, id int64) (*chatRow, error) {
 	}
 	r := res.Rows[0]
 	return &chatRow{status: crud.Str(r[0]), profile: crud.Str(r[1]), user: crud.Str(r[2]), run: int64(toInt(r[3])),
-		about: about{Object: crud.Str(r[4]), ID: crud.Str(r[5]), Label: crud.Str(r[6])}}, nil
+		about: about{Object: crud.Str(r[4]), ID: crud.Str(r[5]), Label: crud.Str(r[6])}, guided: crud.AsBool(r[7])}, nil
 }
 
 func (m *Module) checkBudget(ctx context.Context, p *profile) error {
@@ -276,8 +286,17 @@ func (m *Module) checkBudget(ctx context.Context, p *profile) error {
 	return nil
 }
 
+// round: was eine Runde auslöst.
+type round struct {
+	Text  string // Nachricht der Person; leer = der geführte Ablauf geht nach einer Entscheidung weiter
+	About about
+	First bool // erste Runde des Gesprächs
+	Guide bool // führt den Datensatz durch seinen Ablauf (guide.go)
+	Say   bool // die Person hat selbst geschrieben
+}
+
 // chatRound: Nachricht der Person speichern, Verlauf für den Planer aufbereiten, Runde starten.
-func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, text string, ab about, first bool) error {
+func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, in round) error {
 	history, prior, err := m.chatHistory(ctx, chat, p)
 	if err != nil {
 		return err
@@ -300,14 +319,17 @@ func (m *Module) chatRound(ctx context.Context, chat int64, p *profile, text str
 		m.pushStatus(wctx, chat, user, false, "bereit")
 	}
 	var refs []msgRef
-	if first {
-		refs = ab.ref() // womit das Gespräch begann
+	if in.First {
+		refs = in.About.ref() // womit das Gespräch begann
 	}
-	if _, err := m.addMessage(ctx, chat, user, roleUser, text, "", refs, 0); err != nil {
-		release("Nachricht nicht gespeichert: " + err.Error())
-		return err
+	if in.Text != "" {
+		if _, err := m.addMessage(ctx, chat, user, roleUser, in.Text, "", refs, 0); err != nil {
+			release("Nachricht nicht gespeichert: " + err.Error())
+			return err
+		}
 	}
-	r := &run{P: p, Question: text, Kind: p.Kind, start: time.Now(), Chat: chat, User: user, History: history, prior: prior, About: ab}
+	r := &run{P: p, Question: firstOf(in.Text, "Weiter nach Ihrer Entscheidung: "+in.About.Label), Kind: p.Kind, start: time.Now(), Chat: chat, User: user,
+		History: history, prior: prior, About: in.About, Guide: in.Guide, Say: in.Say}
 	if err := m.startRun(ctx, r); err != nil {
 		release("Runde nicht gestartet: " + err.Error())
 		return err
@@ -348,7 +370,9 @@ func (m *Module) chatHistory(ctx context.Context, chat int64, p *profile) (strin
 				text = clip(text, p.Excerpt)
 			}
 			lines = append(lines, "Agent, "+text)
-			prior = append(prior, source{Object: pr.Object, ID: pr.ID, Title: pr.Label, Checked: true})
+			if pr.Object != "" && pr.ID != "" {
+				prior = append(prior, source{Object: pr.Object, ID: pr.ID, Title: pr.Label, Checked: true})
+			}
 			continue
 		}
 		if p.Level != levelFull {
@@ -491,6 +515,8 @@ func stepLine(s step) (string, string) {
 		return "Fehler: " + clip(firstOf(s.Output, s.Title), 300), ""
 	case "DATENSATZ":
 		return "beginnt mit: " + clip(s.Title, 200), "Ging hinaus:\n" + s.SentOut
+	case kindFlow:
+		return clip(s.Title, 400), s.Output
 	case kindPropose:
 		return "prüft den Vorschlag: " + clip(s.Title, 200), s.Output
 	}
@@ -538,17 +564,29 @@ func (m *Module) finishChat(ctx context.Context, r *run, status, msg, answer str
 	if role == roleAgent {
 		answerMsg.Choices = r.choices
 	}
-	if _, err := m.insertMessage(wctx, r.Chat, r.User, answerMsg); err != nil {
+	if role == roleAgent && r.Guide && len(r.proposals) > 0 && strings.TrimSpace(answer) == "" {
+		// geführter Ablauf: der Vorschlag selbst ist die Nachricht
+	} else if _, err := m.insertMessage(wctx, r.Chat, r.User, answerMsg); err != nil {
 		m.log.WarnContext(wctx, "Antwort nicht in das Gespräch geschrieben", "chat", r.Chat, "err", err)
 	}
 	if role == roleAgent {
 		m.addProposals(wctx, r)
 	}
+	idle, idleText := chatReady, "bereit"
+	if r.Guide && (r.pending || m.openDecision(wctx, r.Chat)) {
+		idle, idleText = chatWaiting, "wartet auf Sie"
+	}
 	if _, err := m.db.Exec(wctx, `UPDATE agent__chat SET status = ?, current_run = NULL, cost_eur = ROUND(COALESCE(cost_eur, 0) + ?, 4), updated_at = ?
-		WHERE id = ? AND (current_run = ? OR current_run IS NULL)`, chatReady, math.Round(r.cost*10000)/10000, now(), r.Chat, r.ID); err != nil {
+		WHERE id = ? AND (current_run = ? OR current_run IS NULL)`, idle, math.Round(r.cost*10000)/10000, now(), r.Chat, r.ID); err != nil {
 		m.log.WarnContext(wctx, "Gespräch nicht freigegeben", "chat", r.Chat, "err", err)
 	}
-	m.pushStatus(wctx, r.Chat, r.User, false, "bereit")
+	m.pushStatus(wctx, r.Chat, r.User, false, idleText)
+}
+
+// openDecision: wartet im Gespräch ein offener Vorschlag?
+func (m *Module) openDecision(ctx context.Context, chat int64) bool {
+	res, err := m.db.Query(ctx, `SELECT COUNT(*) FROM agent__message WHERE chat = ? AND role = ? AND proposal_state = ?`, chat, roleProposal, propOpen)
+	return err == nil && len(res.Rows) > 0 && toInt(res.Rows[0][0]) > 0
 }
 
 // shortRef: Bezeichnung einer Fundstelle für den Verweis – die Nummer (letzter Teil des
