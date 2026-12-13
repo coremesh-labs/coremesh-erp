@@ -591,7 +591,7 @@
   "heatcost.HeatCostUnit.fields.degree_table": "Gradtagszahlen (Tabelle)",
   "heatcost.HeatCostUnit.fields.degree_table.short": "Gradtagszahlen",
   "heatcost.HeatCostUnit.fields.designation": "Bezeichnung",
-  "heatcost.HeatCostUnit.fields.designation.help": "Z. B. Liegenschaft Friedrichshafner Str. 97–111",
+  "heatcost.HeatCostUnit.fields.designation.help": "Z. B. Liegenschaft Musterstr. 97–111",
   "heatcost.HeatCostUnit.fields.designation.short": "Bezeichnung",
   "heatcost.HeatCostUnit.fields.doc_type": "Dokumentart im DMS",
   "heatcost.HeatCostUnit.fields.doc_type.help": "Z. B. STATEMENT; leer = nicht ablegen",

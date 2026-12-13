@@ -1182,7 +1182,7 @@ Verzeichnisbaum auf dem Server), die Datenbank kennt Kopf, Bezüge, Frist und Ve
   aufnehmen“ wie bei verworfenen, sobald die Datei wieder in einem Eingang liegt.
 - **Objekt-Ebene über den Vertrag** (seit 0.23.0): Bezug auf einen Datensatz mit `contract_id`
   (z. B. Wirtschaftsplan `ContractPlan`) – Objekt-Verzeichnis und `{object}` im Namen kommen aus
-  dessen Vertrag (`ROLeipFH99_WH-2026-0008` statt `Allgemein_WH-2026-0008-2026-01-01`).
+  dessen Vertrag (`ROBro1_WH-2026-0008` statt `Allgemein_WH-2026-0008-2026-01-01`).
 - **Bezüge:** Object aus der Grundliste oder ein aktives kaufmännisches Object einer
   Dokumentkategorie (Katalog, seit 0.23.0 – z. B. weitere Wirtschaftspläne nachträglich).
 - **Ablageort korrigieren** (seit 0.23.0): abgelegtes Dokument zieht im Archiv in das Verzeichnis,

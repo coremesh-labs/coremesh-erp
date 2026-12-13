@@ -209,7 +209,7 @@ func TestPartnerCreateWithPreview(t *testing.T) {
 	e := setup(t)
 	e.company()
 	e.create(inboxObject, map[string]any{"company_code": "2000", "code": "pdf", "name": "PDF", "path": e.in, "workflow": "ERP"})
-	e.run.text = "Herr Lehmann\nR E C H N U N G - Nr.: 250526  Datum: 07.05.2026\n123/456/78901\nIBAN DE12 5001 0517 0648 4898 90\nIBAN DE89370400440532013000"
+	e.run.text = "Herr Wagner\nR E C H N U N G - Nr.: 250526  Datum: 07.05.2026\n123/456/78901\nIBAN DE12 5001 0517 0648 4898 90\nIBAN DE89370400440532013000"
 	up := e.must(inboxObject, "upload", map[string]any{"id": "2000|PDF", "data": map[string]any{
 		"file": base64.StdEncoding.EncodeToString(pdf("gerlach")), "file_name": "g.pdf"}})
 	id := fmt.Sprint(up["id"])

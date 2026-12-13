@@ -447,7 +447,7 @@ func letterRecipient(p map[string]any) map[string]any {
 	return r
 }
 
-// userLabels: Bezeichnungen der Nutzer-Objekte am Tag (z. B. „Biesnitzer Str. 14“) –
+// userLabels: Bezeichnungen der Nutzer-Objekte am Tag (z. B. „Musterstr. 14“) –
 // für Briefe ohne Objektart und ID.
 func (m *Module) userLabels(ctx context.Context, cc, point, day string) (string, error) {
 	res, err := m.db.Query(ctx, `SELECT l.object_type, l.object_id FROM techobj__link l

@@ -591,7 +591,7 @@
   "heatcost.HeatCostUnit.fields.degree_table": "Degree days (table)",
   "heatcost.HeatCostUnit.fields.degree_table.short": "Degree days",
   "heatcost.HeatCostUnit.fields.designation": "Name",
-  "heatcost.HeatCostUnit.fields.designation.help": "E.g. property Friedrichshafner Str. 97–111",
+  "heatcost.HeatCostUnit.fields.designation.help": "E.g. property Musterstr. 97–111",
   "heatcost.HeatCostUnit.fields.designation.short": "Name",
   "heatcost.HeatCostUnit.fields.doc_type": "DMS document type",
   "heatcost.HeatCostUnit.fields.doc_type.help": "E.g. STATEMENT; empty = do not file",

@@ -286,7 +286,7 @@ func (m *Module) unit() *crud.Entity {
 	fields := []crud.Field{
 		{Key: "company_code", Label: "Buchungskreis", Short: "BuKr", Type: tText, Required: true, Listable: true, Immutable: true, Lookup: lookupCC},
 		{Key: "unit_id", Label: "Abrechnungseinheit", Short: "Einheit", Type: tText, Listable: true, ReadOnly: true},
-		{Key: "designation", Label: "Bezeichnung", Help: "Z. B. Liegenschaft Friedrichshafner Str. 97–111", Short: "Bezeichnung", Type: tText, Required: true, Listable: true, Wide: true},
+		{Key: "designation", Label: "Bezeichnung", Help: "Z. B. Liegenschaft Musterstr. 97–111", Short: "Bezeichnung", Type: tText, Required: true, Listable: true, Wide: true},
 		{Key: "entity_id", Label: "Wirtschaftseinheit", Short: "WE", Type: tText, Listable: true, Lookup: entityLookup},
 		{Key: "building_id", Label: "Gebäude", Type: tText, Listable: true, Lookup: buildingLookup},
 		{Key: "partner_id", Label: "Messdienst bzw. Abrechnungsdienst", Short: "Messdienst", Type: tText, Listable: true, Lookup: partnerLookup},

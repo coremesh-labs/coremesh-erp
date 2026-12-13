@@ -746,7 +746,7 @@
   "techobj.TechPlant.fields.company_code": "公司代码",
   "techobj.TechPlant.fields.company_code.short": "公司代码",
   "techobj.TechPlant.fields.designation": "名称",
-  "techobj.TechPlant.fields.designation.help": "如 Goethestr. 29 供暖费用分摊",
+  "techobj.TechPlant.fields.designation.help": "如 Musterstr. 29 供暖费用分摊",
   "techobj.TechPlant.fields.designation.short": "名称",
   "techobj.TechPlant.fields.location_id": "位置（可选）",
   "techobj.TechPlant.fields.location_id.short": "位置",

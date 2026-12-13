@@ -746,7 +746,7 @@
   "techobj.TechPlant.fields.company_code": "Buchungskreis",
   "techobj.TechPlant.fields.company_code.short": "BuKr",
   "techobj.TechPlant.fields.designation": "Bezeichnung",
-  "techobj.TechPlant.fields.designation.help": "Z. B. Heizkostenverteilung Goethestr. 29",
+  "techobj.TechPlant.fields.designation.help": "Z. B. Heizkostenverteilung Musterstr. 29",
   "techobj.TechPlant.fields.designation.short": "Bezeichnung",
   "techobj.TechPlant.fields.location_id": "Lage (optional)",
   "techobj.TechPlant.fields.location_id.short": "Lage",

@@ -450,13 +450,13 @@ func TestAccountType(t *testing.T) {
 			"iban": iban, "currency": "EUR", "gl_account": "1800", "account_type": typ}})
 		return err
 	}
-	if err := acc("A1", "DE52860400000203731513", "xx"); err == nil {
+	if err := acc("A1", "DE30123456780000001513", "xx"); err == nil {
 		t.Fatal("unbekannte Kontoart")
 	}
-	if err := acc("A1", "DE52860400000203731513", "deposit"); err != nil {
+	if err := acc("A1", "DE30123456780000001513", "deposit"); err != nil {
 		t.Fatal(err)
 	}
-	if err := acc("Z9", "DE15860400000203731500", "GIRO"); err != nil {
+	if err := acc("Z9", "DE90123456780000001500", "GIRO"); err != nil {
 		t.Fatal(err)
 	}
 	r := e.must(accountObject, "list", map[string]any{"query": map[string]any{"company_code": "1000", "account_type": "DEPOSIT"}})
