@@ -99,6 +99,8 @@ type settings struct {
 	USDEUR float64 `json:"usd_eur"`
 	// Profile: Einsatzstelle ohne Angabe beim Fragen.
 	Profile string `json:"default_profile"`
+	// GuideProfile: Einsatzstelle für „Vom Agenten vorbereiten“ (Vorgabe ABLAGE, sonst default_profile).
+	GuideProfile string `json:"guide_profile"`
 	// Sync (Tests): Lauf in der Anfrage statt im Hintergrund.
 	Sync bool `json:"sync"`
 }
@@ -116,6 +118,8 @@ type Module struct {
 	lastID   int64
 	lastChat int64
 
+	guideSlots chan struct{} // geführte Abläufe gleichzeitig
+
 	stop chan struct{} // Zeitgeber (cleanup.go)
 	wg   sync.WaitGroup
 }
@@ -128,7 +132,7 @@ var (
 
 // New erzeugt das Modul.
 func New() *Module {
-	m := &Module{cancels: map[int64]context.CancelFunc{}}
+	m := &Module{cancels: map[int64]context.CancelFunc{}, guideSlots: make(chan struct{}, maxGuideRuns)}
 	m.set = crud.NewSet(m.chatEntity(), m.runEntity(), m.stepEntity(), m.sourceEntity(), m.profileEntity(), m.ruleEntity(), m.priceEntity(), m.messageEntity())
 	return m
 }
@@ -158,6 +162,9 @@ func (m *Module) Initialize(ctx context.Context, env module.Env) error {
 	}
 	if m.cfg.Profile == "" {
 		m.cfg.Profile = "FRAGE"
+	}
+	if m.cfg.GuideProfile == "" {
+		m.cfg.GuideProfile = "ABLAGE"
 	}
 	m.set.Bind(env.DB)
 	// Läufe, die beim Beenden noch liefen, gelten als abgebrochen.
@@ -371,6 +378,11 @@ table "agent__chat" {
     type    = boolean
     default = false
   }
+  # seit 0.8.0: führt den Datensatz durch seinen Ablauf
+  column "guided"       {
+    type    = boolean
+    default = false
+  }
   column "about_object" {
     type = text
     null = true
@@ -563,6 +575,10 @@ var seedProfiles = sdk.SchemaSeed{Table: "agent__profile", Rows: []map[string]an
 		"effort": "high", "modules": "dms, mail, process, contract, partner, ftss", "result_kind": kindAnswer, "max_stages": 4, "max_calls": 5,
 		"timeout_seconds": 900, "excerpt_chars": 300,
 		"description": "Gehostet geplant (Claude Opus 5.5), lokal ausgeführt; hinaus gehen nur Kurzfassungen, Fundstellen und Werte der Schritte."},
+	{"code": "ABLAGE", "name": "Dokumente zur Ablage vorbereiten", "level": levelFull, "planner": nil, "planner_model": "claude-opus-5-5",
+		"effort": "medium", "modules": "dms, process, contract, partner, ftss", "result_kind": kindAnswer, "max_stages": 4, "max_calls": 6,
+		"timeout_seconds": 900, "excerpt_chars": 300,
+		"description": "Führt Dokumente im Eingang durch ihren Workflow; der Text des Dokuments geht an den KI-Dienst. Wirkt erst mit einer Freigabe „Ablauf führen“ für DmsDocument."},
 	{"code": "LOKAL", "name": "Fragen nur im Haus", "level": levelLocal, "modules": "", "result_kind": kindAnswer, "max_calls": 3,
 		"timeout_seconds": 600, "excerpt_chars": 2000,
 		"description": "Ohne gehosteten Dienst: suchen, die besten Treffer lokal lesen, lokal antworten."},

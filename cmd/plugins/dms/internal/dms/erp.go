@@ -53,6 +53,28 @@ func (m *Module) categoryOf(ctx context.Context, d *docRow) string {
 	return crud.Str(res.Rows[0][0])
 }
 
+// refKindObjects: Objects der Kategorien, deren Dokumentarten dieselbe Verweisart haben
+// wie die Dokumentart (Rechnungsdokument eines Vertrags und Rechnung: beide INVOICE).
+func (m *Module) refKindObjects(ctx context.Context, docType string) ([]dtObject, error) {
+	if docType == "" {
+		return nil, nil
+	}
+	res, err := m.db.Query(ctx, `SELECT DISTINCT b.category FROM dms__doc_type a JOIN dms__doc_type b ON b.ref_kind = a.ref_kind
+		WHERE a.code = ? AND b.is_active = ? AND b.category IS NOT NULL ORDER BY b.category`, docType, true)
+	if err != nil {
+		return nil, err
+	}
+	var out []dtObject
+	for _, r := range res.Rows {
+		objs, err := m.categoryObjects(ctx, crud.Str(r[0]))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, objs...)
+	}
+	return out, nil
+}
+
 // docObjects: Objects der Kategorie des Dokuments.
 func (m *Module) docObjects(ctx context.Context, d *docRow) ([]dtObject, error) {
 	return m.categoryObjects(ctx, m.categoryOf(ctx, d))

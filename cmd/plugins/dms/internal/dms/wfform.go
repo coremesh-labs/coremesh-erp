@@ -53,10 +53,15 @@ func (m *Module) aiRequestFor(ctx context.Context, d *docRow, s *stepDef) (objec
 		return valid[0].Field, strings.TrimSpace(valid[0].Value), nil
 	}
 	objs, _ := m.docObjects(ctx, d)
-	for _, e := range valid {
-		for _, o := range objs {
-			if o.Object == e.Field {
-				return e.Field, strings.TrimSpace(e.Value), nil
+	// Beitragsrechnung zum Vertrag: Die Kategorie nennt nur den Vertrag, die Verweisart
+	// der Dokumentart (INVOICE) führt zum Object der Kategorie „Rechnung“.
+	kin, _ := m.refKindObjects(ctx, d.DocType)
+	for _, set := range [][]dtObject{objs, kin} {
+		for _, e := range valid {
+			for _, o := range set {
+				if o.Object == e.Field {
+					return e.Field, strings.TrimSpace(e.Value), nil
+				}
 			}
 		}
 	}

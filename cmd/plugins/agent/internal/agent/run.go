@@ -87,6 +87,9 @@ type run struct {
 	History string
 	prior   []source
 	About   about             // Datensatz, dem das Gespräch gilt („Agent fragen …“)
+	Guide   bool              // führt About durch seinen Ablauf (guide.go)
+	pending bool              // geführter Ablauf: das Dokument wartet noch auf eine Antwort
+	Say     bool              // die Person hat in dieser Runde geschrieben
 	alias   map[string]string // Verweis im Text („Process/AF-2026-0004“) → Datensatz („Process/2000|AF-2026-0004“)
 }
 
@@ -141,9 +144,9 @@ func (m *Module) startRun(ctx context.Context, r *run) error {
 	// Eigene Wurzelanfrage im Namen der Person: neue Kennung, gleicher Benutzer und Mandant.
 	call.RequestID = fmt.Sprintf("agent-%d-%s", r.ID, randHex(4))
 	timeout := time.Duration(r.P.Timeout) * time.Second
-	bctx, cancel := context.WithTimeout(sdk.WithCall(context.Background(), call), timeout)
+	bctx, cancel := context.WithCancel(sdk.WithCall(context.Background(), call))
 	if m.cfg.Sync {
-		bctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), timeout)
+		bctx, cancel = context.WithCancel(context.WithoutCancel(ctx))
 	}
 	m.mu.Lock()
 	m.cancels[r.ID] = cancel
@@ -155,7 +158,17 @@ func (m *Module) startRun(ctx context.Context, r *run) error {
 			m.mu.Unlock()
 			cancel()
 		}()
-		m.execute(bctx, r)
+		if r.Guide { // viele Dokumente auf einmal: der Reihe nach, das Zeitlimit zählt erst ab hier
+			select {
+			case m.guideSlots <- struct{}{}:
+				defer func() { <-m.guideSlots }()
+			case <-bctx.Done():
+			}
+			r.start = time.Now()
+		}
+		tctx, done := context.WithTimeout(bctx, timeout)
+		defer done()
+		m.execute(tctx, r)
 	}
 	if m.cfg.Sync {
 		work()
@@ -213,7 +226,9 @@ func (m *Module) execute(ctx context.Context, r *run) {
 				err = fmt.Errorf("interner Fehler: %v", x)
 			}
 		}()
-		if r.P.Level == levelLocal {
+		if r.Guide {
+			res, err = m.guideFlow(ctx, r)
+		} else if r.P.Level == levelLocal {
 			res, err = m.localFlow(ctx, r)
 		} else {
 			res, err = m.plannerFlow(ctx, r)

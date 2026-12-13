@@ -455,6 +455,7 @@ func prefill(p *proposalRec) string {
 // continueAction: Eingabe zum wartenden Schritt, dann weiter (Knopf im Payload button).
 func (m *Module) continueAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
 	var in struct {
+		guideInput
 		Button string `json:"button"`
 		Data   struct {
 			Search string `json:"wf_search"`
@@ -478,10 +479,24 @@ func (m *Module) continueAction(ctx context.Context, req sdk.Request) (sdk.Respo
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	if ctx, err = m.guided(ctx, d, s, in.guideInput); err != nil {
+		return sdk.Response{}, err
+	}
 	m.clearNotice(ctx, d.ID)
 	outcome := firstOf(strings.TrimSpace(in.Button), positive(s))
 	by := "von " + firstOf(sdk.CallFromContext(ctx).Metadata["username"], sdk.CallFromContext(ctx).UserID)
+	if in.ByAgent {
+		by = "vom Agenten"
+	}
+	if n := strings.Join(strings.Fields(in.Note), " "); n != "" {
+		by += " – " + n
+	}
 	if s.Kind == kForm {
+		if in.Confirmed { // die Person hat die Werte schon vor sich gehabt
+			c := *s
+			c.Confirm = false
+			s = &c
+		}
 		done, value, err := m.formContinue(ctx, d, s, outcome, raw.Data)
 		if err != nil {
 			return sdk.Response{}, err
@@ -845,9 +860,16 @@ func (m *Module) backTo(ctx context.Context, d *docRow, step string) error {
 
 // backAction: zur vorigen beantworteten Frage.
 func (m *Module) backAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
+	var in guideInput
+	if err := sdk.Decode(req.Payload, &in); err != nil {
+		return sdk.Response{}, err
+	}
 	d, err := m.writableDoc(ctx, req.Payload, "update")
 	if err != nil {
 		return sdk.Response{}, err
+	}
+	if in.ByAgent && !slices.ContainsFunc(m.guideBack(ctx, d), func(b map[string]string) bool { return b["step"] == in.Step }) {
+		return sdk.Response{}, crud.Invalid("Zurück zu Schritt %q geht für den Agenten nicht", in.Step)
 	}
 	m.clearNotice(ctx, d.ID)
 	// Vorschau einer Maske: zurück zur Bearbeitung (Eingaben bleiben).
@@ -859,7 +881,7 @@ func (m *Module) backAction(ctx context.Context, req sdk.Request) (sdk.Response,
 			return m.workflowState(ctx, d.ID)
 		}
 	}
-	if err := m.backTo(ctx, d, ""); err != nil {
+	if err := m.backTo(ctx, d, in.Step); err != nil {
 		return sdk.Response{}, err
 	}
 	return m.workflowState(ctx, d.ID)

@@ -129,6 +129,9 @@ func decorateChat(_ context.Context, rec crud.Record) error {
 	} else {
 		rec["_hidden_actions"] = []any{"stop"}
 	}
+	if !crud.AsBool(rec["guided"]) {
+		rec["_hidden_sections"] = []any{"dokument"}
+	}
 	return nil
 }
 

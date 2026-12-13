@@ -418,3 +418,27 @@ func TestRefineAIResult(t *testing.T) {
 		t.Fatalf("geprüft: %v %q", r, note)
 	}
 }
+
+// TestRequestForContractInvoice: Rechnungsdokument in der Kategorie Vertrag – die Anfrage
+// der Eingangsrechnung, auch wenn der Schritt mehrere Anfragen kennt (Rechnung, Angebot).
+func TestRequestForContractInvoice(t *testing.T) {
+	e := setup(t)
+	e.company()
+	s, err := e.m.loadStep(e.ctx, "ERP", "150")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(s.mappings(mapRequest, "CONTRACT")); n < 2 {
+		e.create(mappingObject, map[string]any{"workflow": "ERP", "step": "150", "role": mapRequest, "field": "PurchaseQuote", "value": "PURCHASE_QUOTE"})
+		if s, err = e.m.loadStep(e.ctx, "ERP", "150"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ category, docType, object string }{
+		{"CONTRACT", "CONTRACT_INVOICE", "SupplierInvoice"}, {"INVOICE", "INVOICE", "SupplierInvoice"}, {"ORDER", "QUOTE", "PurchaseQuote"}} {
+		obj, _, err := e.m.aiRequestFor(e.ctx, &docRow{Category: c.category, DocType: c.docType}, s)
+		if err != nil || obj != c.object {
+			t.Errorf("%s/%s: %q %v", c.category, c.docType, obj, err)
+		}
+	}
+}

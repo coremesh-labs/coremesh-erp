@@ -242,9 +242,24 @@ func (m *Module) plannerFlow(ctx context.Context, r *run) (*result, error) {
 	}
 }
 
-// askPlanner: ein Aufruf des Planers (Ai.chat), Token und Kosten gezählt.
-func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []map[string]any) (*plan, string, error) {
-	in := map[string]any{"system": system, "messages": msgs, "json_schema": planSchema, "max_tokens": 8000, "cache": true, "cache_ttl": r.P.CacheTTL}
+// plannerOut: Antwort des KI-Dienstes mit Token und Kosten.
+type plannerOut struct {
+	Text       string   `json:"text"`
+	JSON       any      `json:"json"`
+	Provider   string   `json:"provider"`
+	Model      string   `json:"model"`
+	In         int64    `json:"tokens_in"`
+	Out        int64    `json:"tokens_out"`
+	CacheRead  int64    `json:"cache_read"`
+	CacheWrite int64    `json:"cache_write"`
+	Write1h    int64    `json:"cache_write_1h"`
+	Notes      []string `json:"notes"`
+	eur        float64
+}
+
+// callPlanner: Ai.chat mit Dienst, Modell und Denktiefe der Einsatzstelle; Kosten gezählt.
+func (m *Module) callPlanner(ctx context.Context, r *run, in map[string]any) (*plannerOut, error) {
+	in["max_tokens"], in["cache"], in["cache_ttl"] = 8000, true, r.P.CacheTTL
 	if r.P.Planner != "" {
 		in["provider"] = r.P.Planner
 	}
@@ -254,28 +269,30 @@ func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []m
 	if r.P.Effort != "" {
 		in["effort"] = r.P.Effort
 	}
-	t0 := time.Now()
 	resp, err := m.services.Call(ctx, aiObject, "chat", in)
+	if err != nil {
+		return nil, err
+	}
+	var out plannerOut
+	if err := sdk.Decode(resp.Payload, &out); err != nil {
+		return nil, err
+	}
+	for _, n := range out.Notes {
+		if !slices.Contains(r.notes, n) {
+			r.notes = append(r.notes, n)
+		}
+	}
+	out.eur = m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite, out.Write1h)
+	return &out, nil
+}
+
+// askPlanner: ein Aufruf des Planers (Ai.chat), Token und Kosten gezählt.
+func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []map[string]any) (*plan, string, error) {
+	t0 := time.Now()
+	out, err := m.callPlanner(ctx, r, map[string]any{"system": system, "messages": msgs, "json_schema": planSchema})
 	if err != nil {
 		return nil, "", err
 	}
-	var out struct {
-		Text       string   `json:"text"`
-		JSON       any      `json:"json"`
-		Provider   string   `json:"provider"`
-		Model      string   `json:"model"`
-		In         int64    `json:"tokens_in"`
-		Out        int64    `json:"tokens_out"`
-		CacheRead  int64    `json:"cache_read"`
-		CacheWrite int64    `json:"cache_write"`
-		Write1h    int64    `json:"cache_write_1h"`
-		Notes      []string `json:"notes"`
-	}
-	if err := sdk.Decode(resp.Payload, &out); err != nil {
-		return nil, "", err
-	}
-	r.notes = append(r.notes, out.Notes...)
-	eur := m.charge(ctx, r, out.Provider, out.Model, out.In, out.Out, out.CacheRead, out.CacheWrite, out.Write1h)
 	var p plan
 	b, _ := json.Marshal(out.JSON)
 	if out.JSON == nil || json.Unmarshal(b, &p) != nil {
@@ -288,7 +305,7 @@ func (m *Module) askPlanner(ctx context.Context, r *run, system string, msgs []m
 	if p.Ask.Question != "" && len(p.Steps) == 0 {
 		title = "Rückfrage an die Person"
 	}
-	cost := fmt.Sprintf("%.4f €", eur)
+	cost := fmt.Sprintf("%.4f €", out.eur)
 	if out.CacheRead > 0 {
 		cost += fmt.Sprintf(", %d Token aus dem Zwischenspeicher", out.CacheRead)
 	}

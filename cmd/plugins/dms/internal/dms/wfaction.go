@@ -25,6 +25,9 @@ func (m *Module) runActionStep(ctx context.Context, d *docRow, s *stepDef) (stri
 	if s.ChangesData && dryRunOf(ctx) != nil {
 		return oSkipped, "", "Probelauf: " + s.ActionObject + "." + s.ActionName + " ändert Daten – nicht ausgeführt"
 	}
+	if s.ChangesData && byAgent(ctx) { // kommt nicht vor (decisionReason) – und wenn doch, nie ohne Person
+		return oFailed, "", s.ActionObject + "." + s.ActionName + " ändert Daten – nur nach Bestätigung durch die Person"
+	}
 	params := map[string]any{}
 	for _, p := range s.mappings(mapParam, m.categoryOf(ctx, d)) {
 		if v := strings.TrimSpace(m.expand(ctx, d, p.Value)); p.Field != "" && v != "" {

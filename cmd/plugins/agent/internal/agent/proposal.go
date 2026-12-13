@@ -39,7 +39,7 @@ const (
 	fieldPrefix = "v_" // Felder des Vorschlags im Formular „Vorschlag prüfen …“
 )
 
-var propStates = []metamodel.Option{{Value: propOpen, Label: "offen"}, {Value: propDone, Label: "ausgeführt"}, {Value: propDiscarded, Label: "verworfen"}}
+var propStates = []metamodel.Option{{Value: propOpen, Label: "offen"}, {Value: propDone, Label: "ausgeführt"}, {Value: propDiscarded, Label: "verworfen"}, {Value: propStale, Label: "überholt"}}
 
 // changeRule: eine Freigabe zum Ändern oder Anlegen.
 type changeRule struct {
@@ -255,6 +255,7 @@ type proposal struct {
 	Run     int64        `json:"run,omitempty"`
 	By      string       `json:"by,omitempty"`
 	At      string       `json:"at,omitempty"`
+	Guide   *guideProp   `json:"guide,omitempty"` // Schritt eines geführten Ablaufs (guide.go)
 }
 
 type propChange struct {
@@ -522,6 +523,9 @@ func showValue(def metamodel.FieldDefinition, v string) string {
 
 // proposalText: der Vorschlag als Nachricht (Markdown), mit Ausgang, wenn entschieden.
 func proposalText(p proposal, state string) string {
+	if p.Guide != nil {
+		return guideText(p, state)
+	}
 	var b strings.Builder
 	if p.New {
 		fmt.Fprintf(&b, "**Vorschlag: neu anlegen** · %s %s\n\n", p.Title, p.Label)
@@ -572,6 +576,9 @@ func (c propChange) newText(state string) string {
 
 // historyText: der Vorschlag mit Ausgang für den Planer (Verlauf des Gesprächs).
 func (p proposal) historyText(state string) string {
+	if p.Guide != nil {
+		return p.guideHistory(state)
+	}
 	var cs []string
 	for _, c := range p.Changes {
 		if p.New {
@@ -626,7 +633,7 @@ func whenText(at string) string {
 }
 
 func mdEscape(s string) string {
-	return strings.NewReplacer("*", "\\*", "_", "\\_", "`", "\\`", "[", "\\[", "]", "\\]").Replace(s)
+	return strings.NewReplacer("*", "∗", "](", "] (").Replace(s)
 }
 
 // addProposals: je Vorschlag eine Nachricht mit „Vorschlag prüfen …“.
@@ -688,7 +695,10 @@ func (m *Module) proposalForm(ctx context.Context, req metamodel.FormStateReques
 		return metamodel.FormState{}, err
 	}
 	if state != propOpen {
-		return metamodel.FormState{Message: "Dieser Vorschlag ist schon " + map[string]string{propDone: "ausgeführt", propDiscarded: "verworfen"}[state] + "."}, nil
+		return metamodel.FormState{Message: "Dieser Vorschlag ist schon " + map[string]string{propDone: "ausgeführt", propDiscarded: "verworfen", propStale: "überholt"}[state] + "."}, nil
+	}
+	if p.Guide != nil {
+		return m.guideForm(ctx, p, req.Values)
 	}
 	var was []string
 	for _, c := range p.Changes {
@@ -753,6 +763,9 @@ func (m *Module) decideHandler(ctx context.Context, req sdk.Request) (sdk.Respon
 	}
 	if state != propOpen {
 		return sdk.Response{}, fmt.Errorf("%w: Vorschlag ist schon %s", sdk.ErrFailedPrecondition, strings.ToLower(state))
+	}
+	if p.Guide != nil {
+		return m.guideDecide(ctx, chat, nr, p, owner, d)
 	}
 	user := sdk.CallFromContext(ctx).UserID
 	p.By, p.At = user, now()
