@@ -633,7 +633,7 @@ func whenText(at string) string {
 }
 
 func mdEscape(s string) string {
-	return strings.NewReplacer("*", "\\*", "_", "\\_", "`", "\\`", "[", "\\[", "]", "\\]").Replace(s)
+	return strings.NewReplacer("*", "∗", "](", "] (").Replace(s)
 }
 
 // addProposals: je Vorschlag eine Nachricht mit „Vorschlag prüfen …“.

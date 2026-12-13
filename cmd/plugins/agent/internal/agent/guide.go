@@ -83,6 +83,7 @@ type guideAnswer struct {
 
 // guideProp: Teil des Vorschlags, der zu einem Schritt des Ablaufs gehört.
 type guideProp struct {
+	Why      string        `json:"why,omitempty"` // warum die Person entscheidet, z. B. was danach ohne Frage folgt
 	Step     string        `json:"step"`
 	StepName string        `json:"step_name"`
 	Button   string        `json:"button"` // Empfehlung des Agenten
@@ -153,6 +154,7 @@ So arbeitest du:
 - Überspringe einen Schritt, wenn das Dokument dazu nichts hergibt und Überspringen angeboten wird, z. B. kein Vorgang passt. Wähle nie einen Vorgang oder Vertrag nur, weil er in der Liste steht.
 - Ablage und Dokumentart: richte dich danach, wie ähnliche Dokumente abgelegt sind (NACHSEHEN), und nach dem Inhalt, nicht nach dem Dateinamen allein.
 - Dokumentdatum ist das Datum des Schreibens, nicht der Abrechnungszeitraum, nicht ein Datum aus dem Dateinamen, wenn das Dokument selbst eines nennt.
+- Einen vorbelegten Dokumentnamen bildet das Programm nach festem Muster aus den Antworten. Ändere ihn nicht, um ihn schöner zu machen; ist er falsch, ist eine frühere Antwort falsch (ZURUECK).
 - Vor dem letzten Schritt (Ablegen) prüfe alle bisherigen Antworten noch einmal, besonders Datum, Partner und Ablage. Ist etwas falsch, ZURUECK.
 - Schreibt die Person eine Korrektur, setze sie um (ZURUECK, dann neu beantworten).
 
@@ -172,6 +174,16 @@ func (m *Module) guideAction(ctx context.Context, req sdk.Request) (sdk.Response
 		return sdk.Response{}, err
 	} else if !ok {
 		return sdk.Response{}, fmt.Errorf("%w: Der Agent darf hier keinen Ablauf führen (Agent → Freigaben: „Ablauf führen“ für %s)", sdk.ErrInvalidArgument, ab.Object)
+	}
+	st, err := m.loadGuide(ctx, ab.Object, ab.ID, "")
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	if st.Title != "" {
+		ab.Label = st.Title // im Eingang fehlt der Titel noch: der Dateiname sagt mehr als die Nummer
+	}
+	if !st.Waiting {
+		return sdk.Response{}, fmt.Errorf("%w: %s wartet auf keine Antwort (%s)", sdk.ErrFailedPrecondition, ab.Label, firstOf(st.StatusLabel, st.Status))
 	}
 	answer := func(id int64, msg string) (sdk.Response, error) {
 		return sdk.Response{Payload: map[string]any{"id": id, "message": msg, "open": map[string]any{"object": chatObject, "id": strconv.FormatInt(id, 10)}}}, nil
@@ -395,7 +407,7 @@ func (m *Module) guideFlow(ctx context.Context, r *run) (*result, error) {
 
 		case moveSearch, moveLook:
 			if looks++; looks > r.P.MaxCalls {
-				log("genug nachgesehen", "")
+				log("genug nachgesehen, antwortet jetzt", "")
 				again(fmt.Sprintf("Für diesen Schritt ist %d-mal nachgesehen worden, das reicht. Antworte jetzt (unsicher = true, wenn nötig) oder frage die Person.", r.P.MaxCalls))
 				if looks > r.P.MaxCalls+2 {
 					return stuck("ich finde nichts Eindeutiges")
@@ -416,7 +428,7 @@ func (m *Module) guideFlow(ctx context.Context, r *run) (*result, error) {
 			if strings.TrimSpace(mv.ID) != "" {
 				text, err = m.toolShow(ctx, w, mv.Object, mv.ID, 4000)
 			} else {
-				text, err = m.toolList(ctx, w, mv.Object, mv.Text, mv.Filter, 20)
+				text, err = m.toolList(ctx, w, mv.Object, mv.Text, mv.Filter, 12)
 			}
 			if err != nil {
 				text = "geht nicht: " + err.Error()
@@ -459,7 +471,7 @@ func (m *Module) guideFlow(ctx context.Context, r *run) (*result, error) {
 				log("schlägt vor: "+st.StepName+" – "+button.Label, strings.TrimSpace(mv.Reason))
 				m.staleProposals(ctx, r.Chat, r.User)
 				r.proposals = []proposal{{Object: a.Object, ID: a.ID, Label: st.Title, Title: w.objectTitle(a.Object), Reason: strings.TrimSpace(mv.Reason), Run: r.ID, Changes: changes,
-					Guide: &guideProp{Step: st.Step, StepName: st.StepName, Button: button.Value, Label: button.Label, Unsure: mv.Unsure, Answers: st.Answers}}}
+					Guide: &guideProp{Why: st.Why, Step: st.Step, StepName: st.StepName, Button: button.Value, Label: button.Label, Unsure: mv.Unsure, Answers: st.Answers}}}
 				r.Kind = kindPropose
 				return &result{Kind: kindPropose}, nil
 			}
@@ -888,6 +900,9 @@ func guideText(p proposal, state string) string {
 			b.WriteString("\n")
 		}
 	}
+	if g.Why != "" && state == propOpen {
+		b.WriteString("\nWarum Sie gefragt werden: " + mdEscape(g.Why) + ".\n")
+	}
 	switch state {
 	case propDone:
 		fmt.Fprintf(&b, "\n✔ **%s** %s", mdEscape(firstOf(g.Done, g.Label)), whenText(p.At))
@@ -938,7 +953,7 @@ func (m *Module) guideForm(ctx context.Context, p proposal, values map[string]st
 		return fs, nil
 	}
 	fs := metamodel.FormState{Fields: map[string]metamodel.FieldState{}, Links: append([]metamodel.FormLink{view}, st.Links...), Buttons: slices.Clone(st.Buttons),
-		Message: st.StepName + ". Der Agent empfiehlt „" + p.Guide.Label + "“" + reasonText(p.Reason) + ". Werte bei Bedarf ändern, dann den passenden Knopf drücken; danach macht der Agent weiter."}
+		Message: st.StepName + ". Der Agent empfiehlt „" + p.Guide.Label + "“" + strings.TrimRight(reasonText(p.Reason), ". ") + ". Werte bei Bedarf ändern, dann den passenden Knopf drücken; danach macht der Agent weiter."}
 	for i := range fs.Buttons {
 		fs.Buttons[i].Primary = fs.Buttons[i].Value == p.Guide.Button
 	}
