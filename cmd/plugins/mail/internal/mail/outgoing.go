@@ -114,7 +114,7 @@ func (m *Module) outgoing() *crud.Entity {
 				Handle: m.fileOutgoingAction},
 		}, m.attachActions()...),
 		// Vorschau der ganzen Mail im Editor (seit 0.4.3, ohne Schaltfläche)
-		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction, metamodel.ContentAction: m.outgoingContentAction, "compose": m.composeAction},
+		Routes: map[string]module.HandlerFunc{metamodel.PreviewAction: m.outgoingPreviewAction, metamodel.ContentAction: m.outgoingContentAction, "compose": m.composeAction, "replyFiled": m.replyFiledAction},
 		Decorate: func(ctx context.Context, rec crud.Record) error {
 			t := firstNonEmpty(crud.Str(rec["sent_at"]), crud.Str(rec["created_at"]))
 			if d, err := time.Parse(time.RFC3339, t); err == nil {
@@ -605,10 +605,7 @@ func (m *Module) replyAction(ctx context.Context, req sdk.Request) (sdk.Response
 	} else {
 		o.To = mailbox.Address{Name: row.SenderName, Email: row.SenderEmail}.String()
 	}
-	o.Subject = row.Subject
-	if l := strings.ToLower(o.Subject); !strings.HasPrefix(l, "re:") && !strings.HasPrefix(l, "aw:") {
-		o.Subject = "Re: " + o.Subject
-	}
+	o.Subject = replySubject(row.Subject)
 	ident, refs := "", ""
 	if r, err := m.one(ctx, "SELECT COALESCE(message_ident, '') FROM mail__message WHERE company_code = ? AND msg_id = ?", row.CC, row.ID); err == nil && r != nil {
 		ident = crud.Str(r[0])
@@ -620,18 +617,7 @@ func (m *Module) replyAction(ctx context.Context, req sdk.Request) (sdk.Response
 	if id, _ := m.suggestProcess(ctx, row); id != "" {
 		o.Process = id
 	}
-	who := firstNonEmpty(row.SenderName, row.SenderEmail)
-	var quote strings.Builder
-	quote.WriteString("\n\n")
-	if !row.Date.IsZero() {
-		quote.WriteString("Am " + germanTime(row.Date) + " schrieb " + who + ":\n\n")
-	} else {
-		quote.WriteString(who + " schrieb:\n\n")
-	}
-	for _, l := range strings.Split(cut(row.Body, entryTextMax), "\n") {
-		quote.WriteString("> " + strings.TrimRight(l, " ") + "  \n")
-	}
-	o.Body = strings.TrimRight(quote.String(), " \n")
+	o.Body = replyQuote(row.Date, firstNonEmpty(row.SenderName, row.SenderEmail), row.Body)
 	id, err := m.insertDraft(ctx, o)
 	if err != nil {
 		return sdk.Response{}, err

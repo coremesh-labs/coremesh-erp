@@ -365,6 +365,7 @@ func (m *Module) entry() *crud.Entity {
 			{Key: "kind", Label: "Art", Type: tText, Required: true, Listable: true, Lookup: catalogLookup("ProcessEntryKind")},
 			{Key: "text", Label: "Text", Type: tArea, Listable: true},
 			{Key: "user_id", Label: "Benutzer", Type: tText, Listable: true, ReadOnly: true, Lookup: crud.LookupUser},
+			{Key: "source_ref", Label: "Kennung der Nachricht", Type: tText, ReadOnly: true},
 		},
 		Access: access(),
 		// seit 0.25.0: ältere Einträge ohne Zeitpunkt des Ereignisses zeigen „Erfasst am“
@@ -373,8 +374,14 @@ func (m *Module) entry() *crud.Entity {
 			if crud.Str(rec["event_at"]) == "" {
 				rec["event_at"] = rec["entry_at"]
 			}
+			if !isMailRef(crud.Str(rec["source_ref"])) {
+				rec["_hidden_actions"] = []any{actReply}
+			}
 			return nil
 		},
+		// seit 0.27.0: Antworten auf eine Mail des Verlaufs
+		Actions: []crud.Action{{ActionConfig: metamodel.ActionConfig{Name: actReply, Label: "Antworten …", Icon: "icon-reply", Record: true,
+			Requires: []string{"MailOutgoing"}}, Handle: m.replyEntryAction}},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, processObject, action, crud.Str(rec["company_code"]))
 		},
