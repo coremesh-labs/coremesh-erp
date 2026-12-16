@@ -67,14 +67,10 @@ func (m *Module) storeAction(ctx context.Context, req sdk.Request) (sdk.Response
 		return sdk.Response{}, crud.Invalid("Dokumentdatum: %v", err)
 	}
 	dt := strings.ToUpper(strings.TrimSpace(in.DocType))
-	res, err := m.db.Query(ctx, `SELECT category, file_account FROM dms__doc_type WHERE code = ? AND is_active = ?`, dt, true)
+	category, typeAccount, err := m.typeFiling(ctx, dt)
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	if len(res.Rows) == 0 {
-		return sdk.Response{}, crud.Invalid("Dokumentart %q gibt es nicht", in.DocType)
-	}
-	category, typeAccount := crud.Str(res.Rows[0][0]), crud.Str(res.Rows[0][1])
 	sum := sha256.Sum256(content)
 	sha := hex.EncodeToString(sum[:])
 	if dup, err := m.db.Query(ctx, `SELECT id, name FROM dms__document WHERE company_code = ? AND (sha256 = ? OR source_sha256 = ?) AND status <> ?`,
@@ -105,28 +101,10 @@ func (m *Module) storeAction(ctx context.Context, req sdk.Request) (sdk.Response
 		}
 		account := strings.TrimSpace(in.FileAccount)
 		if account == "" {
-			d, err := m.loadDoc(ctx, id)
-			if err != nil {
+			var err error
+			if account, err = m.findAccount(ctx, id, dt, in.AccountDocType, typeAccount, true); err != nil {
 				return err
 			}
-			if adt := strings.ToUpper(strings.TrimSpace(in.AccountDocType)); adt != "" && adt != dt {
-				r, err := m.db.Query(ctx, `SELECT category, file_account FROM dms__doc_type WHERE code = ? AND is_active = ?`, adt, true)
-				if err != nil {
-					return err
-				}
-				if len(r.Rows) == 0 {
-					return crud.Invalid("Dokumentart %q für die Ablage gibt es nicht", in.AccountDocType)
-				}
-				d.DocType, d.Category = adt, crud.Str(r.Rows[0][0]) // nur für die Ablagefindung
-				typeAccount = firstOf(crud.Str(r.Rows[0][1]), typeAccount)
-			}
-			if note, err := m.takeover(ctx, d); err == nil {
-				m.appendLog(ctx, id, "Übernahme: "+note)
-			}
-			if d, err = m.loadDoc(ctx, id); err != nil {
-				return err
-			}
-			account = firstOf(d.Account, typeAccount)
 		}
 		if account == "" {
 			return crud.Invalid("Ablage für Dokumentart %s nicht ermittelt – an der Dokumentart eine Ablage angeben (Dokumentenverwaltung → Dokumentarten) oder eine Ablagefindung einrichten", dt)

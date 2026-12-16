@@ -218,8 +218,10 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 	if row.Parent != "" {
 		title = "Weitergeleitet: " + title
 	}
-	docID, docName, err := m.storeDocWith(ctx, cc, eml, emlName(pm.Subject, row.Date), "message/rfc822", b.DocType, row.Date, title, partner, note, refs,
-		storeOpt{FileAccount: crud.Str(d[fileAccountKey])})
+	fallback := fallbackAccount(b, d) // seit 0.23.0
+	docID, docName, err := withFallback(storeOpt{FileAccount: crud.Str(d[fileAccountKey])}, fallback, func(opt storeOpt) (string, string, error) {
+		return m.storeDocWith(ctx, cc, eml, emlName(pm.Subject, row.Date), "message/rfc822", b.DocType, row.Date, title, partner, note, refs, opt)
+	})
 	if err != nil {
 		return "", fmt.Errorf("Mail ins DMS: %w", err)
 	}
@@ -244,7 +246,7 @@ func (m *Module) assign(ctx context.Context, b *box, row *msgRow, a action, d ma
 		done = append(done, firstNonEmpty(out.Message, "Verlauf im Vorgang "+process))
 	}
 	// 3. Anhänge
-	n, partDocs, err := m.storeParts(ctx, b, row, pm, partner, refs)
+	n, partDocs, err := m.storeParts(ctx, b, row, pm, partner, refs, fallback)
 	if err != nil {
 		return "", err
 	}
@@ -301,7 +303,7 @@ func (m *Module) appendSeen(ctx context.Context, row *msgRow, labels, docs []str
 
 // storeParts: ausgewählte Anhänge einzeln ins DMS – nach ihrem Verfahren (seit 0.4.0,
 // MailHandling) bzw. ohne Verfahren direkt oder über den DMS-Eingang des Postfachs.
-func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbox.Mail, partner string, mailRefs []ref) (int, []string, error) {
+func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbox.Mail, partner string, mailRefs []ref, fallback string) (int, []string, error) {
 	if pm.Inline {
 		return 0, nil, nil
 	}
@@ -369,7 +371,9 @@ func (m *Module) storeParts(ctx context.Context, b *box, row *msgRow, pm *mailbo
 				return n, docs, fmt.Errorf("Anhang %s in den DMS-Eingang %s: %w", p.Name, inbox, err)
 			}
 		} else {
-			if id, _, err = m.storeDocWith(ctx, row.CC, p.Data, p.Name, p.ContentType, docType, row.Date, p.Name, partner, crud.Str(r[8]), refs, opt); err != nil {
+			if id, _, err = withFallback(opt, fallback, func(opt storeOpt) (string, string, error) {
+				return m.storeDocWith(ctx, row.CC, p.Data, p.Name, p.ContentType, docType, row.Date, p.Name, partner, crud.Str(r[8]), refs, opt)
+			}); err != nil {
 				return n, docs, fmt.Errorf("Anhang %s ins DMS: %w", p.Name, err)
 			}
 		}

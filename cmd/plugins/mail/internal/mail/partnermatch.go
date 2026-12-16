@@ -104,7 +104,7 @@ func rowPartner(b *box, row *msgRow, x *partnerIdx) string {
 
 // matchOpen: offene Mails des Postfachs ohne Partner, deren Adresse inzwischen zu einem
 // Partner gehört → relevant.
-func (m *Module) matchOpen(ctx context.Context, b *box, x *partnerIdx) (int, error) {
+func (m *Module) matchOpen(ctx context.Context, b *box, x *partnerIdx, handlings []*mailHandling) (int, error) {
 	res, err := m.db.Query(ctx, `SELECT msg_id, direction, COALESCE(sender_email, ''), COALESCE(recipients, ''), COALESCE(cc, '') FROM mail__message
 		WHERE company_code = ? AND mailbox = ? AND status = ? AND partner_id IS NULL`, b.CC, b.Code, stOpen)
 	if err != nil {
@@ -119,6 +119,9 @@ func (m *Module) matchOpen(ctx context.Context, b *box, x *partnerIdx) (int, err
 		}
 		if _, err := m.db.Exec(ctx, `UPDATE mail__message SET partner_id = ?, status = ?, reason = ? WHERE company_code = ? AND msg_id = ? AND partner_id IS NULL`,
 			p, stRelevant, why, b.CC, crud.Str(r[0])); err != nil {
+			return n, err
+		}
+		if err := m.proposeParts(ctx, handlings, b.CC, crud.Str(r[0]), crud.Str(r[1]), p); err != nil {
 			return n, err
 		}
 		n++
