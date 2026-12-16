@@ -82,6 +82,11 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "delete_allowed", Label: "Löschen im Postfach erlaubt", Help: "Nur vorgemerkte Mails und nur auf Knopfdruck („Vorgemerkte im Postfach löschen“); sie kommen in den Papierkorb des Postfachs", Short: "Löschen", Type: tBool, Listable: true, Group: "Aufräumen"},
 			{Key: "mail_doc_type", Label: "Dokumentart der Mail im DMS", Short: "Dokumentart", Type: tText, Required: true, Lookup: lookupDocType, Group: "Zuordnen"},
 			{Key: "dms_inbox", Label: "DMS-Eingang für Anhänge", Help: "Anhänge „über den Workflow“ (z. B. Rechnungen) kommen in diesen Eingang", Short: "DMS-Eingang", Type: tText, Lookup: lookupDmsInbox, Group: "Zuordnen"},
+			// seit 0.23.0
+			{Key: "in_file_account", Label: "Ablage empfangener Mails", Short: "Ablage empfangen", Type: tText, Lookup: lookupFileAccount, Group: "Zuordnen",
+				Help: "Für Mails und direkt abgelegte Anhänge, zu denen das DMS keine Ablage findet (z. B. ohne Vorgang) – etwa der allgemeine Schriftwechsel.\nLeer = „Ablage gesendeter Mails“; fehlt auch sie, verlangt „Nur ins DMS …“ eine Ersatzablage"},
+			{Key: "skip_files", Label: "Technische Anhänge", Help: "Nie ins DMS übernehmen, z. B. Signaturen: Muster für Dateinamen (*.p7s) oder Inhaltstypen (application/pkcs7-signature), durch Komma. Am einzelnen Anhang lässt sich „Übernehmen“ trotzdem setzen",
+				Short: "Technische Anhänge", Type: tArea, Group: "Zuordnen"},
 			{Key: "entry_kind", Label: "Art des Verlaufseintrags", Help: "Eintragsart im Vorgang. Eine nicht öffentliche Art wählen: Mails gehen nicht an Mieter und Handwerker", Short: "Eintragsart",
 				Type: tText, Lookup: lookupEntryKind, Group: "Zuordnen"},
 			{Key: "diary_type", Label: "Vorgangsart des Tagebuchs je Mietverhältnis", Short: "Tagebuch", Type: tText, Lookup: lookupProcessType, Group: "Zuordnen"},
@@ -196,7 +201,12 @@ func (m *Module) mailbox() *crud.Entity {
 			for _, k := range []string{"mail_doc_type", "dms_inbox", "entry_kind", "diary_type", "process_type", "out_doc_type", "track_target"} {
 				rec[k] = nilIfEmpty(trimUpper(rec[k]))
 			}
-			rec["out_file_account"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["out_file_account"])))
+			for _, k := range []string{"out_file_account", "in_file_account"} {
+				rec[k] = nilIfEmpty(strings.TrimSpace(crud.Str(rec[k])))
+			}
+			if err := checkPatterns(crud.Str(rec["skip_files"])); err != nil {
+				return err
+			}
 			for _, k := range []string{"window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "port", "smtp_port", "track_minutes"} {
 				if rec[k] != nil && crud.Str(rec[k]) != "" && toInt(rec[k]) < 0 {
 					return crud.Invalid("%s: keine negative Zahl", k)
@@ -246,6 +256,7 @@ func (m *Module) mailboxFormState(ctx context.Context, req metamodel.FormStateRe
 	set("protocol", "IMAP")
 	set("auth", mailbox.AuthPassword)
 	set("tls", "true")
+	set("skip_files", defaultSkipFiles)
 	for _, s := range mailboxSuggest {
 		id := s.value
 		if s.object != "DmsDocType" {
@@ -279,7 +290,9 @@ type box struct {
 	SMTPPort                         int
 	SenderName, SenderEmail, ReplyTo string
 	Signature, OutDocType            string
-	OutFileAccount                   string // seit 0.7.0
+	OutFileAccount                   string   // seit 0.7.0
+	InFileAccount                    string   // seit 0.23.0; leer = OutFileAccount
+	SkipFiles                        []string // seit 0.23.0: technische Anhänge (Muster)
 	// Partner über die Domain (seit 0.3.4)
 	PartnerExactOnly bool
 	PublicDomains    map[string]bool
@@ -307,7 +320,8 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 		delete_allowed, mail_doc_type, dms_inbox, entry_kind, diary_type, process_type, is_active,
 		oauth_client_id, oauth_auth_url, oauth_token_url, oauth_scope, oauth_redirect,
 		smtp_host, smtp_port, sender_name, sender_email, reply_to, signature, out_doc_type, partner_exact_only, public_domains,
-		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, ''), no_mdn_file, COALESCE(after_file, ''), COALESCE(file_folder, ''), no_reply_file, news_days FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
+		track_target, confirm_text, no_mdn, track_minutes, no_confirm_link, COALESCE(out_file_account, ''), no_mdn_file, COALESCE(after_file, ''), COALESCE(file_folder, ''), no_reply_file, news_days,
+		COALESCE(in_file_account, ''), COALESCE(skip_files, '') FROM mail__mailbox WHERE company_code = ? AND code = ?`, cc, code)
 	if err != nil {
 		return nil, err
 	}
@@ -344,6 +358,7 @@ func (m *Module) loadBox(ctx context.Context, cc, code string, withSecret bool) 
 	b.TrackTarget, b.ConfirmText = crud.Str(r[33]), crud.Str(r[34])
 	b.NoMDN, b.TrackMinutes, b.NoConfirmLink = toBool(r[35]), toInt(r[36]), toBool(r[37])
 	b.OutFileAccount = crud.Str(r[38])
+	b.InFileAccount, b.SkipFiles = firstNonEmpty(crud.Str(r[44]), b.OutFileAccount), patterns(crud.Str(r[45]))
 	b.MDNFile = !toBool(r[39])
 	b.ReplyFile = !toBool(r[42])
 	b.NewsDays = defaultNewsDays

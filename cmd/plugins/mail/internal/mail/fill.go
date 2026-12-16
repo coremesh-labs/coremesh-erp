@@ -181,7 +181,7 @@ func (m *Module) fillBox(ctx context.Context, b *box, res *fillResult) error {
 	if _, fc.handling, err = m.handlings(ctx, b.CC); err != nil {
 		return err
 	}
-	if n, err := m.matchOpen(ctx, b, fc.partners); err != nil {
+	if n, err := m.matchOpen(ctx, b, fc.partners, fc.handling); err != nil {
 		res.Errors = append(res.Errors, "Partner nachtragen: "+err.Error())
 	} else {
 		res.Partners = n
@@ -495,12 +495,15 @@ func (m *Module) insertMessage(ctx context.Context, b *box, f mailbox.Folder, se
 	if pm.Inline { // Teile gehören zur äußeren Mail
 		return nil
 	}
+	roles := m.senderRoles(ctx, fc.handling, dir, partner)
 	for _, p := range pm.Parts {
 		small := p.Inline && strings.HasPrefix(p.ContentType, "image/") && p.Size <= b.InlineKB*1024
-		take := !small && p.ContentType != "message/rfc822"
+		take := !small && p.ContentType != "message/rfc822" && !b.skipFile(p.Name, p.ContentType)
 		hd := ""
 		if take {
-			hd = proposeHandling(fc.handling, p.Name)
+			if h := proposeHandling(fc.handling, p.Name, roles); h != nil {
+				hd, take = h.Code, h.Kind != hdSkip
+			}
 		}
 		if err := m.insertRow(ctx, "mail__part", map[string]any{"company_code": b.CC, "msg_id": id, "part_no": p.No, "name": p.Name,
 			"content_type": nilIfEmpty(p.ContentType), "content_id": nilIfEmpty(p.ContentID), "size": p.Size, "inline": p.Inline,

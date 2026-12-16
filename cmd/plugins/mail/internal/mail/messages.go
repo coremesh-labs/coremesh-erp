@@ -37,10 +37,10 @@ var fwdOptions = []metamodel.Option{{Value: "ATTACHED", Label: "als Anhang weite
 
 // Felder der Aktionen (Zuordnen …).
 var (
-	assignFields  = []string{"sel_process", "sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
-	diaryFields   = []string{"sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
-	newProcFields = []string{"sel_type", "sel_subject", "sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
-	dmsFields     = []string{"sel_contract", "sel_target", "sel_partner", "sel_delete", "sel_note"}
+	assignFields  = []string{"sel_process", "sel_contract", "sel_target", "sel_partner", "sel_handling", "sel_file_account", "sel_delete", "sel_note"}
+	diaryFields   = []string{"sel_contract", "sel_target", "sel_partner", "sel_handling", "sel_file_account", "sel_delete", "sel_note"}
+	newProcFields = []string{"sel_type", "sel_subject", "sel_contract", "sel_target", "sel_partner", "sel_handling", "sel_file_account", "sel_delete", "sel_note"}
+	dmsFields     = []string{"sel_contract", "sel_target", "sel_partner", "sel_handling", "sel_file_account", "sel_delete", "sel_note"}
 	// seit 0.3.0
 	alwaysFields     = []string{"rule_criterion", "rule_value", "rule_result", "rule_this_box"}
 	partnerNewFields = []string{"pn_type", "pn_name1", "pn_name2", "pn_group", "pn_comm_type"}
@@ -109,7 +109,9 @@ func (m *Module) message() *crud.Entity {
 			{Key: "sel_subject", Label: "Betreff des Vorgangs", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "sel_contract", Label: "Vertrag", Type: tText, ActionOnly: true, Lookup: lookupContract},
 			{Key: "sel_partner", Label: "Geschäftspartner", Type: tText, ActionOnly: true, Lookup: lookupPartner},
-			{Key: "sel_handling", Label: "Verfahren für alle Anhänge", Type: tText, ActionOnly: true, Required: true, Lookup: lookupHandling},
+			{Key: "sel_handling", Label: "Verfahren für alle Anhänge", Type: tText, ActionOnly: true, Lookup: lookupHandling,
+				Help: "Gilt für alle Anhänge der Mail außer eingebetteten Bildern und technischen Anhängen (Signaturen).\nLeer = wie an den Anhängen vorgemerkt"},
+			{Key: "sel_file_account", Label: "Ersatzablage", Help: "Nur wenn das DMS keine Ablage findet: hierhin kommen dann die Mail und ihre direkt abgelegten Anhänge.\nLeer = „Ablage empfangener Mails“ am Postfach", Type: tText, ActionOnly: true, Lookup: lookupFileAccount},
 			{Key: "sel_delete", Label: "Danach im Postfach löschen", Help: "Vormerken", Type: tBool, ActionOnly: true},
 			{Key: "sel_note", Label: "Bemerkung (im DMS)", Type: tText, ActionOnly: true, Wide: true},
 			{Key: "sel_target", Label: "Weiterer Bezug (Zuordnungsziel)", Short: "Ziel", Type: tSel, ActionOnly: true, Trigger: true},
@@ -162,7 +164,7 @@ func (m *Module) message() *crud.Entity {
 				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(true)},
 			{ActionConfig: metamodel.ActionConfig{Name: "partnerAdd", Label: "Adresse an Partner …", Icon: "icon-user", Record: true, FormState: true, Fields: partnerAddFields,
 				Requires: []string{"BusinessPartner"}}, Handle: m.partnerFromMailAction(false)},
-			{ActionConfig: metamodel.ActionConfig{Name: "handlingAll", Label: "Verfahren für Anhänge …", Icon: "icon-paperclip", Record: true, Fields: []string{"sel_handling"}},
+			{ActionConfig: metamodel.ActionConfig{Name: "handlingAll", Label: "Verfahren für Anhänge …", Icon: "icon-paperclip", Record: true, Bulk: true, Fields: []string{"sel_handling"}},
 				Handle: m.handlingAllAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "original", Label: "Original herunterladen (.eml)", Icon: "icon-download", Record: true}, Handle: m.originalAction},
 		},
@@ -351,6 +353,32 @@ func (m *Module) messageFormState(ctx context.Context, req metamodel.FormStateRe
 		fs := st.Fields[k]
 		fs.Value = ptr(v)
 		st.Fields[k] = fs
+	}
+	// seit 0.23.0: Ablage schon hier zeigen bzw. verlangen
+	if h := m.handlingSummary(ctx, row); h != "" {
+		hints = append(hints, h)
+	}
+	if a, ok := planOf(req.Action); ok && (a == actAssign || a == actDMS) {
+		d := map[string]any{}
+		for _, k := range []string{"sel_process", "sel_contract", "sel_target", "sel_partner", "sel_file_account", "sel_handling", "sel_target_key"} {
+			v := req.Values[k]
+			if fs := st.Fields[k]; v == "" && fs.Value != nil {
+				v = *fs.Value
+			}
+			if v != "" {
+				d[k] = v
+			}
+		}
+		if f, err := m.checkFiling(ctx, b, row, a, d); err == nil {
+			if len(f.Missing) > 0 {
+				fs := st.Fields["sel_file_account"]
+				fs.Required = ptr(true)
+				st.Fields["sel_file_account"] = fs
+				hints = append([]string{"Keine Ablage gefunden für " + strings.Join(f.Missing, ", ") + " – bitte eine Ersatzablage wählen"}, hints...)
+			} else if f.Account != "" {
+				hints = append(hints, "Ablage der Mail: "+f.Account)
+			}
+		}
 	}
 	if planLabel != "" {
 		hints = append([]string{"Vorgemerkt: " + planLabel}, hints...)

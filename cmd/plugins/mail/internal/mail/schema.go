@@ -57,6 +57,10 @@ const defaultPublicDomains = "gmail.com, googlemail.com, gmx.de, gmx.net, gmx.at
 	"yahoo.com, yahoo.de, outlook.com, outlook.de, hotmail.com, hotmail.de, live.com, live.de, icloud.com, me.com, mac.com, " +
 	"aol.com, posteo.de, mailbox.org, mail.de, email.de, online.de, vodafone.de, kabelmail.de, proton.me, protonmail.com"
 
+// defaultSkipFiles (seit 0.23.0): technische Anhänge, die nie ins DMS gehen – Signaturen
+// (S/MIME, PGP); sie stecken in der abgelegten Mail. Spaltenvorgabe, am Postfach pflegbar.
+const defaultSkipFiles = "*.p7s, signature.asc, application/pkcs7-signature, application/x-pkcs7-signature, application/pgp-signature"
+
 var schemaHCL = `
 table "mail__mailbox" {
   schema = schema.main
@@ -77,7 +81,9 @@ table "mail__mailbox" {
 	// seit 0.3.0: Versand
 	"smtp_host", "sender_name", "sender_email", "reply_to", "signature", "out_doc_type",
 	// seit 0.7.0: Ablage gesendeter Mails, wenn das DMS keine findet
-	"out_file_account") +
+	"out_file_account",
+	// seit 0.23.0: Ablage empfangener Mails, wenn das DMS keine findet
+	"in_file_account") +
 	optNum("port", "window_size", "inline_limit_kb", "fill_minutes", "timeout_seconds", "smtp_port") +
 	flag("tls", true) + flag("delete_allowed", false) +
 	// seit 0.3.4: Partner über die Domain; allgemeine Maildienste (Vorgabe, am Postfach änderbar)
@@ -90,6 +96,11 @@ table "mail__mailbox" {
     type    = text
     null    = true
     default = "` + defaultConfirmText + `"
+  }
+  column "skip_files" {
+    type    = text
+    null    = true
+    default = "` + defaultSkipFiles + `"
   }
   column "public_domains" {
     type    = text
@@ -255,7 +266,9 @@ table "mail__handling" {
   column "company_code" { type = text }
   column "code"         { type = text }
   column "name"         { type = text }
-  column "kind"         { type = text }` + optional("doc_type", "account_doc_type", "file_account", "dms_inbox", "match", "changed_at", "changed_by") +
+  column "kind"         { type = text }` + optional("doc_type", "account_doc_type", "file_account", "dms_inbox", "match", "changed_at", "changed_by",
+	// seit 0.23.0: Vorschlag nur für Absender mit einer dieser Rollen
+	"roles") +
 	flag("need_contract", false) + flag("need_process", false) + `
   column "sort_order" {
     type    = bigint

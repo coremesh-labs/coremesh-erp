@@ -26,7 +26,20 @@ func TestStoreGenerated(t *testing.T) {
 	_, err = e.call(docObject, "store", map[string]any{"company_code": "2000", "content": "", "doc_type": "PURCHASE_ORDER", "doc_date": "2026-10-29"})
 	expect(t, err, sdk.ErrInvalidArgument, "leeres Dokument")
 
+	probe := func() string { // seit 0.49.0: vorab ermitteln, ohne etwas zu speichern
+		r := e.must(docObject, "storeAccount", map[string]any{"company_code": "2000", "doc_type": "purchase_order", "partner_id": "P2", "refs": in["refs"]})
+		return fmt.Sprint(r["account"], "|", r["name"])
+	}
+	if s := probe(); s != "|" {
+		t.Fatalf("Probe ohne Ablage: %s", s)
+	}
 	e.must(docTypeObject, "update", map[string]any{"id": "PURCHASE_ORDER", "data": map[string]any{"file_account": "4.2.0"}})
+	if s := probe(); s != "4.2.0|"+e.accountName("4.2.0") {
+		t.Fatalf("Probe: %s", s)
+	}
+	if n := e.one(`SELECT COUNT(*) FROM dms__document`); n != int64(0) {
+		t.Fatalf("Probe hat gespeichert: %v", n)
+	}
 	r := e.must(docObject, "store", in)
 	id, _ := r["id"].(string)
 	doc := e.must(docObject, "get", map[string]any{"id": id})

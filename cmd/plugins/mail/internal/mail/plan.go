@@ -56,6 +56,28 @@ func (m *Module) planAction(a action) func(ctx context.Context, req sdk.Request)
 		if err != nil {
 			return sdk.Response{}, err
 		}
+		// seit 0.23.0: Verfahren für alle Anhänge und Ersatzablage gleich mit; fehlt eine Ablage,
+		// sagt es schon das Vormerken (neuer Vorgang und Tagebuch: erst beim Ablegen)
+		var h *mailHandling
+		if code := crud.Str(trimUpper(in.Data["sel_handling"])); code != "" {
+			by, _, err := m.handlings(ctx, row.CC)
+			if err != nil {
+				return sdk.Response{}, err
+			}
+			if h = by[code]; h == nil {
+				return sdk.Response{}, crud.Invalid("Verfahren %q gibt es im Buchungskreis %s nicht (Einstellungen → Verfahren für Anhänge)", code, row.CC)
+			}
+		}
+		if a == actAssign || a == actDMS {
+			f, err := m.checkFiling(ctx, b, row, a, in.Data)
+			if err != nil {
+				return sdk.Response{}, err
+			}
+			if len(f.Missing) > 0 {
+				return sdk.Response{}, crud.Invalid("Keine Ablage gefunden für %s – bitte hier eine Ersatzablage wählen oder am Postfach %s „Ablage empfangener Mails“ eintragen",
+					strings.Join(f.Missing, ", "), b.Code)
+			}
+		}
 		created := ""
 		if a == actNew {
 			// seit 0.6.4: den Vorgang gleich anlegen – er ist sofort sichtbar und auswählbar;
@@ -101,6 +123,11 @@ func (m *Module) planAction(a action) func(ctx context.Context, req sdk.Request)
 			partner_id = COALESCE(?, partner_id) WHERE company_code = ? AND msg_id = ?`, planNames[a], string(raw), label, nilIfEmpty(process), nilIfEmpty(contract),
 			nilIfEmpty(partner), row.CC, row.ID); err != nil {
 			return sdk.Response{}, err
+		}
+		if h != nil {
+			if _, _, err := m.setHandling(ctx, b, row, h); err != nil {
+				return sdk.Response{}, err
+			}
 		}
 		return sdk.Response{Payload: map[string]any{"message": created + "Vorgemerkt: " + label + " – mit „Ablegen“ abschließen"}}, nil
 	}

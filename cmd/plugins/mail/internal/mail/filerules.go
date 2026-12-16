@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/coremesh-labs/coremesh/pkg/sdk"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/crud"
 	"github.com/coremesh-labs/coremesh/pkg/sdk/metamodel"
 )
@@ -61,20 +60,7 @@ func (m *Module) recipientAccount(ctx context.Context, o *outRow) (account, why 
 	if err != nil || len(res.Rows) == 0 {
 		return "", "", err
 	}
-	resp, err := m.services.Call(ctx, "BusinessPartner", "get", map[string]any{"id": o.Partner})
-	if err != nil {
-		return "", "", nil // ohne Partner-Modul bzw. Partner: keine Regel
-	}
-	var bp struct {
-		Roles string `json:"roles"`
-	}
-	if err := sdk.Decode(resp.Payload, &bp); err != nil {
-		return "", "", err
-	}
-	roles := map[string]bool{}
-	for _, r := range strings.Split(bp.Roles, ",") {
-		roles[strings.ToUpper(strings.TrimSpace(r))] = true
-	}
+	roles := m.partnerRoles(ctx, o.Partner)
 	for _, r := range res.Rows {
 		if o.Process != "" && !toBool(r[2]) {
 			continue

@@ -151,6 +151,21 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		}
 		h.notes[fmt.Sprint(p["id"])] = fmt.Sprint(data["note"])
 		return sdk.Response{Payload: data}, nil
+	case "PartnerRoleType.list":
+		return sdk.Response{Payload: map[string]any{"items": []any{map[string]any{"code": "CREDITOR", "description": "Kreditor", "valid_to": "9999-12-31"},
+			map[string]any{"code": "OLD", "description": "Beendet", "valid_to": "2020-12-31"}}}}, nil
+	case "DmsDocument.storeAccount":
+		if fa, _ := p["file_account"].(string); fa != "" {
+			name := "Allgemeiner Schriftwechsel"
+			if fa == "9.9.9" {
+				name = ""
+			}
+			return sdk.Response{Payload: map[string]any{"account": fa, "name": name}}, nil
+		}
+		if h.needAccount {
+			return sdk.Response{Payload: map[string]any{"account": "", "name": ""}}, nil
+		}
+		return sdk.Response{Payload: map[string]any{"account": "7.1.2", "name": "Schriftverkehr"}}, nil
 	case "DmsDocument.store":
 		if h.needAccount && fmt.Sprint(p["file_account"]) == "" {
 			return sdk.Response{}, fmt.Errorf("%w: Ablage für Dokumentart LETTER nicht ermittelt", sdk.ErrInvalidArgument)
