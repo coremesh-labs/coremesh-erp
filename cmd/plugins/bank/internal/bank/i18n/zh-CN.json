@@ -160,6 +160,8 @@
   "bank.BankImportFormat.fields.skip_lines": "跳过表头前的行数",
   "bank.BankImportFormat.fields.skip_zero": "跳过金额为 0 的交易",
   "bank.BankImportFormat.fields.skip_zero.help": "例如无利息和费用的结账、银行的法定信息",
+  "bank.BankImportFormat.fields.skip_no_date": "跳过没有记账日期的交易",
+  "bank.BankImportFormat.fields.skip_no_date.help": "银行尚未记账的预记交易（例如未完成的转账）在某些文件中没有记账日期。开启：跳过这些行——记账后会随下一个文件导入。关闭：文件将因错误被拒绝。",
   "bank.BankImportFormat.fields.stop_pattern": "交易结束",
   "bank.BankImportFormat.fields.stop_pattern.help": "不再属于该交易的行的正则表达式（余额、换页、银行提示）——直到下一交易行之前均不计入。",
   "bank.BankImportFormat.groups.datei": "文件",

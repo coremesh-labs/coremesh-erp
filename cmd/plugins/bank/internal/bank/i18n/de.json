@@ -160,6 +160,8 @@
   "bank.BankImportFormat.fields.skip_lines": "Zeilen vor der Kopfzeile überspringen",
   "bank.BankImportFormat.fields.skip_zero": "Umsätze mit Betrag 0 auslassen",
   "bank.BankImportFormat.fields.skip_zero.help": "Z. B. Rechnungsabschluss ohne Zinsen und Entgelte, Pflichtinformation der Bank",
+  "bank.BankImportFormat.fields.skip_no_date": "Umsätze ohne Buchungstag auslassen",
+  "bank.BankImportFormat.fields.skip_no_date.help": "Vorgemerkte Umsätze, die die Bank noch nicht gebucht hat (z. B. offene Überweisungen), stehen in manchen Dateien ohne Buchungstag. Ein: Solche Zeilen werden übersprungen – sie kommen mit der nächsten Datei, sobald sie gebucht sind. Aus: Die Datei wird mit Fehler abgewiesen.",
   "bank.BankImportFormat.fields.stop_pattern": "Ende eines Umsatzes",
   "bank.BankImportFormat.fields.stop_pattern.help": "Regulärer Ausdruck für Zeilen, die nicht mehr zum Umsatz gehören (Kontostand, Seitenwechsel, Hinweise der Bank) – bis zur nächsten Umsatzzeile zählt nichts.",
   "bank.BankImportFormat.groups.datei": "Datei",

@@ -160,6 +160,8 @@
   "bank.BankImportFormat.fields.skip_lines": "Lines to skip before the header",
   "bank.BankImportFormat.fields.skip_zero": "Skip transactions with amount 0",
   "bank.BankImportFormat.fields.skip_zero.help": "E.g. account closing without interest and fees, mandatory information of the bank",
+  "bank.BankImportFormat.fields.skip_no_date": "Skip transactions without booking date",
+  "bank.BankImportFormat.fields.skip_no_date.help": "Pending transactions the bank has not yet booked (e.g. open transfers) appear in some files without a booking date. On: such rows are skipped – they arrive with the next file once booked. Off: the file is rejected with an error.",
   "bank.BankImportFormat.fields.stop_pattern": "End of a transaction",
   "bank.BankImportFormat.fields.stop_pattern.help": "Regular expression for lines that no longer belong to the transaction (balance, page break, notes of the bank) – nothing counts until the next transaction line.",
   "bank.BankImportFormat.groups.datei": "File",
