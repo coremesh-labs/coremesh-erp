@@ -74,11 +74,22 @@ func (m *Module) decideAction(a action) func(ctx context.Context, req sdk.Reques
 }
 
 func (m *Module) irrelevant(ctx context.Context, b *box, row *msgRow, del bool) (string, error) {
+	whole := ""
 	if row.Parent != "" {
-		if del {
-			return "", crud.Invalid("Löschen gilt der ganzen Mail – „Irrelevant und löschen“ an der äußeren Mail")
+		if !del {
+			return "Weitergeleitete Mail aus der Liste genommen", m.removeRows(ctx, row.CC, row.ID)
 		}
-		return "Weitergeleitete Mail aus der Liste genommen", m.removeRows(ctx, row.CC, row.ID)
+		// seit 0.24.1: Löschen gilt der ganzen Mail – an einer weitergeleiteten Mail gilt es
+		// der äußeren mit, solange darin keine andere weitergeleitete Mail mehr offen ist.
+		r, err := m.one(ctx, "SELECT COUNT(*) FROM mail__message WHERE company_code = ? AND seen_id = ? AND parent_id IS NOT NULL AND fwd_path <> ? AND fwd_path NOT LIKE ?",
+			row.CC, row.Seen, row.Path, row.Path+".%")
+		if err != nil {
+			return "", err
+		}
+		if n := toInt(r[0]); n > 0 {
+			return "", crud.Invalid("Löschen gilt der ganzen Mail – darin sind noch %d andere weitergeleitete Mail(s) offen; diese zuerst entscheiden, dann „Irrelevant und löschen“ an der äußeren Mail", n)
+		}
+		whole = " (die ganze Mail mit der weitergeleiteten)"
 	}
 	upd := map[string]any{"decision": decIrrelevant, "reason": "von Hand"}
 	msg := "Irrelevant – aus der Liste genommen, im Postfach unverändert"
@@ -86,7 +97,7 @@ func (m *Module) irrelevant(ctx context.Context, b *box, row *msgRow, del bool) 
 		// Vormerken geht immer; gelöscht wird erst mit „Vorgemerkte im Postfach löschen“
 		// und nur, wenn das Postfach Löschen erlaubt (seit 0.3.1).
 		upd["delete_status"], upd["delete_reason"] = delMarked, "irrelevant"
-		msg = "Irrelevant – zum Löschen im Postfach vorgemerkt" + deleteHint(b)
+		msg = "Irrelevant – zum Löschen im Postfach vorgemerkt" + whole + deleteHint(b)
 	}
 	return msg, m.closeSeen(ctx, row, upd)
 }

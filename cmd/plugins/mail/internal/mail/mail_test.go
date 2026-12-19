@@ -281,3 +281,19 @@ func TestTickOnlySystem(t *testing.T) {
 	_, err := e.call(setupObject, "tick", map[string]any{})
 	expect(t, err, sdk.ErrPermissionDenied, "tick von Benutzer")
 }
+
+// Seit 0.24.1: „Irrelevant und löschen“ an einer weitergeleiteten Mail gilt der ganzen Mail.
+func TestIrrelevantDeleteForwarded(t *testing.T) {
+	w := newWorld(t, 10)
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	r := w.must(messageObject, "irrelevantDelete", map[string]any{"id": w.msgID("Heizung fällt aus")})
+	if !strings.Contains(fmt.Sprint(r["message"]), "ganze Mail") {
+		t.Fatalf("Meldung: %v", r["message"])
+	}
+	if st := w.str("SELECT decision || '|' || delete_status FROM mail__seen WHERE subject = 'Fwd: Heizung'"); st != "IRRELEVANT|MARKED" {
+		t.Fatalf("Gedächtnis: %s", st)
+	}
+	if n := w.count("SELECT COUNT(*) FROM mail__message WHERE subject IN ('Fwd: Heizung', 'Heizung fällt aus')"); n != 0 {
+		t.Fatalf("noch in der Liste: %d", n)
+	}
+}
