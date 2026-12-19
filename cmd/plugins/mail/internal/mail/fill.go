@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,7 +23,8 @@ import (
 // erst Neues, dann Älteres. Bekannt ist eine Mail über ihre UID im Ordner (bei gleicher
 // UIDVALIDITY) bzw. über die Kennung des Anbieters (Gmail X-GM-MSGID: dieselbe Mail in
 // mehreren Labels, neue UIDVALIDITY). Geladen werden nur die Kennungen des Ordners und
-// die Mails, die ins Fenster kommen.
+// die Mails, die ins Fenster kommen. Seit 0.24.0 kommt Neues immer dazu, auch über die
+// Größe des Fensters hinaus; das Fenster begrenzt nur das Nachladen älterer Mails.
 
 const (
 	decOpen       = "OPEN"
@@ -227,43 +229,78 @@ func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f ma
 	}
 	res.Gone += gone
 	need := b.Window - toInt(open[0]) + gone
-	if need <= 0 {
-		return 0, nil
-	}
 	if !b.Since.IsZero() {
 		if uids, err = s.UIDs(ctx, b.Since); err != nil {
 			return 0, err
 		}
 	}
 	known := map[uint32]bool{}
+	var maxSeen uint32
 	kr, err := m.db.Query(ctx, "SELECT uid FROM mail__seen WHERE company_code = ? AND mailbox = ? AND folder = ? AND uid_validity = ?", b.CC, b.Code, f.Name, int64(st.Validity))
 	if err != nil {
 		return 0, err
 	}
 	for _, r := range kr.Rows {
-		known[uint32(toInt(r[0]))] = true
+		u := uint32(toInt(r[0]))
+		known[u] = true
+		maxSeen = max(maxSeen, u)
 	}
-	var cand []uint32
+	// seit 0.24.0: Neues (UID über der höchsten bekannten) kommt immer in die Liste, auch wenn
+	// das Fenster voll ist – sonst blieben aktuelle Rechnungen liegen, bis jemand aufräumt. Das
+	// Fenster begrenzt nur das Nachladen älterer Mails. Neues in aufsteigender Folge: bricht
+	// der Abruf ab (Zeit), holt der nächste den Rest, nichts rutscht unter die Grenze.
+	var fresh, older []uint32
 	for i := len(uids) - 1; i >= 0; i-- {
-		if !known[uids[i]] {
-			cand = append(cand, uids[i])
+		switch u := uids[i]; {
+		case known[u]:
+		case maxSeen > 0 && u > maxSeen:
+			fresh = append(fresh, u)
+		default:
+			older = append(older, u)
 		}
 	}
+	slices.Reverse(fresh)
 	added := 0
-	for len(cand) > 0 && need > 0 && m.now().Before(deadline) {
-		n := min(len(cand), max(need+need/2, 10), fetchBatch)
+	if len(fresh) > 0 {
+		n, err := m.fetchInto(ctx, s, b, f, st.Validity, fresh, -1, fc, res, deadline)
+		added += n
+		need -= n
+		if err != nil {
+			return added, err
+		}
+	}
+	if need > 0 && len(older) > 0 {
+		n, err := m.fetchInto(ctx, s, b, f, st.Validity, older, need, fc, res, deadline)
+		added += n
+		if err != nil {
+			return added, err
+		}
+	}
+	return added, nil
+}
+
+// fetchInto: Mails der Kandidaten in der gegebenen Reihenfolge laden, bis limit neue in der
+// Liste stehen (limit < 0: alle). Doppelte, per Regel entschiedene und eigene zählen nicht.
+func (m *Module) fetchInto(ctx context.Context, s mailbox.Session, b *box, f mailbox.Folder, validity uint32, cand []uint32, limit int, fc *fillCtx, res *fillResult, deadline time.Time) (int, error) {
+	asc := len(cand) > 1 && cand[0] < cand[1]
+	added := 0
+	for len(cand) > 0 && limit != 0 && m.now().Before(deadline) {
+		n := min(len(cand), fetchBatch)
+		if limit > 0 {
+			n = min(n, max(limit+limit/2, 10))
+		}
 		batch := cand[:n]
 		cand = cand[n:]
 		items, err := s.Items(ctx, batch)
 		if err != nil {
 			return added, err
 		}
-		sort.Slice(items, func(i, j int) bool { return items[i].UID > items[j].UID })
+		sort.Slice(items, func(i, j int) bool { return (items[i].UID < items[j].UID) == asc })
 		for _, it := range items {
-			if need <= 0 {
+			if limit == 0 {
 				break
 			}
-			dup, err := m.knownElsewhere(ctx, b, f, st.Validity, it)
+			dup, err := m.knownElsewhere(ctx, b, f, validity, it)
 			if err != nil {
 				return added, err
 			}
@@ -275,7 +312,7 @@ func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f ma
 			if err != nil {
 				return added, err
 			}
-			outcome, err := m.addMail(ctx, b, f, st.Validity, it, raw, fc)
+			outcome, err := m.addMail(ctx, b, f, validity, it, raw, fc)
 			if err != nil {
 				return added, err
 			}
@@ -290,7 +327,9 @@ func (m *Module) fillFolder(ctx context.Context, s mailbox.Session, b *box, f ma
 				res.Own++
 				continue
 			}
-			need--
+			if limit > 0 {
+				limit--
+			}
 			added++
 			res.New++
 		}
