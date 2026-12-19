@@ -614,3 +614,23 @@ func TestSplit(t *testing.T) {
 		t.Fatalf("erneut eingelesen: %v", r)
 	}
 }
+
+// TestSkipPending (0.18.0): vorgemerkte Umsätze ohne Buchungstag (offene Überweisung)
+// lässt das Format auf Wunsch aus; sonst weist es die Datei ab.
+func TestSkipPending(t *testing.T) {
+	e := setup(t)
+	e.must(setupObject, "setupCompany", map[string]any{"company": "1000"})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "GIRO", "designation": "Girokonto", "iban": testIBAN,
+		"currency": "EUR", "gl_account": "1800", "format": "COBA"})
+	pending := strings.Join([]string{"", "", "Überweisung", "Hexenküche Rechnung 13", "-66,60", "EUR", testIBAN, "", "", "Hexenküche", ""}, ";")
+	file := csvFile(pending, row("18.12.2026", "Überweisung", "Gretchen Miete", "460", "Gretchen", "", "Miete Dezember"))
+	r := e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": file}})
+	if r["rows_new"] != 1 || r["rows_pending"] != 1 || !strings.Contains(fmt.Sprint(r["message"]), "1 vorgemerkte") {
+		t.Fatalf("Einlesen mit vorgemerktem Umsatz: %v", r)
+	}
+	// Schalter aus: Datei wird abgewiesen
+	e.must(formatObject, "update", map[string]any{"id": "1000|COBA", "data": map[string]any{"skip_no_date": false}})
+	_, err := e.call(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": file}})
+	expect(t, err,
+		sdk.ErrInvalidArgument, "ohne Auslassen")
+}

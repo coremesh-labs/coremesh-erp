@@ -68,6 +68,11 @@ table "bank__format" {
     type    = boolean
     default = false
   }
+  # seit 0.18.0: Umsätze ohne Buchungstag (vorgemerkt, z. B. offene Überweisungen) auslassen
+  column "skip_no_date" {
+    type    = boolean
+    default = false
+  }
   column "is_active" {
     type    = boolean
     default = true

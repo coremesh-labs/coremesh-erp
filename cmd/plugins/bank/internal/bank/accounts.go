@@ -244,6 +244,7 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 	}
 	var rows []parsedRow
 	var rowErrs []string
+	pending := 0 // seit 0.18.0: vorgemerkte Umsätze ohne Buchungstag, ausgelassen
 	var err error
 	decimals := m.currencyDecimals(ctx, a.Currency)
 	if isCamt(texts[0]) {
@@ -268,6 +269,7 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 		if rows, rowErrs, err = f.parse(texts[0], decimals); err != nil {
 			return sdk.Response{}, err
 		}
+		pending = f.Pending
 	}
 	for _, r := range rows {
 		if own := strings.ReplaceAll(strings.ToUpper(r.Fields["own_iban"]), " ", ""); own != "" && own != a.IBAN {
@@ -367,10 +369,14 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 	if err != nil {
 		return sdk.Response{}, err
 	}
+	skipped := ""
+	if pending > 0 {
+		skipped = fmt.Sprintf(" %d vorgemerkte(r) Umsatz/Umsätze ohne Buchungstag ausgelassen.", pending)
+	}
 	return sdk.Response{Payload: map[string]any{"import_id": importID, "rows_read": len(rows), "rows_new": len(newRows),
-		"rows_duplicate": len(rows) - len(newRows),
-		"message": fmt.Sprintf("Einlesung %s: %d Umsätze gelesen, %d neu, %d schon vorhanden. %s", importID, len(rows), len(newRows),
-			len(rows)-len(newRows), matched.text())}}, nil
+		"rows_duplicate": len(rows) - len(newRows), "rows_pending": pending,
+		"message": fmt.Sprintf("Einlesung %s: %d Umsätze gelesen, %d neu, %d schon vorhanden.%s %s", importID, len(rows), len(newRows),
+			len(rows)-len(newRows), skipped, matched.text())}}, nil
 }
 
 // rowsToCSV: Zeilen (Spaltenname → Wert) als CSV mit Kopfzeile; die Spalten
@@ -435,8 +441,9 @@ var defaultFormats = []struct {
 	// Text (seit 0.17.0)
 	kind, record, stop, opening, closing string
 	skipZero                             bool
+	skipNoDate                           bool // seit 0.18.0
 }{
-	{code: "COBA", name: "Commerzbank – Umsätze als CSV", delimiter: ";", dateFormat: "DD.MM.YYYY", decimal: ",", newestFirst: true,
+	{code: "COBA", name: "Commerzbank – Umsätze als CSV", delimiter: ";", dateFormat: "DD.MM.YYYY", decimal: ",", newestFirst: true, skipNoDate: true,
 		columns: []columnDef{
 			{Target: "booking_date", Source: "Buchungstag"}, {Target: "value_date", Source: "Wertstellung"},
 			{Target: "transaction_type", Source: "Umsatzart"}, {Target: "booking_text", Source: "Buchungstext", Transform: "TRIM"},
@@ -503,9 +510,9 @@ func (m *Module) setupCompanyAction(ctx context.Context, req sdk.Request) (sdk.R
 				kind = kindCSV
 			}
 			if _, err := m.db.Exec(ctx, `INSERT INTO bank__format (company_code, code, name, delimiter, skip_lines, no_header, date_format, decimal_separator,
-				newest_first, is_active, kind, record_pattern, stop_pattern, opening_pattern, closing_pattern, skip_zero)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, f.code, f.name, f.delimiter, 0, false, f.dateFormat, f.decimal,
-				f.newestFirst, true, kind, nilIfEmpty(f.record), nilIfEmpty(f.stop), nilIfEmpty(f.opening), nilIfEmpty(f.closing), f.skipZero); err != nil {
+				newest_first, is_active, kind, record_pattern, stop_pattern, opening_pattern, closing_pattern, skip_zero, skip_no_date)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, f.code, f.name, f.delimiter, 0, false, f.dateFormat, f.decimal,
+				f.newestFirst, true, kind, nilIfEmpty(f.record), nilIfEmpty(f.stop), nilIfEmpty(f.opening), nilIfEmpty(f.closing), f.skipZero, f.skipNoDate); err != nil {
 				return err
 			}
 			for i, c := range f.columns {

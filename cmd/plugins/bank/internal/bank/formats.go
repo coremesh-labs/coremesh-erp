@@ -118,6 +118,11 @@ func (m *Module) format() *crud.Entity {
 				Type: tText, Group: "Text", ShowIf: isText},
 			{Key: "skip_zero", Label: "Umsätze mit Betrag 0 auslassen", Help: "Z. B. Rechnungsabschluss ohne Zinsen und Entgelte, Pflichtinformation der Bank",
 				Type: tBool, Group: "Werte"},
+			// seit 0.18.0
+			{Key: "skip_no_date", Label: "Umsätze ohne Buchungstag auslassen", Help: "Vorgemerkte Umsätze, die die Bank noch nicht gebucht hat " +
+				"(z. B. offene Überweisungen), stehen in manchen Dateien ohne Buchungstag. Ein: Solche Zeilen werden übersprungen – sie kommen " +
+				"mit der nächsten Datei, sobald sie gebucht sind. Aus: Die Datei wird mit Fehler abgewiesen.",
+				Type: tBool, Group: "Werte"},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Sections: []metamodel.SectionDefinition{
@@ -248,6 +253,7 @@ func (f *formatDef) parseText(text string, decimals int) ([]parsedRow, []string,
 	f2 := *f
 	f2.SkipZero = false // erst nach der Summenprüfung
 	rows, errs, err := f2.mapRecords(records, index, 1, decimals)
+	f.Pending = f2.Pending
 	if err != nil {
 		return nil, nil, err
 	}
@@ -330,6 +336,9 @@ type formatDef struct {
 	Kind                           string
 	Record, Stop, Opening, Closing *regexp.Regexp
 	SkipZero                       bool
+	// seit 0.18.0: Zeilen ohne Buchungstag (vorgemerkt) auslassen; Pending zählt sie
+	SkipNoDate bool
+	Pending    int
 }
 
 type columnDef struct {
@@ -341,7 +350,7 @@ type columnDef struct {
 func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, error) {
 	res, err := m.db.Query(ctx, `SELECT code, delimiter, skip_lines, no_header, date_format, decimal_separator, newest_first, debit_values,
 		COALESCE(kind, 'CSV'), COALESCE(record_pattern, ''), COALESCE(stop_pattern, ''), COALESCE(opening_pattern, ''), COALESCE(closing_pattern, ''),
-		COALESCE(skip_zero, ?) FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, cc, code, true)
+		COALESCE(skip_zero, ?), COALESCE(skip_no_date, ?) FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, false, cc, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +360,7 @@ func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, e
 	r := res.Rows[0]
 	f := &formatDef{Code: crud.Str(r[0]), Delimiter: crud.Str(r[1]), SkipLines: int(toInt(r[2])), NoHeader: crud.AsBool(r[3]),
 		DateFormat: crud.Str(r[4]), DecimalSep: crud.Str(r[5]), NewestFirst: crud.AsBool(r[6])}
-	f.Kind, f.SkipZero = crud.Str(r[8]), crud.AsBool(r[13])
+	f.Kind, f.SkipZero, f.SkipNoDate = crud.Str(r[8]), crud.AsBool(r[13]), crud.AsBool(r[14])
 	for i, re := range []**regexp.Regexp{&f.Record, &f.Stop, &f.Opening, &f.Closing} {
 		if p := crud.Str(r[9+i]); p != "" {
 			if *re, err = regexp.Compile(p); err != nil {
@@ -519,6 +528,10 @@ func (f *formatDef) mapRecords(records [][]string, index map[string]int, first, 
 			fields[c.Target] = v
 		}
 		row := parsedRow{Line: line, Fields: fields}
+		if f.SkipNoDate && strings.TrimSpace(fields["booking_date"]) == "" {
+			f.Pending++ // vorgemerkt, noch nicht gebucht
+			continue
+		}
 		d, err := time.Parse(layout, strings.TrimSpace(fields["booking_date"]))
 		if err != nil && len(rows) > 0 && len(index) > 0 && len(rec) < len(index) {
 			break // kürzere Zeile ohne Datum nach den Umsätzen: Nachspann der Bank („Alter Kontostand“, weiteres Konto)
