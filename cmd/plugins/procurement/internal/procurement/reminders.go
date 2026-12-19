@@ -180,7 +180,7 @@ func (m *Module) reminderCandidates(ctx context.Context) ([]remCand, error) {
 			COALESCE(i.invoice_amount, 0), i.currency, COALESCE(i.supplier_reference, ''),
 			t.remind_text, COALESCE(t.remind_lead_days, 0), COALESCE(t.remind_repeat_days, 0), COALESCE(t.remind_max_count, 0), t.remind_from
 		FROM procurement__invoice i JOIN procurement__invoice_type t ON t.company_code = i.company_code AND t.code = i.invoice_type
-		WHERE t.remind_text IS NOT NULL AND t.remind_text <> '' AND i.due_date IS NOT NULL AND i.due_date >= t.remind_from
+		WHERE t.remind_text IS NOT NULL AND t.remind_text <> '' AND COALESCE(t.offset_account, '') = '' AND i.due_date IS NOT NULL AND i.due_date >= t.remind_from
 		ORDER BY i.company_code, i.invoice_id`)
 	if err != nil || len(res.Rows) == 0 {
 		return nil, err

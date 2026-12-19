@@ -193,7 +193,13 @@ func (m *Module) postAction(ctx context.Context, req sdk.Request) (sdk.Response,
 			return sdk.Response{}, err
 		}
 	}
-	recon, err := m.supplierAccount(ctx, inv.CompanyCode, inv.Supplier, typ.SupplierRole)
+	var recon string
+	if typ.OffsetAccount != "" {
+		// seit 0.29.0: Kostennachweis – Gegenseite auf das Sachkonto der Rechnungsart (z. B. Privateinlage)
+		recon, err = m.glAccount(ctx, inv.CompanyCode, typ.OffsetAccount)
+	} else {
+		recon, err = m.supplierAccount(ctx, inv.CompanyCode, inv.Supplier, typ.SupplierRole)
+	}
 	if err != nil {
 		return sdk.Response{}, err
 	}

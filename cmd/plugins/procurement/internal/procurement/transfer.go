@@ -36,6 +36,9 @@ func (m *Module) transferAction(ctx context.Context, req sdk.Request) (sdk.Respo
 	if inv.Status == invoiceCancelled || inv.Status == invoiceDiscarded {
 		return sdk.Response{}, crud.Invalid("Rechnung %s ist %s – keine Überweisung", inv.ID, statusText(inv.Status))
 	}
+	if off := m.text(ctx, `SELECT COALESCE(offset_account, '') FROM procurement__invoice_type WHERE company_code = ? AND code = ?`, inv.CompanyCode, inv.Type); off != "" {
+		return sdk.Response{}, crud.Invalid("Rechnung %s ist ein Kostennachweis (Rechnungsart %s, Gegenkonto %s) – hier nicht zu überweisen", inv.ID, inv.Type, off)
+	}
 	// invoice_amount steht in der kleinsten Einheit der Währung (Cent)
 	minor := toInt(m.text(ctx, `SELECT invoice_amount FROM procurement__invoice WHERE company_code = ? AND invoice_id = ?`, inv.CompanyCode, inv.ID))
 	if minor <= 0 {

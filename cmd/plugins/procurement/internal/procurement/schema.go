@@ -42,6 +42,10 @@ table "procurement__invoice_type" {
     type    = boolean
     default = true
   }
+  # seit 0.29.0: Gegenkonto statt Kreditor (z. B. Privateinlage) – Kostennachweis, nicht zu begleichen
+  column "offset_account" {
+    type = text` + opt + `
+  }
   column "service_period_required" {
     type    = boolean
     default = false

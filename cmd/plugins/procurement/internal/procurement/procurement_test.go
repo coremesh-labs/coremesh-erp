@@ -920,3 +920,26 @@ func TestInvoiceCharges(t *testing.T) {
 		t.Fatal("zweimal weiterbelastet")
 	}
 }
+
+// TestOffsetAccount (0.29.0): Rechnungsart mit Gegenkonto (Kostennachweis, privat bezahlt) –
+// Gegenseite auf das Sachkonto statt auf den Kreditor, keine Überweisung.
+func TestOffsetAccount(t *testing.T) {
+	e := setup(t)
+	e.setupCompany()
+	e.h.accounts["1000|2180"] = ""
+	e.create("InvoiceType", map[string]any{"company_code": "1000", "code": "KN", "name": "Kostennachweis (privat bezahlt)", "document_type": "KR",
+		"credit_document_type": "KG", "supplier_role": "CREDITOR", "range_key": "ER", "offset_account": "2180"})
+	id := e.create(invoiceObject, map[string]any{"company_code": "1000", "invoice_type": "KN", "supplier_id": "HW1", "supplier_reference": "1363/2026",
+		"invoice_date": "2026-12-14", "object_type": "Building", "object_id": "LpzBrn1"})["invoice_id"].(string)
+	e.create(itemObject, map[string]any{"company_code": "1000", "invoice_id": id, "account_number": "6300", "amount": "51,40", "item_text": "Anlage V Brander Weg 1"})
+	e.must(invoiceObject, "post", map[string]any{"id": "1000|" + id})
+	lines := e.h.lines["D1"]
+	if len(lines) != 2 {
+		t.Fatalf("Zeilen: %v", lines)
+	}
+	if l := lines[1]; l["account_number"] != "2180" || l["shkzg"] != "H" || l["amount"] != "51.40" {
+		t.Fatalf("Gegenkonto statt Kreditor: %v", l)
+	}
+	_, err := e.call(invoiceObject, transferAction, map[string]any{"id": "1000|" + id})
+	expect(t, err, sdk.ErrInvalidArgument, "Kostennachweis nicht überweisen")
+}
