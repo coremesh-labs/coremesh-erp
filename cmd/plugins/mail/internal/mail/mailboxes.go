@@ -67,7 +67,7 @@ func (m *Module) mailbox() *crud.Entity {
 			{Key: "timeout_seconds", Label: "Zeitlimit je Schritt (Sekunden)", Help: "Leer = 60", Short: "Zeitlimit", Type: tNum, Group: "Zugang"},
 			{Key: "folders", Label: "Ordner", Help: "Durch Komma getrennt. INBOX = Posteingang, SENT = Gesendet (über die Kennzeichen des Servers), sonst der Ordnername.\nLeer = INBOX, SENT",
 				Short: "Ordner", Type: tText, Group: "Arbeitsfenster"},
-			{Key: "window_size", Label: "Offene Mails je Ordner", Help: "So viele offene Mails je Ordner stehen in der Liste: neueste zuerst, dann ältere.\nLeer = 100", Short: "Fenster", Type: tNum, Group: "Arbeitsfenster"},
+			{Key: "window_size", Label: "Offene Mails je Ordner", Help: "Bis zu so vielen offenen Mails je Ordner lädt der Abruf ältere Mails nach: neueste zuerst, dann ältere.\nNeu eingegangene Mails kommen immer in die Liste, auch wenn sie schon voll ist – Aufräumen ist nicht nötig, damit aktuelle Rechnungen ankommen.\nLeer = 100", Short: "Fenster", Type: tNum, Group: "Arbeitsfenster"},
 			{Key: "since_date", Label: "Mails ab", Help: "Ältere Mails bleiben unbeachtet; leer = alle", Short: "Ab", Type: tDate, Group: "Arbeitsfenster"},
 			{Key: "fill_minutes", Label: "Abrufen alle … Minuten", Help: "Leer = nur von Hand („Postfach abrufen“, „Aktualisieren“)", Short: "Takt", Type: tNum, Group: "Arbeitsfenster"},
 			{Key: "inline_limit_kb", Label: "Kleine Bilder bis … KB", Help: "Eingebettete Bilder bis zu dieser Größe (Logos u. Ä.) sind nicht vorausgewählt; Fotos von Zählerständen lassen sich trotzdem übernehmen.\nLeer = 20",

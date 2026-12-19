@@ -131,6 +131,26 @@ func TestFillWindowAndRelevance(t *testing.T) {
 	if len(w.srv.UIDs("INBOX")) != 6 {
 		t.Fatal("irrelevant darf im Postfach nichts ändern")
 	}
+	// Fenster wieder voll (4 offen) – neue Mails kommen trotzdem dazu, ältere nicht
+	if n := w.count("SELECT COUNT(*) FROM mail__seen WHERE folder = 'INBOX' AND decision = 'OPEN'"); n != 4 {
+		t.Fatalf("offen vor neuen Mails: %d", n)
+	}
+	now := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	w.srv.Add("INBOX", mailText("Mephisto <mephisto@example.org>", "faust@faust.example", "Rechnung Pakt", "Tue, 10 Nov 2026 09:00:00 +0100", "fällig"), now)
+	w.srv.Add("INBOX", mailText("Mephisto <mephisto@example.org>", "faust@faust.example", "Rechnung Hexenküche", "Tue, 10 Nov 2026 10:00:00 +0100", "fällig"), now.Add(time.Hour))
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if n := w.count("SELECT COUNT(*) FROM mail__seen WHERE subject LIKE 'Rechnung %' AND decision = 'OPEN'"); n != 2 {
+		t.Fatalf("neue Mails bei vollem Fenster: %d", n)
+	}
+	if n := w.count("SELECT COUNT(*) FROM mail__seen WHERE folder = 'INBOX' AND decision = 'OPEN'"); n != 6 {
+		t.Fatalf("offen nach neuen Mails: %d", n)
+	}
+	// über dem Fenster: entscheiden lädt nichts Älteres nach, solange mehr als 4 offen sind
+	w.must(messageObject, "irrelevant", map[string]any{"id": w.msgID("Rechnung Pakt")})
+	w.must(mailboxObject, "fill", map[string]any{"id": "2000|FAUST"})
+	if n := w.count("SELECT COUNT(*) FROM mail__seen WHERE folder = 'INBOX' AND decision = 'OPEN'"); n != 5 {
+		t.Fatalf("offen nach Entscheidung über dem Fenster: %d", n)
+	}
 	for _, c := range w.srv.Commands {
 		if strings.Contains(c, "walpurgis") {
 			t.Fatal("Passwort im Protokoll des Servers")
