@@ -152,7 +152,9 @@ func (m *Module) invoice() *crud.Entity {
 		Routes: map[string]module.HandlerFunc{"fromTemplate": m.fromTemplateAction, "contractDraft": m.contractDraftAction, "refineDraft": m.refineDraftAction,
 			// seit 0.30.0: Rechnung zum Vertrag gegen den Beleg (Workflow des Dokumentenmanagements)
 			"contractCompare": m.contractCompareAction, "contractAdjust": m.contractAdjustAction, "contractRefresh": m.contractRefreshAction,
-			"statedAmount": m.statedAmountAction},
+			"statedAmount": m.statedAmountAction,
+			// seit 0.31.0: Summenzeile der Maske (z. B. KI-Maske im Dokumenteneingang)
+			metamodel.TotalsAction: m.formTotalsAction},
 	}
 }
 
