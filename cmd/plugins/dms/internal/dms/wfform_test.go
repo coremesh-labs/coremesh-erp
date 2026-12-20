@@ -130,6 +130,10 @@ func TestFormStep(t *testing.T) {
 	if doc := e.must(docObject, "get", map[string]any{"id": id}); doc["partner_id"] != "BPNEW" || doc["wf_step"] != "30" {
 		t.Fatalf("Partner am Dokument: %v %v", doc["partner_id"], doc["wf_step"])
 	}
+	// seit 0.50.0: Werte der Maske als Variablen {var.form_<Gruppe>_<Feld>}
+	if v := e.m.varText(e.ctx, id, "form_partner_name1"); v != "Neue Muster GmbH" {
+		t.Fatalf("Werte der Maske: %q", v)
+	}
 
 	// nachträglich: Auswahl aus den Masken, Maske, Anlegen
 	resp, err := e.p.Handle(e.ctx, sdk.Request{Object: docObject, Action: "formState", Payload: map[string]any{"mode": "action", "action": "aiCreateLater", "id": id}})

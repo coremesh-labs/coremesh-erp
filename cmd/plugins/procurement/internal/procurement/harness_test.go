@@ -47,6 +47,10 @@ type testHost struct {
 	mails    map[string]string // Partner → E-Mail
 	// seit 0.18.0: offene Posten im Hauptbuch (Zahlungserinnerungen)
 	openItems []any
+	// seit 0.30.0: Konditionen und Positionen des Vertrags (nil = Standard), Aufrufe von adjust
+	condList  []any
+	positions []any
+	adjusts   []string
 }
 
 func (h *testHost) Log(context.Context, sdk.LogLevel, string, map[string]string) error { return nil }
@@ -151,6 +155,9 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		}
 		return sdk.Response{}, sdk.ErrNotFound
 	case "ContractCondition.list":
+		if h.condList != nil {
+			return sdk.Response{Payload: map[string]any{"items": h.condList}}, nil
+		}
 		return sdk.Response{Payload: map[string]any{"items": []any{
 			map[string]any{"contract_id": "RV-1", "condition_type": "EN", "account_number": "6350", "amount": "1.234,50", "valid_from": "2026-01-01", "valid_to": "9999-12-31"},
 			map[string]any{"contract_id": "RV-1", "condition_type": "EN", "account_number": "6350", "amount": "1.000,00", "valid_from": "2025-01-01", "valid_to": "2025-12-31"},
@@ -176,7 +183,18 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			return sdk.Response{}, fmt.Errorf("unimplemented: %s.%s", req.Object, req.Action)
 		}
 		return sdk.Response{Payload: map[string]any{"items": h.contractDeps}}, nil
+	case "ContractCondition.adjust":
+		d, _ := p["data"].(map[string]any)
+		h.adjusts = append(h.adjusts, fmt.Sprintf("%v %v %v", p["id"], d["adjust_from"], d["adjust_price"]))
+		if h.positions != nil {
+			h.positions[0].(map[string]any)["unit_price"] = d["adjust_price"]
+			h.positions[0].(map[string]any)["amount"] = d["adjust_price"]
+		}
+		return sdk.Response{Payload: map[string]any{"message": "angepasst"}}, nil
 	case "ContractCondition.positions":
+		if h.positions != nil {
+			return sdk.Response{Payload: map[string]any{"currency": "EUR", "items": h.positions, "dependents": h.rvDeps}}, nil
+		}
 		return sdk.Response{Payload: map[string]any{"currency": "EUR", "items": []any{
 			map[string]any{"condition_type": "EN", "name": "Entgelt", "account_number": "6350", "quantity": "1", "unit": "STK", "unit_price": "1234.5", "amount": "1234.50"},
 			map[string]any{"condition_type": "MA", "name": "Material", "note": "Material", "account_number": "6351", "quantity": "4", "unit": "STK", "unit_price": "5", "amount": "20.00"}},

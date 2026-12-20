@@ -492,7 +492,7 @@ func (m *Module) migrateFormat15(ctx context.Context) error {
 // (ERP 120 und 150), und nach 142 bzw. 150 übernimmt 155 die Ablage aus der Rechnung – wo
 // 155 frei ist und die Optionen noch auf 160 führen.
 func (m *Module) migrateFormat16(ctx context.Context) error {
-	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+	err := m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		res, err := m.db.Query(ctx, `SELECT 1 FROM dms__workflow WHERE code = ? AND format = 15`, erpWorkflow)
 		if err != nil {
 			return err
@@ -523,7 +523,49 @@ func (m *Module) migrateFormat16(ctx context.Context) error {
 				}
 			}
 		}
-		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 15`, wfFormat)
+		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = 16 WHERE format = 15`)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return m.migrateFormat17(ctx)
+}
+
+// migrateFormat17 (0.50.0): Im Workflow ERP nach „Rechnung mit KI anlegen“ (150) der
+// Betrag laut Beleg gegen den Vertrag (151–157, contractCheckSteps) – wo die Schritte
+// frei sind und 150 nach dem Anlegen noch auf 155 führt.
+func (m *Module) migrateFormat17(ctx context.Context) error {
+	return m.db.InTx(ctx, nil, func(ctx context.Context) error {
+		res, err := m.db.Query(ctx, `SELECT 1 FROM dms__workflow WHERE code = ? AND format = 16`, erpWorkflow)
+		if err != nil {
+			return err
+		}
+		if len(res.Rows) > 0 {
+			steps := contractCheckSteps("155")
+			var nums []any
+			marks := make([]string, 0, len(steps))
+			for _, st := range steps {
+				nums, marks = append(nums, st.step), append(marks, "?")
+			}
+			res, err := m.db.Query(ctx, `SELECT (SELECT COUNT(*) FROM dms__step WHERE workflow = ? AND step IN (`+strings.Join(marks, ", ")+`)),
+				(SELECT COUNT(*) FROM dms__step_option WHERE workflow = ? AND step = '150' AND outcome = ? AND next_step = '155'),
+				(SELECT COUNT(*) FROM dms__step WHERE workflow = ? AND step = '155')`,
+				append(append([]any{erpWorkflow}, nums...), erpWorkflow, oCreated, erpWorkflow)...)
+			if err != nil {
+				return err
+			}
+			if toInt(res.Rows[0][0]) == 0 && toInt(res.Rows[0][1]) == 1 && toInt(res.Rows[0][2]) == 1 {
+				if err := m.insertSteps(ctx, erpWorkflow, steps); err != nil {
+					return err
+				}
+				if _, err := m.db.Exec(ctx, `UPDATE dms__step_option SET next_step = ? WHERE workflow = ? AND step = '150' AND outcome = ?`,
+					contractCheckStep, erpWorkflow, oCreated); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = m.db.Exec(ctx, `UPDATE dms__workflow SET format = ? WHERE format = 16`, wfFormat)
 		return err
 	})
 }

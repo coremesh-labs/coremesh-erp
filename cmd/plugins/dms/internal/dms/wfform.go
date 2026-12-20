@@ -492,6 +492,7 @@ func (m *Module) aiCreateFrom(ctx context.Context, d *docRow, s *stepDef, ai *ai
 		return "", err
 	}
 	_ = m.setWfVar(ctx, d.ID, "ai."+s.Step, nil)
+	m.keepFormValues(ctx, d.ID, result)
 	note := m.objectLabel(ctx, d, object) + " " + cr.ID + " angelegt"
 	if key == "partner_id" {
 		note = "Geschäftspartner " + m.partnerName(ctx, cr.ID) + " (" + cr.ID + ") angelegt und am Dokument eingetragen"
@@ -809,4 +810,39 @@ func mergeRecord(pre, ai map[string]any, wins map[string]bool) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// keepFormValues (seit 0.50.0): Die Werte der angelegten Maske bleiben als Variablen
+// {var.form_<Gruppe>_<Feld>} (z. B. {var.form_invoice_invoice_amount}, der
+// Rechnungsbetrag laut Beleg) – das angelegte Objekt kann sie danach ändern
+// (Rechnungsbetrag folgt den Positionen aus dem Vertrag), spätere Schritte
+// vergleichen damit. Nur einfache Werte der Gruppen, keine Listen.
+func (m *Module) keepFormValues(ctx context.Context, docID string, result map[string]any) {
+	vars := m.wfVars(ctx, docID)
+	for k := range vars {
+		if strings.HasPrefix(k, "var.form_") {
+			delete(vars, k)
+		}
+	}
+	for group, g := range result {
+		fields, ok := g.(map[string]any)
+		if !ok {
+			continue
+		}
+		for f, v := range fields {
+			switch v.(type) {
+			case string, float64, int, int64, bool:
+				if t := strings.TrimSpace(fmt.Sprint(v)); t != "" {
+					vars["var.form_"+group+"_"+f] = t
+				}
+			}
+		}
+	}
+	b, err := json.Marshal(vars)
+	if err != nil {
+		return
+	}
+	if _, err := m.db.Exec(ctx, `UPDATE dms__document SET wf_vars = ? WHERE id = ?`, string(b), docID); err != nil {
+		m.log.WarnContext(ctx, "Werte der Maske nicht gespeichert", "doc", docID, "err", err.Error())
+	}
 }

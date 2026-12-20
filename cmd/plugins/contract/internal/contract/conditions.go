@@ -109,8 +109,15 @@ func (m *Module) condition() *crud.Entity {
 			crud.Field{Key: "guaranteed_until", Label: "Garantie bis", Help: "Z. B. Preisgarantie; Erinnerung nach den Erinnerungsregeln", Short: "Garantie bis",
 				Type: tDate, Listable: true},
 			crud.Field{Key: "note", Label: "Bemerkung", Type: tText},
+			// seit 0.64.0: „Anpassen ab …“
+			crud.Field{Key: "adjust_from", Label: "Ab", Help: "Die bisherige Zeitscheibe endet am Vortag, die neue beginnt an diesem Tag", Type: tDate, ActionOnly: true},
+			crud.Field{Key: "adjust_price", Label: "Neuer Einzelpreis", Help: "Bzw. Preis je Einheit der Bemessung; der Gesamtpreis rechnet sich neu", Type: tText, ActionOnly: true},
 		),
 		Access: &crud.Access{Object: "Contract", Records: true, CompanyCode: "company_code", Fields: []string{"contract_type"}},
+		Actions: []crud.Action{
+			{ActionConfig: metamodel.ActionConfig{Name: adjustAction, Label: "Anpassen ab …", Record: true, Fields: []string{"adjust_from", "adjust_price"}},
+				Handle: m.adjustConditionAction},
+		},
 		CheckRecord: func(ctx context.Context, action string, rec crud.Record) error {
 			return requireWrite(ctx, "Contract", action, crud.Str(rec["company_code"]))
 		},
