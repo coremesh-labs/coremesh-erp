@@ -289,7 +289,7 @@ func erpSteps() []wfStep {
 			o(wfOpt{oYes, cashFirstStep, "Fertig"}),
 	)
 	steps = append(steps, cashSteps("100", "130")...)
-	return append(steps,
+	return append(append(steps,
 		userStep("100", nameStep100, kSelect, qErpObject, "target", "ref", "if_set", ifSetSkip, "source_kind", srcCategory).
 			o(wfOpt{oSelected, "130", ""}, wfOpt{oSkipped, "130", lblNoObject}, wfOpt{oCreate, "110", lblNewObject}),
 		userStep("110", "Vertragsart wählen", kSelect, [3]string{"Welche Vertragsart hat der neue Vertrag?", "Which contract type does the new contract have?", "新合同属于哪种合同类型？"},
@@ -338,14 +338,58 @@ func erpSteps() []wfStep {
 				invoiceRefine,
 				wfMap{role: mapDefault, field: "invoice.company_code", value: "{company_code}"}, wfMap{role: mapDefault, field: "invoice.supplier_id", value: "{doc.partner_id}"},
 				wfMap{role: mapDefault, field: "items.company_code", value: "{company_code}"}).
-			o(wfOpt{oCreated, "155", ""}, wfOpt{oSkipped, "160", "Ohne Rechnung weiter"}),
+			o(wfOpt{oCreated, contractCheckStep, ""}, wfOpt{oSkipped, "160", "Ohne Rechnung weiter"}),
 		takeoverInvoiceStep(),
 		userStep("160", "Ablage wählen", kSelect, qAccount, "target", "file_account", "if_set", ifSetAsk, "source_kind", srcTree).o(wfOpt{oSelected, "170", ""}),
 		userStep("170", "Dokumentdatum", kInput, qDate, "target", "doc_date", "if_set", ifSetSkip, "input_type", inDate).o(wfOpt{oEntered, "180", ""}),
 		userStep("180", "Dokumentname bestätigen", kInput, [3]string{"Dokumentname bestätigen", "Confirm the document name", "确认文档名称"},
 			"target", "name_override", "input_type", inText, "default_value", "{name_proposal}").o(wfOpt{oEntered, "190", "Bestätigen"}),
 		progStep("190", "Ablegen", kAction, "action_object", docObject, "action_name", "file", "changes_data", true).o(wfOpt{oSuccess, "", ""}, wfOpt{oFailed, "180", ""}),
-	)
+	), contractCheckSteps("155")...)
+}
+
+// contractCheckStep: erster Schritt der Prüfung gegen den Vertrag (nach 150).
+const contractCheckStep = "151"
+
+// contractCheckSteps (0.50.0): Rechnung zum Vertrag mit Positionen aus dem Vertrag – der
+// Rechnungsbetrag laut Beleg (Maske, {var.form_invoice_invoice_amount}) gegen die
+// Positionen (151). Weicht er ab, hat sich meist der Vertrag geändert (z. B.
+// Beitragsanpassung): fragen (152), den Vertrag ab dem Dokumentdatum anpassen und die
+// Rechnung neu aus dem Vertrag (153); geht das nicht selbsttätig (mehrere Konditionen),
+// den Vertrag im Fenster anpassen (154) und die Positionen neu holen (156); sonst nur
+// den Betrag laut Beleg eintragen – die Differenz wird eine Position (157). Weiter mit next.
+func contractCheckSteps(next string) []wfStep {
+	inv := wfMap{role: mapParam, field: "invoice", value: "{ref.SupplierInvoice}"}
+	stated := wfMap{role: mapParam, field: "stated_amount", value: "{var.form_invoice_invoice_amount}"}
+	compared := []wfMap{{role: mapResult, field: "differs", target: "var:contract_differs"}, {role: mapResult, field: "text", target: "var:contract_diff"}}
+	return []wfStep{
+		progStep(contractCheckStep, "Betrag gegen Vertrag prüfen", kAction, "action_object", "SupplierInvoice", "action_name", "contractCompare").
+			c(wfCond{condApplies, "{var.contract_items}", opEq, "YES", "Positionen nicht aus dem Vertrag"},
+				wfCond{condApplies, "{ref.SupplierInvoice}", opNotEmpty, "", "keine Eingangsrechnung"},
+				wfCond{condApplies, "{var.form_invoice_invoice_amount}", opNotEmpty, "", "kein Rechnungsbetrag laut Beleg"}).
+			m(append([]wfMap{inv, stated, {role: mapParam, field: "tolerance", value: "0.00", desc: "erlaubte Abweichung"}}, compared...)...).
+			o(wfOpt{oSuccess, "152", ""}, wfOpt{oFailed, next, ""}, wfOpt{oSkipped, next, ""}),
+		userStep("152", "Vertrag anpassen?", kInput, [3]string{"Die Rechnung weicht vom Vertrag {refid.Contract} ab ({var.contract_diff}). Vertrag ab {doc.doc_date} an die Rechnung anpassen? Nein: nur der Betrag laut Beleg, die Differenz wird eine Position.",
+			"The invoice differs from contract {refid.Contract} ({var.contract_diff}). Adjust the contract from {doc.doc_date} to the invoice? No: only the amount per document, the difference becomes a line.",
+			"发票与合同 {refid.Contract} 不一致（{var.contract_diff}）。自 {doc.doc_date} 起按发票调整合同？否：仅采用凭证金额，差额作为一行。"},
+			"input_type", inYesNo, "open_object", "SupplierInvoice", "open_label", "Eingangsrechnung", "agent_confirm", true).
+			c(wfCond{condApplies, "{var.contract_differs}", opEq, "YES", "Betrag passt zum Vertrag"}).
+			o(wfOpt{oYes, "153", "Vertrag anpassen"}, wfOpt{oNo, "157", "Nur die Rechnung"}, wfOpt{oSkipped, next, ""}),
+		progStep("153", "Vertrag anpassen", kAction, "action_object", "SupplierInvoice", "action_name", "contractAdjust", "changes_data", true).
+			m(inv, stated, wfMap{role: mapParam, field: "valid_from", value: "{doc.doc_date}"}).
+			o(wfOpt{oSuccess, next, ""}, wfOpt{oFailed, "154", ""}),
+		userStep("154", "Vertrag selbst anpassen", kInput, [3]string{"Selbsttätig geht es nicht (siehe Verlauf). Konditionen des Vertrags {refid.Contract} ab {doc.doc_date} im neuen Fenster anpassen – fertig? Dann holt die Rechnung ihre Positionen neu.",
+			"Not possible automatically (see history). Adjust the conditions of contract {refid.Contract} from {doc.doc_date} in the new window – done? Then the invoice takes its lines again.",
+			"无法自动完成（见历史）。在新窗口中自 {doc.doc_date} 起调整合同 {refid.Contract} 的条件——完成了吗？之后发票重新获取行项目。"},
+			"input_type", inYesNo, "open_object", "Contract", "open_label", "Vertrag").
+			o(wfOpt{oYes, "156", "Fertig"}, wfOpt{oNo, "157", "Nur die Rechnung"}),
+		progStep("156", "Positionen neu aus dem Vertrag", kAction, "action_object", "SupplierInvoice", "action_name", "contractRefresh", "changes_data", true).
+			m(append([]wfMap{inv, stated, {role: mapParam, field: "date", value: "{doc.doc_date}"}, {role: mapParam, field: "tolerance", value: "0.00", desc: "erlaubte Abweichung"}}, compared...)...).
+			o(wfOpt{oSuccess, "152", ""}, wfOpt{oFailed, "154", ""}),
+		progStep("157", "Betrag laut Beleg eintragen", kAction, "action_object", "SupplierInvoice", "action_name", "statedAmount", "changes_data", true).
+			m(inv, stated).
+			o(wfOpt{oSuccess, next, ""}, wfOpt{oFailed, next, ""}),
+	}
 }
 
 // cashFirstStep: erster Schritt der Barauslage (vor „Kaufmännisches Objekt wählen“).

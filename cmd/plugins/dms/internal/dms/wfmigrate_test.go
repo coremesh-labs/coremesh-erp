@@ -428,7 +428,7 @@ func TestMigrateFormat14(t *testing.T) {
 		`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '100'`:                            qErpObject[0],
 		`SELECT label FROM dms__step_option WHERE workflow = 'ERP' AND step = '100' AND outcome = 'CREATE'`: lblNewObject,
 		`SELECT question FROM dms__step WHERE workflow = 'ERP' AND step = '120'`:                            "Eigene Frage?",
-		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 16`:                                             "0",
+		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 17`:                                             "0",
 	} {
 		if v := e.one(q); fmt.Sprint(v) != want {
 			t.Fatalf("%s: %v", q, v)
@@ -487,9 +487,47 @@ func TestMigrateFormat16(t *testing.T) {
 	}
 	for q, want := range map[string]string{
 		`SELECT GROUP_CONCAT(step || ' ' || value) FROM (SELECT * FROM dms__step_mapping WHERE workflow = 'ERP' AND role = 'REFINE' ORDER BY step)`: "120 SupplierInvoice.refineDraft,150 SupplierInvoice.refineDraft",
-		`SELECT GROUP_CONCAT(step || outcome) FROM (SELECT * FROM dms__step_option WHERE workflow = 'ERP' AND next_step = '155' ORDER BY step)`:     "142SELECTED,150CREATED",
-		`SELECT GROUP_CONCAT(outcome || next_step) FROM (SELECT * FROM dms__step_option WHERE workflow = 'ERP' AND step = '155' ORDER BY outcome)`:  "FAILED160,SUCCESS160",
-		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 16`:                                                                                     "0",
+		`SELECT GROUP_CONCAT(step || outcome) FROM (SELECT * FROM dms__step_option WHERE workflow = 'ERP' AND next_step = '155' AND step < '151' ORDER BY step)`: "142SELECTED",
+		`SELECT next_step FROM dms__step_option WHERE workflow = 'ERP' AND step = '150' AND outcome = 'CREATED'`:                                                "151", // Format 17
+		`SELECT GROUP_CONCAT(outcome || next_step) FROM (SELECT * FROM dms__step_option WHERE workflow = 'ERP' AND step = '155' ORDER BY outcome)`:              "FAILED160,SUCCESS160",
+		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 17`:                                                                                                 "0",
+	} {
+		if v := e.one(q); fmt.Sprint(v) != want {
+			t.Errorf("%s: %v", q, v)
+		}
+	}
+}
+
+// TestMigrateFormat17: nach 150 die Prüfung gegen den Vertrag (151–157) – nur wo frei
+// und 150 noch auf 155 führt; zweimal ohne Wirkung.
+func TestMigrateFormat17(t *testing.T) {
+	e := setup(t)
+	e.company()
+	for _, s := range []string{
+		`UPDATE dms__workflow SET format = 16`,
+		`DELETE FROM dms__step_option WHERE workflow = 'ERP' AND step IN ('151', '152', '153', '154', '156', '157')`,
+		`DELETE FROM dms__step_mapping WHERE workflow = 'ERP' AND step IN ('151', '152', '153', '154', '156', '157')`,
+		`DELETE FROM dms__step_condition WHERE workflow = 'ERP' AND step IN ('151', '152', '153', '154', '156', '157')`,
+		`DELETE FROM dms__step_param WHERE workflow = 'ERP' AND step IN ('151', '152', '153', '154', '156', '157')`,
+		`DELETE FROM dms__step_text WHERE workflow = 'ERP' AND step IN ('151', '152', '153', '154', '156', '157')`,
+		`DELETE FROM dms__step WHERE workflow = 'ERP' AND step IN ('151', '152', '153', '154', '156', '157')`,
+		`UPDATE dms__step_option SET next_step = '155' WHERE workflow = 'ERP' AND step = '150' AND outcome = 'CREATED'`,
+	} {
+		if _, err := e.h.db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := e.m.migrateWorkflows(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for q, want := range map[string]string{
+		`SELECT GROUP_CONCAT(step) FROM (SELECT step FROM dms__step WHERE workflow = 'ERP' AND step BETWEEN '151' AND '157' ORDER BY step)`:            "151,152,153,154,155,156,157",
+		`SELECT next_step FROM dms__step_option WHERE workflow = 'ERP' AND step = '150' AND outcome = 'CREATED'`:                                      "151",
+		`SELECT GROUP_CONCAT(outcome || next_step) FROM (SELECT * FROM dms__step_option WHERE workflow = 'ERP' AND step = '152' ORDER BY outcome)`:   "NO157,SKIPPED155,YES153",
+		`SELECT COUNT(*) FROM dms__step_mapping WHERE workflow = 'ERP' AND step = '151' AND role = 'RESULT'`:                                          "2",
+		`SELECT COUNT(*) FROM dms__workflow WHERE format <> 17`:                                                                                       "0",
 	} {
 		if v := e.one(q); fmt.Sprint(v) != want {
 			t.Errorf("%s: %v", q, v)

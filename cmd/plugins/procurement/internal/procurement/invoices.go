@@ -149,7 +149,10 @@ func (m *Module) invoice() *crud.Entity {
 				Fields: []string{"new_supplier_reference", "new_invoice_text", "new_customer_number", "new_project_number", "new_payment_reference", "change_reason"}}, Handle: m.correctReferenceAction},
 			{ActionConfig: metamodel.ActionConfig{Name: transferAction, Label: "Überweisung …", Record: true}, Handle: m.transferAction},
 		},
-		Routes: map[string]module.HandlerFunc{"fromTemplate": m.fromTemplateAction, "contractDraft": m.contractDraftAction, "refineDraft": m.refineDraftAction},
+		Routes: map[string]module.HandlerFunc{"fromTemplate": m.fromTemplateAction, "contractDraft": m.contractDraftAction, "refineDraft": m.refineDraftAction,
+			// seit 0.30.0: Rechnung zum Vertrag gegen den Beleg (Workflow des Dokumentenmanagements)
+			"contractCompare": m.contractCompareAction, "contractAdjust": m.contractAdjustAction, "contractRefresh": m.contractRefreshAction,
+			"statedAmount": m.statedAmountAction},
 	}
 }
 

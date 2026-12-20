@@ -362,16 +362,27 @@ func (m *Module) takeConditionsAction(ctx context.Context, req sdk.Request) (sdk
 	if inv.Status != invoiceOpen {
 		return sdk.Response{}, crud.Invalid("Rechnung %s ist %s und nicht mehr änderbar", inv.ID, statusText(inv.Status))
 	}
-	contract := firstNonEmpty(in.Data.Contract, m.text(ctx, `SELECT framework_contract FROM procurement__invoice WHERE company_code = ? AND invoice_id = ?`, inv.CompanyCode, inv.ID))
-	if contract == "" {
-		return sdk.Response{}, crud.Invalid("Bitte den Vertrag angeben")
-	}
-	head, items, err := m.contractDraft(ctx, inv.CompanyCode, contract, firstNonEmpty(in.Data.Date, inv.InvoiceDate))
+	contract := firstNonEmpty(in.Data.Contract, inv.Contract)
+	n, contract, err := m.replaceByContract(ctx, inv, contract, firstNonEmpty(in.Data.Date, inv.InvoiceDate))
 	if err != nil {
 		return sdk.Response{}, err
 	}
-	if len(items) == 0 {
-		return sdk.Response{}, crud.Invalid("Vertrag %s hat am %s keine gültigen Konditionen für eine Eingangsrechnung", strings.TrimPrefix(contract, inv.CompanyCode+"|"), firstNonEmpty(in.Data.Date, inv.InvoiceDate))
+	return sdk.Response{Payload: map[string]any{"id": in.ID,
+		"message": fmt.Sprintf("Rechnung %s: %d Positionen aus Vertrag %s übernommen – bitte Beträge prüfen", inv.ID, n, contract)}}, nil
+}
+
+// replaceByContract: Positionen der Rechnung durch die am Datum gültigen Konditionen des
+// Vertrags ersetzen (Vertrag, Objekt, Steuer an den Kopf, wenn dort leer) → Anzahl, Vertrag.
+func (m *Module) replaceByContract(ctx context.Context, inv *invoiceRow, contract, date string) (int, string, error) {
+	if contract == "" {
+		return 0, "", crud.Invalid("Bitte den Vertrag angeben")
+	}
+	head, items, err := m.contractDraft(ctx, inv.CompanyCode, contract, date)
+	if err != nil {
+		return 0, "", err
+	}
+	if head == nil || len(items) == 0 {
+		return 0, "", crud.Invalid("Vertrag %s hat am %s keine gültigen Konditionen für eine Eingangsrechnung", strings.TrimPrefix(contract, inv.CompanyCode+"|"), date)
 	}
 	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		deps := crud.Str(head["dependent_types"])
@@ -403,11 +414,7 @@ func (m *Module) takeConditionsAction(ctx context.Context, req sdk.Request) (sdk
 		}
 		return nil
 	})
-	if err != nil {
-		return sdk.Response{}, err
-	}
-	return sdk.Response{Payload: map[string]any{"id": in.ID,
-		"message": fmt.Sprintf("Rechnung %s: %d Positionen aus Vertrag %s übernommen – bitte Beträge prüfen", inv.ID, len(items), crud.Str(head["framework_contract"]))}}, nil
+	return len(items), crud.Str(head["framework_contract"]), err
 }
 
 // amountText: Betrag einer Kondition als Zahl mit Punkt (die Liste liefert ihn formatiert).
