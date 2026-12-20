@@ -269,12 +269,14 @@ func (m *Module) aiFormState(ctx context.Context, d *docRow, s *stepDef, st *met
 	var f struct {
 		Fields []metamodel.FieldDefinition `json:"fields"`
 		Values map[string]string           `json:"values"`
+		Totals *metamodel.FormTotals       `json:"totals"` // seit 0.51.0: Summenzeile (z. B. Positionen gegen Rechnungsbetrag)
 	}
 	if err := sdk.Decode(resp.Payload, &f); err != nil {
 		st.Message += " – " + err.Error()
 		return
 	}
 	st.Extra = f.Fields
+	st.Totals = f.Totals
 	ro := ai.Pending != nil
 	for k, v := range f.Values {
 		v := v
