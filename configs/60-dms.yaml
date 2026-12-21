@@ -6,10 +6,10 @@
 # z. B. env: { OPENAI_API_KEY: "…" } – nur in einer privaten Konfiguration.
 plugins:
   dms:
-    version: 0.51.0
+    version: 0.52.0
     databases:
       main: { access: write }        # Tabellen dms__* via DBSchema.Init
-    # Der Host vererbt seine Umgebung nicht: PATH für pdftotext, ocrmypdf, tesseract.
+    # Der Host vererbt seine Umgebung nicht: PATH für pdftotext, ocrmypdf, tesseract, qpdf.
     env:
       PATH: /usr/local/bin:/usr/bin:/bin
     settings:
@@ -18,4 +18,4 @@ plugins:
           # Programme, die die Texterkennung aufrufen darf (Parameter command,
           # fallback_command, image_command der Workflow-Schritte). Steht hier,
           # nicht in der Datenbank: Wer Workflows pflegt, startet nur diese.
-          allowed_programs: [pdftotext, ocrmypdf, tesseract]
+          allowed_programs: [pdftotext, ocrmypdf, tesseract, qpdf]

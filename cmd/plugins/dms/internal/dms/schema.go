@@ -1442,6 +1442,9 @@ var (
 			"content_types", "application/pdf", "result", "FILE", "sort_order", 40),
 		row("code", "PREPARE_IMAGE", "name", "Scan (Bild) aufbereiten: PDF/A mit Text-Ebene", "lines", "ocrmypdf --image-dpi 300 --output-type pdfa -l {lang} {in} {out}",
 			"content_types", "image/*", "result", "FILE", "sort_order", 50),
+		// seit 0.52.0: Aktion „Seiten behalten …“ ({pages} aus der Aktion, z. B. 1-12)
+		row("code", pagesCommand, "name", "Seiten behalten (qpdf)", "lines", "qpdf {in} --pages {in} {pages} -- {out}",
+			"content_types", "application/pdf", "result", "FILE", "sort_order", 60),
 	}
 	seedDocTypes = []map[string]any{
 		row("code", "CONTRACT", "name", "Vertrag", "short", "VT", "category", "CONTRACT", "ref_kind", "CONTRACT", "retention", "FOREVER", "sort_order", 10),

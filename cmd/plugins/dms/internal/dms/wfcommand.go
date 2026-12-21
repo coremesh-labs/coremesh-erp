@@ -211,7 +211,7 @@ func (m *Module) runCatalogCommand(ctx context.Context, d *docRow, c *commandDef
 	if err != nil {
 		return "", "", err
 	}
-	text, file, note, err := m.runOnFile(ctx, d.ID, d.FileName, content, c, wantLangs)
+	text, file, note, err := m.runOnFile(ctx, d.ID, d.FileName, content, c, wantLangs, nil)
 	if err != nil {
 		return "", note, err
 	}
@@ -230,7 +230,7 @@ func (m *Module) runCatalogCommand(ctx context.Context, d *docRow, c *commandDef
 
 // runOnFile führt den Befehl auf einen Inhalt aus (eigenes Arbeitsverzeichnis) und liefert
 // Ausgabe, geschriebene Datei {out} und einen Hinweis; noteKey: Merker für den Hinweis.
-func (m *Module) runOnFile(ctx context.Context, noteKey, fileName string, content []byte, c *commandDef, wantLangs string) (text string, file []byte, note string, err error) {
+func (m *Module) runOnFile(ctx context.Context, noteKey, fileName string, content []byte, c *commandDef, wantLangs string, extra map[string]string) (text string, file []byte, note string, err error) {
 	dir, err := os.MkdirTemp("", "dms-cmd-*")
 	if err != nil {
 		return "", nil, "", err
@@ -245,7 +245,11 @@ func (m *Module) runOnFile(ctx context.Context, noteKey, fileName string, conten
 	if strings.Contains(c.Lines, "{lang}") {
 		langs = m.usableLangs(ctx, noteKey, firstOf(wantLangs, "deu+eng"))
 	}
-	text, err = m.runCommands(ctx, c.Lines, map[string]string{"{in}": in, "{work}": dir, "{lang}": langs, "{out}": out})
+	vars := map[string]string{"{in}": in, "{work}": dir, "{lang}": langs, "{out}": out}
+	for k, v := range extra {
+		vars[k] = v
+	}
+	text, err = m.runCommands(ctx, c.Lines, vars)
 	if n := m.takeLangNote(noteKey); n != "" {
 		note = " (" + n + ")"
 	}
@@ -299,7 +303,7 @@ func (m *Module) readTextAction(ctx context.Context, req sdk.Request) (sdk.Respo
 	}
 	msg := "Kein Befehl mit Ergebnis Text passt zu " + in.ContentType
 	for _, c := range cmds {
-		text, _, note, err := m.runOnFile(ctx, "readText:"+crud.NewID(), in.FileName, content, c, "")
+		text, _, note, err := m.runOnFile(ctx, "readText:"+crud.NewID(), in.FileName, content, c, "", nil)
 		if err != nil {
 			msg = err.Error()
 			continue
@@ -393,7 +397,7 @@ func lookProgram(name string) (string, error) {
 }
 
 // defaultPrograms: erlaubte Programme, wenn die Einstellung allowed_programs fehlt.
-var defaultPrograms = []string{"pdftotext", "ocrmypdf", "tesseract"}
+var defaultPrograms = []string{"pdftotext", "ocrmypdf", "tesseract", "qpdf"}
 
 // pseudoRead: liest die Datei als Text (ohne Programm); pseudoMail: liest eine Mail
 // (.eml) – Absender, Empfänger, Datum, Betreff und Text, auch weitergeleitete Mails.

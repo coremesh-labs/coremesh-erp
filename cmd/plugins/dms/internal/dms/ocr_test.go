@@ -403,3 +403,32 @@ func TestReadText(t *testing.T) {
 		t.Errorf("Dokumente angelegt: %d", n)
 	}
 }
+
+// TestKeepPages: „Seiten behalten …“ kürzt die Datei im Eingang über den Befehl
+// PDF_PAGES, liest den Text neu und steht nach der Ablage nicht mehr bereit.
+func TestKeepPages(t *testing.T) {
+	e := setup(t)
+	e.company()
+	e.create(inboxObject, map[string]any{"company_code": "2000", "code": "post", "name": "Post", "path": e.in + "/post", "workflow": "STANDARD"})
+	e.run.text, e.run.ocrText = "Brief vom 11.12.2026 mit mitgescannten Seiten", "Brief vom 11.12.2026 nur Seiten 1 bis 12"
+	up := e.must(inboxObject, "upload", map[string]any{"id": "2000|POST", "data": map[string]any{
+		"file": base64.StdEncoding.EncodeToString(pdf("Bündel")), "file_name": "buendel.pdf"}})
+	id := up["id"]
+	_, err := e.call(docObject, "keepPages", map[string]any{"id": id, "data": map[string]any{"keep_pages": "Seite eins"}})
+	expect(t, err, sdk.ErrInvalidArgument, "1-12")
+	e.run.calls = nil
+	res := e.must(docObject, "keepPages", map[string]any{"id": id, "data": map[string]any{"keep_pages": " 1 – 12 "}})
+	if len(e.run.calls) == 0 || !strings.Contains(e.run.calls[0], "qpdf") || !strings.Contains(e.run.calls[0], " 1-12 -- ") {
+		t.Fatalf("Aufruf: %q", e.run.calls)
+	}
+	doc := e.must(docObject, "get", map[string]any{"id": id})
+	c := e.must(docObject, "content", map[string]any{"id": id})
+	b, _ := base64.StdEncoding.DecodeString(c["content"].(string))
+	if !bytes.HasPrefix(b, []byte("%PDF-OCR pages 1-12")) || doc["sha256"] == doc["source_sha256"] ||
+		!strings.Contains(fmt.Sprint(res["message"]), "Seiten 1-12 behalten") || !strings.Contains(doc["wf_log"].(string), "Seiten 1-12 behalten") {
+		t.Fatalf("gekürzt: %v %v", res, doc)
+	}
+	if n := e.one(`SELECT COUNT(*) FROM dms__document_text WHERE document_id = ? AND text LIKE '%Seiten 1 bis 12%'`, id); n != int64(1) {
+		t.Fatalf("Text nicht neu: %d", n)
+	}
+}
