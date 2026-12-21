@@ -10,7 +10,7 @@ import (
 	"github.com/coremesh-labs/coremesh-erp/cmd/plugins/dms/internal/dms"
 )
 
-const version = "0.51.0"
+const version = "0.52.0"
 
 func main() {
 	plugin.Main(module.NewPlugin(

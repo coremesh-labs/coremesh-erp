@@ -142,6 +142,7 @@ func (m *Module) document() *crud.Entity {
 			{Key: "ref_key", Label: "Bezug: Schlüssel", Help: "Z. B. GS-2026-0009, ROBro1", Type: tText, ActionOnly: true, Required: true},
 			{Key: "handover_inbox", Label: "Eingangsverzeichnis", Help: "Z. B. Scan statt Original-PDF", Type: tText, ActionOnly: true, Required: true,
 				Lookup: &metamodel.Lookup{Object: inboxObject, ValueField: "code", LabelFields: []string{"name"}}},
+			{Key: "keep_pages", Label: "Seiten", Help: "Diese Seiten bleiben im Dokument, die übrigen fallen weg, z. B. 1-12 oder 1-3,5. Zum Beispiel, wenn versehentlich weitere Belege mitgescannt wurden.", Type: tText, ActionOnly: true, Required: true},
 			{Key: "forward_target", Label: "Weiterleitungsziel", Type: tText, ActionOnly: true, Required: true,
 				Lookup: &metamodel.Lookup{Object: forwardObject, ValueField: "code", LabelFields: []string{"name"}}},
 			{Key: "rename_name", Label: "Neuer Name", Help: "Leer = nach Muster aus Ablage, Bezügen und Kopf", Type: tText, ActionOnly: true, Wide: true},
@@ -189,6 +190,8 @@ func (m *Module) document() *crud.Entity {
 				Fields: []string{"ref_object", "ref_key"}}, Handle: m.addRefAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "recognize", Label: "Text erkennen", Record: true,
 				Confirm: "Text des Dokuments erkennen (pdftotext, sonst Texterkennung)?"}, Handle: m.recognizeAction},
+			{ActionConfig: metamodel.ActionConfig{Name: "keepPages", Label: "Seiten behalten …", Record: true, Fields: []string{"keep_pages"},
+				Confirm: "Nur diese Seiten behalten? Die übrigen Seiten fallen aus der Datei; das Original bleibt bis zur Ablage aufgehoben."}, Handle: m.keepPagesAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "handover", Label: "An Eingang übergeben …", Record: true,
 				Fields: []string{"handover_inbox"}}, Handle: m.handoverAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "restart", Label: "Workflow neu starten …", Record: true,
@@ -329,7 +332,7 @@ func (m *Module) decorateDocument(ctx context.Context, rec crud.Record) error {
 //	abgelegt:  Bezug, Text erkennen, Objekt mit KI anlegen, Ablageort korrigieren, Herausgeben, Datum berichtigen; Löschen erst nach Ablauf der Frist
 //	verworfen, weitergeleitet: nur Wieder aufnehmen
 func unavailableActions(status, wfStatus, retainUntil, today string) []any {
-	inbox := []string{"prepare", "continue", "back", "startOver", "file", "handover", "restart", "discard", "forward"}
+	inbox := []string{"prepare", "continue", "back", "startOver", "file", "keepPages", "handover", "restart", "discard", "forward"}
 	var out []any
 	add := func(names ...string) {
 		for _, n := range names {

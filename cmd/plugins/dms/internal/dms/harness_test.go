@@ -450,6 +450,10 @@ func (f *fakeRunner) Run(_ context.Context, name string, args ...string) ([]byte
 		if len(args) == 1 && args[0] == "--list-langs" {
 			return []byte(firstOf(f.langs, "List of available languages in \"/usr/share/tesseract-ocr/5/tessdata/\" (3):\nchi_sim\neng\nosd\n")), nil
 		}
+	case "qpdf":
+		// qpdf {in} --pages {in} <Seiten> -- {out}: Datei mit Seitenangabe schreiben
+		b, _ := os.ReadFile(args[0])
+		return nil, os.WriteFile(args[len(args)-1], append([]byte("%PDF-OCR pages "+args[3]+"\n"), b...), 0o600)
 	case "ocrmypdf":
 		// ocrmypdf … {in} {out}: aufbereitete Datei schreiben
 		in, out := args[len(args)-2], args[len(args)-1]
