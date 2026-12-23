@@ -25,6 +25,9 @@ var dashboardTexts = map[string]string{
 	Name + ".dashboard.outgoing":   "Postausgang",
 	Name + ".dashboard.drafts":     "Entwürfe",
 	Name + ".dashboard.sum_drafts": "Entwürfe im Postausgang",
+	Name + ".dashboard.shipments":  "Briefsendungen",
+	Name + ".dashboard.ship_due":   "Status bei der Post abfragen",
+	Name + ".dashboard.ship_risk":  "Frist in Gefahr (nicht zugestellt)",
 }
 
 var dashboardSpec = dashkit.Spec{Module: Name, Texts: dashboardTexts, Object: messageObject, AccessObject: mailboxObject, GroupParam: "mailbox", Icon: "icon-inbox",
@@ -92,5 +95,28 @@ func (m *Module) dashboardAction(ctx context.Context, _ sdk.Request) (sdk.Respon
 	out.Tiles = append(out.Tiles, metamodel.DashboardTile{Key: "outgoing", Title: title, TitleKey: titleKey, Icon: "icon-send", Object: outgoingObject,
 		Figures: []metamodel.DashboardFigure{dashboardSpec.NewFigure("drafts", drafts, metamodel.ToneInfo, outgoingObject, q)}})
 	out.Summary = append(out.Summary, dashboardSpec.NewFigure("sum_drafts", drafts, metamodel.ToneInfo, outgoingObject, q))
+	// Briefsendungen (seit 0.25.0): fällige Statusabfragen, Fristen in Gefahr
+	due, risk, err := m.shipmentFigures(ctx)
+	if err != nil {
+		return sdk.Response{}, err
+	}
+	var nDue, nRisk int64
+	for cc, n := range due {
+		if acc.Read(mailboxObject, cc) {
+			nDue += n
+			nRisk += risk[cc]
+		}
+	}
+	qDue, qRisk := map[string]string{"check_due": "due"}, map[string]string{"check_due": "risk"}
+	st, stKey := dashboardSpec.Label("shipments")
+	out.Tiles = append(out.Tiles, metamodel.DashboardTile{Key: "shipments", Title: st, TitleKey: stKey, Icon: "icon-mail", Object: shipmentObject,
+		Figures: []metamodel.DashboardFigure{dashboardSpec.NewFigure("ship_due", nDue, metamodel.ToneAttention, shipmentObject, qDue),
+			dashboardSpec.NewFigure("ship_risk", nRisk, metamodel.ToneDanger, shipmentObject, qRisk)}})
+	if nDue > 0 {
+		out.Summary = append(out.Summary, dashboardSpec.NewFigure("ship_due", nDue, metamodel.ToneAttention, shipmentObject, qDue))
+	}
+	if nRisk > 0 {
+		out.Summary = append(out.Summary, dashboardSpec.NewFigure("ship_risk", nRisk, metamodel.ToneDanger, shipmentObject, qRisk))
+	}
 	return sdk.Response{Payload: out}, nil
 }
