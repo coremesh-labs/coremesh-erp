@@ -89,7 +89,7 @@ var (
 // New erzeugt das Modul.
 func New() *Module {
 	m := &Module{now: time.Now, dial: mailbox.Dial, smtp: sendSMTP, fillAt: map[string]time.Time{}, http: &http.Client{Timeout: 30 * time.Second}, tokens: map[string]token{}}
-	m.set = crud.NewSet(m.mailbox(), m.message(), m.notice(), m.outgoing(), m.part(), m.seen(), m.rule(), m.snippet(), m.target(), m.handling(), m.fileRule())
+	m.set = crud.NewSet(m.mailbox(), m.message(), m.notice(), m.outgoing(), m.part(), m.seen(), m.rule(), m.snippet(), m.target(), m.handling(), m.fileRule(), m.shipment(), m.shipmentKind())
 	return m
 }
 
@@ -105,7 +105,7 @@ func (m *Module) Descriptor() module.Descriptor {
 func (m *Module) RegisterRoutes(r *module.Router) {
 	// Navigation (seit 2026-12): Positionen (Unter-Tabellen) unten, nicht als Einstieg
 	r.Menu(metamodel.MenuPosition, "MailPart", "MailSeen")
-	r.Menu(metamodel.MenuSettings, "MailRule", "MailHandling", "MailFileRule")
+	r.Menu(metamodel.MenuSettings, "MailRule", "MailHandling", "MailFileRule", shipKindObject)
 	m.set.Register(r, "Posteingang")
 	r.Object(dashboardObject).Handle("status", m.dashboardAction)
 	r.Dashboard(dashboardObject, "status")

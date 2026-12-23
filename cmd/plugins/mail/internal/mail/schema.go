@@ -316,4 +316,27 @@ table "mail__target" {
   }` + flag("is_active", true) + `
   primary_key { columns = [column.code] }
 }
+
+# seit 0.25.0: Briefsendungen (Einschreiben) und Katalog der Versandarten.
+table "mail__shipment_kind" {
+  schema = schema.main
+  column "code" { type = text }
+  column "name" { type = text }` + flag("track", false) + optNum("first_days", "every_days", "warn_days") + optional("track_url", "status_doc_type", "proof_doc_type", "changed_at", "changed_by") + `
+  column "sort_order" {
+    type    = bigint
+    default = 0
+  }` + flag("is_active", true) + `
+  primary_key { columns = [column.code] }
+}
+
+table "mail__shipment" {
+  schema = schema.main
+  column "company_code" { type = text }
+  column "ship_id"      { type = text }
+  column "kind"         { type = text }
+  column "status"       { type = text }
+  column "posted_on"    { type = text }` + optional("tracking_no", "partner_id", "subject", "contract_id", "process_id", "doc_id", "deadline", "deadline_text", "risk_from",
+	"next_check", "last_check", "delivered_on", "proof_docs", "note", "created_at", "created_by", "changed_at", "changed_by") + `
+  primary_key { columns = [column.company_code, column.ship_id] }
+}
 `
