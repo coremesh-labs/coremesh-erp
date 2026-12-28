@@ -114,6 +114,10 @@ func (m *Module) contract() *crud.Entity {
 			{Key: "inv_reference", Label: "Rechnungsnummer des Lieferanten", Type: tText, ActionOnly: true, Required: true},
 			{Key: "inv_date", Label: "Rechnungsdatum", Type: tDate, ActionOnly: true},
 			{Key: "inv_amount", Label: "Rechnungsbetrag laut Beleg, brutto", Help: "Leer = Summe der Positionen", Type: tText, ActionOnly: true},
+			{Key: "inv_service_from", Label: "Leistung von", Help: "Die Vorlagen gelten zu diesem Tag (leer = Rechnungsdatum) – z. B. Beitragsrechnung im Dezember für das Folgejahr", Type: tDate, ActionOnly: true},
+			{Key: "inv_service_to", Label: "Leistung bis", Type: tDate, ActionOnly: true},
+			{Key: "inv_posting_date", Label: "Buchungsdatum", Help: "Leer = Rechnungsdatum; das Jahr bestimmt die Rechnungsnummer", Type: tDate, ActionOnly: true},
+			{Key: "inv_payment_ref", Label: "Zahlungsnummer laut Rechnung", Help: "Z. B. Referenznummer einer Versicherung; steht vorn im Verwendungszweck", Type: tText, ActionOnly: true},
 			{Key: "target_contract_id", Label: "Zielvertrag", Help: "Leer = diesen Vertrag fortschreiben", Type: tText, ActionOnly: true, Lookup: contractLookup},
 			{Key: "new_contract_type", Label: "Neue Vertragsart", Type: tText, ActionOnly: true, Required: true, Lookup: catalogLookup("ContractType")},
 			// nur im Formular „Vertragspartner wechseln …“ (seit 0.38.0)
@@ -194,7 +198,7 @@ func (m *Module) contract() *crud.Entity {
 			{ActionConfig: metamodel.ActionConfig{Name: "post", Label: "Buchen …", Record: true, Fields: []string{"post_until"}, FormState: true},
 				Handle: m.postAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "invoiceFromTemplate", Label: "Eingangsrechnung erfassen …", Record: true, FormState: true,
-				Fields:   []string{"inv_template", "inv_reference", "inv_date", "inv_amount"},
+				Fields:   []string{"inv_date", "inv_service_from", "inv_service_to", "inv_template", "inv_reference", "inv_payment_ref", "inv_posting_date", "inv_amount"},
 				Requires: []string{"SupplierInvoice"}}, Handle: m.invoiceFromTemplateAction}, // seit 0.60.1: ohne Beschaffung ausgeblendet
 			{ActionConfig: metamodel.ActionConfig{Name: postInvoiceName, Label: "Rechnung buchen …", Record: true, FormState: true,
 				Fields: []string{"ci_partner", "ci_document", "ci_date", "ci_reference", "ci_amount", "ci_account", "ci_text"},
