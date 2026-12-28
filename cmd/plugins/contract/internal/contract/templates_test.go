@@ -18,15 +18,17 @@ func TestInvoiceFromTemplate(t *testing.T) {
 	e.create("ContractCondition", map[string]any{"company_code": "1000", "contract_id": id, "condition_type": "RT",
 		"calc_method": "FIXED", "amount": "120,00", "frequency": "MONTHLY", "payment_mode": "IN_ADVANCE", "valid_from": "2026-01-01",
 		"note": "Wartung"})
-	ts, err := e.m.templates(e.ctx, "1000", id)
-	if err != nil || len(ts) != 1 || ts[0].Value != "RT" {
+	ts, err := e.m.templates(e.ctx, "1000", id, "")
+	if err != nil || len(ts) != 1 || ts[0].Value != "RT||1|2026-01-01" {
 		t.Fatalf("Vorlagen: %v %+v", err, ts)
 	}
 	key := "1000|" + id
 	_, err = e.call("Contract", "invoiceFromTemplate", map[string]any{"id": key, "data": map[string]any{"inv_template": "XX", "inv_reference": "R1"}})
 	expect(t, err, sdk.ErrInvalidArgument, "unbekannte Vorlage")
-	e.must("Contract", "invoiceFromTemplate", map[string]any{"id": key, "data": map[string]any{"inv_template": "RT", "inv_reference": " R-77 ", "inv_date": "2026-03-02"}})
-	if f := e.h.fromTemplate; f["template"] != "RT" || f["supplier_reference"] != "R-77" || f["contract_id"] != id {
+	e.must("Contract", "invoiceFromTemplate", map[string]any{"id": key, "data": map[string]any{"inv_template": "RT||1|2026-01-01", "inv_reference": " R-77 ", "inv_date": "2026-03-02",
+		"inv_payment_ref": " 1600003850341 ", "inv_posting_date": "2027-01-01", "inv_service_from": "2026-03-01", "inv_service_to": "2026-03-31"}})
+	if f := e.h.fromTemplate; f["template"] != "RT||1|2026-01-01" || f["supplier_reference"] != "R-77" || f["contract_id"] != id ||
+		f["payment_reference"] != "1600003850341" || f["posting_date"] != "2027-01-01" || f["service_from"] != "2026-03-01" || f["service_to"] != "2026-03-31" {
 		t.Fatalf("fromTemplate: %v", f)
 	}
 }
@@ -54,7 +56,7 @@ func TestBillingMode(t *testing.T) {
 	if err := cond(id, "EN"); err != nil {
 		t.Fatal(err)
 	}
-	if ts, _ := e.m.templates(e.ctx, "1000", id); len(ts) != 0 {
+	if ts, _ := e.m.templates(e.ctx, "1000", id, ""); len(ts) != 0 {
 		t.Fatalf("Sollstellung ohne Vorlagen: %+v", ts)
 	}
 	setMode := func(mode string) error {
@@ -71,7 +73,7 @@ func TestBillingMode(t *testing.T) {
 	if err := cond(id, "MA"); err != nil {
 		t.Fatal(err)
 	}
-	ts, _ := e.m.templates(e.ctx, "1000", id)
+	ts, _ := e.m.templates(e.ctx, "1000", id, "")
 	if len(ts) != 2 {
 		t.Fatalf("Vorlagen: %+v", ts)
 	}
@@ -79,9 +81,9 @@ func TestBillingMode(t *testing.T) {
 	if got["is_template"] != true {
 		t.Fatalf("Kondition bei Eingangsrechnung: %v", got)
 	}
-	e.must("Contract", "invoiceFromTemplate", map[string]any{"id": "1000|" + id, "data": map[string]any{"inv_template": "EN,MA", "inv_reference": "26/199",
+	e.must("Contract", "invoiceFromTemplate", map[string]any{"id": "1000|" + id, "data": map[string]any{"inv_template": "EN||1|2026-01-01,MA||1|2026-01-01", "inv_reference": "26/199",
 		"inv_amount": "238,01"}})
-	if f := e.h.fromTemplate; f["template"] != "EN,MA" || f["amount"] != "238,01" {
+	if f := e.h.fromTemplate; f["template"] != "EN||1|2026-01-01,MA||1|2026-01-01" || f["amount"] != "238,01" {
 		t.Fatalf("fromTemplate: %v", f)
 	}
 	// beides: nur die Rechnungsposition ist Vorlage; zurück auf Sollstellung geht dann nicht
@@ -91,7 +93,7 @@ func TestBillingMode(t *testing.T) {
 	if err := cond(id, "RW", "condition_kind", "RP"); err != nil {
 		t.Fatal(err)
 	}
-	if ts, _ := e.m.templates(e.ctx, "1000", id); len(ts) != 1 || ts[0].Value != "RW" {
+	if ts, _ := e.m.templates(e.ctx, "1000", id, ""); len(ts) != 1 || ts[0].Value != "RW||1|2026-01-01" {
 		t.Fatalf("beides: %+v", ts)
 	}
 	expect(t, setMode(billPosting), sdk.ErrInvalidArgument, "Sollstellung mit Rechnungspositionen")
@@ -200,8 +202,22 @@ func TestConditionPosition(t *testing.T) {
 	if _, err := e.call("ContractType", "update", map[string]any{"id": "1000|DL", "data": map[string]any{"billing_mode": billInvoice}}); err != nil {
 		t.Fatal(err)
 	}
-	ts, _ := e.m.templates(e.ctx, "1000", id)
-	if len(ts) != 2 || ts[0].Value != "EN" || ts[1].Value != "EN||2" {
+	ts, _ := e.m.templates(e.ctx, "1000", id, "")
+	if len(ts) != 2 || ts[0].Value != "EN||1|2026-07-01" || ts[1].Value != "EN||2|2026-01-01" {
 		t.Fatalf("Vorlagen: %+v", ts)
 	}
+	// zum Leistungsbeginn: die damals gültige Zeitscheibe (z. B. Rechnung im Voraus)
+	ts, _ = e.m.templates(e.ctx, "1000", id, "2026-03-01")
+	if len(ts) != 2 || ts[0].Value != "EN||1|2026-01-01" || ts[1].Value != "EN||2|2026-01-01" {
+		t.Fatalf("Vorlagen am 01.03.: %+v", ts)
+	}
+	key := "1000|" + id
+	e.must("Contract", "invoiceFromTemplate", map[string]any{"id": key, "data": map[string]any{"inv_template": "EN||1|2026-01-01",
+		"inv_reference": "R-1", "inv_date": "2025-12-18", "inv_service_from": "2026-03-01"}})
+	if f := e.h.fromTemplate; f["template"] != "EN||1|2026-01-01" {
+		t.Fatalf("fromTemplate: %v", f)
+	}
+	_, err = e.call("Contract", "invoiceFromTemplate", map[string]any{"id": key, "data": map[string]any{"inv_template": "EN||1|2026-01-01",
+		"inv_reference": "R-2", "inv_date": "2026-08-01"}})
+	expect(t, err, sdk.ErrInvalidArgument, "Zeitscheibe gilt am Rechnungsdatum nicht mehr")
 }

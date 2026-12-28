@@ -943,3 +943,23 @@ func TestOffsetAccount(t *testing.T) {
 	_, err := e.call(invoiceObject, transferAction, map[string]any{"id": "1000|" + id})
 	expect(t, err, sdk.ErrInvalidArgument, "Kostennachweis nicht überweisen")
 }
+
+// TestTemplateTimeSlice: Vorlage mit Zeitscheibe (Beitragsrechnung im Dezember für das
+// Folgejahr) – Betrag des Folgejahrs, Buchungsdatum, Zahlungsnummer und Leistungszeitraum.
+func TestTemplateTimeSlice(t *testing.T) {
+	e := setup(t)
+	e.setupCompany()
+	r := e.must(invoiceObject, "fromTemplate", map[string]any{"company_code": "1000", "contract_id": "RV-1", "template": "RT||1|2027-01-01",
+		"supplier_reference": "1600003850341", "invoice_date": "2026-12-18", "posting_date": "2027-01-01", "payment_reference": " 79.921.213,5,00001 ",
+		"service_from": "2027-01-01", "service_to": "2027-12-31"})
+	id := r["invoice_id"].(string)
+	inv := e.must(invoiceObject, "get", map[string]any{"id": "1000|" + id})
+	if inv["posting_date"] != "2027-01-01" || inv["invoice_date"] != "2026-12-18" || inv["payment_reference"] != "79.921.213,5,00001" {
+		t.Fatalf("Kopf: %v", inv)
+	}
+	l := e.must(itemObject, "list", map[string]any{"query": map[string]any{"company_code": "1000", "invoice_id": id}})["items"].([]any)
+	it := l[0].(map[string]any)
+	if it["amount"] != "160.00" || it["item_text"] != "Reparatur 2027" || it["service_from"] != "2027-01-01" || it["service_to"] != "2027-12-31" {
+		t.Fatalf("Position: %v", it)
+	}
+}

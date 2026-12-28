@@ -18,14 +18,21 @@ import (
 // Rechnung entsteht offen (nicht gebucht) und netto: Lieferant = Partner des Vertrags,
 // je Vorlage eine Position, die Umsatzsteuer als nachgelagerte Position (eigene Zeile).
 // Ein Rechnungsbetrag laut Beleg gleicht Rundungsdifferenzen in der Steuerzeile aus.
+// Seit 0.32.0: Die Vorlage kann ihre Zeitscheibe mitbringen (…|Position|Gültig ab) –
+// eine Beitragsrechnung vom Dezember für das Folgejahr nimmt so die Kondition des
+// Folgejahrs. Buchungsdatum, Zahlungsnummer und Leistungszeitraum gehen mit.
 
 type templateRequest struct {
 	CompanyCode string `json:"company_code"`
 	Contract    string `json:"contract_id"`
-	Template    string `json:"template"` // Gegenstand[|Objekt] der Vorlage; mehrere durch Komma getrennt
+	Template    string `json:"template"` // Gegenstand[|Objekt[|Position[|Gültig ab]]] der Vorlage; mehrere durch Komma getrennt
 	Reference   string `json:"supplier_reference"`
 	Date        string `json:"invoice_date"`
-	Amount      string `json:"amount"` // Rechnungsbetrag laut Beleg (brutto); leer = Summe der Positionen
+	Amount      string `json:"amount"`            // Rechnungsbetrag laut Beleg (brutto); leer = Summe der Positionen
+	PostingDate string `json:"posting_date"`      // leer = Rechnungsdatum (bestimmt das Jahr der Rechnungsnummer)
+	PaymentRef  string `json:"payment_reference"` // Zahlungsnummer laut Rechnung
+	ServiceFrom string `json:"service_from"`      // Leistungszeitraum der Positionen
+	ServiceTo   string `json:"service_to"`
 }
 
 func (m *Module) fromTemplateAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
@@ -71,13 +78,18 @@ func (m *Module) fromTemplateAction(ctx context.Context, req sdk.Request) (sdk.R
 		if t = strings.TrimSpace(t); t == "" {
 			continue
 		}
-		// Vorlage Gegenstand|Objekt|Position (Position fehlt = 1, vor contract 0.29.0)
-		condType, rest, _ := strings.Cut(t, "|")
-		condObject, pos, _ := strings.Cut(rest, "|")
-		if pos = strings.TrimSpace(pos); pos == "" {
+		// Vorlage Gegenstand|Objekt|Position|Gültig ab (Position fehlt = 1, vor contract 0.29.0;
+		// Gültig ab fehlt = heute gültige Zeitscheibe, vor contract 0.65.0)
+		parts := append(strings.Split(t, "|"), "", "", "")
+		condType, condObject, pos, from := parts[0], parts[1], strings.TrimSpace(parts[2]), strings.TrimSpace(parts[3])
+		if pos == "" {
 			pos = "1"
 		}
-		cond, err := get("ContractCondition", cc+"|"+contract+"|"+condType+"|"+condObject+"|"+pos)
+		id := cc + "|" + contract + "|" + condType + "|" + condObject + "|" + pos
+		if from != "" {
+			id += "|" + from
+		}
+		cond, err := get("ContractCondition", id)
 		if err != nil {
 			return sdk.Response{}, crud.Invalid("Vorlage %s am Vertrag %s: %v", t, contract, err)
 		}
@@ -106,6 +118,12 @@ func (m *Module) fromTemplateAction(ctx context.Context, req sdk.Request) (sdk.R
 		"supplier_reference": in.Reference, "invoice_date": date, "currency": c["currency"], "tax_code": nilIfEmpty(first.tax),
 		"header_text": headText, "object_type": nilIfEmpty(first.objType), "object_id": nilIfEmpty(first.objID), "framework_contract": contract,
 		"net_amounts": true, "dependent_types": "-"} // nachgelagerte Arten nach den Positionen (Steuerzeile zuletzt)
+	if d := strings.TrimSpace(in.PostingDate); d != "" {
+		head["posting_date"] = d
+	}
+	if r := strings.TrimSpace(in.PaymentRef); r != "" {
+		head["payment_reference"] = r
+	}
 	var id string
 	err = m.db.InTx(ctx, nil, func(ctx context.Context) error {
 		resp, err := m.set.Entity(invoiceObject).Create(ctx, map[string]any{"data": head})
@@ -120,7 +138,8 @@ func (m *Module) fromTemplateAction(ctx context.Context, req sdk.Request) (sdk.R
 		for _, t := range ts {
 			item := map[string]any{"company_code": cc, "invoice_id": id, "account_number": t.cond["account_number"], "amount": amountText(t.cond["amount"]),
 				"item_text": t.text, "tax_code": nilIfEmpty(t.tax), "object_type": nilIfEmpty(t.objType), "object_id": nilIfEmpty(t.objID),
-				"condition_type": t.condType, "unit": nilIfEmpty(crud.Str(t.cond["unit"])), "scheme": nilIfEmpty(crud.Str(t.cond["scheme"]))}
+				"condition_type": t.condType, "unit": nilIfEmpty(crud.Str(t.cond["unit"])), "scheme": nilIfEmpty(crud.Str(t.cond["scheme"])),
+				"service_from": nilIfEmpty(strings.TrimSpace(in.ServiceFrom)), "service_to": nilIfEmpty(strings.TrimSpace(in.ServiceTo))}
 			if crud.Str(t.cond["unit_price"]) != "" {
 				item["unit_price"], item["quantity"] = t.cond["unit_price"], t.cond["quantity"]
 			}

@@ -144,6 +144,8 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 		switch p["id"] {
 		case "1000|RV-1|RT||1":
 			return sdk.Response{Payload: map[string]any{"condition_type": "RT", "account_number": "6300", "amount": "150.00", "note": "Reparatur", "is_template": true}}, nil
+		case "1000|RV-1|RT||1|2027-01-01": // Zeitscheibe des Folgejahrs (Rechnung im Voraus)
+			return sdk.Response{Payload: map[string]any{"condition_type": "RT", "account_number": "6300", "amount": "160.00", "note": "Reparatur 2027", "is_template": true}}, nil
 		case "1000|RV-1|EN||1": // Hausmeister: Entgelt und Material netto, Vorsteuer 19 %
 			return sdk.Response{Payload: map[string]any{"condition_type": "EN", "account_number": "6350", "amount": "309.80", "note": "Entgelt", "is_template": true}}, nil
 		case "1000|RV-1|MA||1":

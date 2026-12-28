@@ -18,17 +18,27 @@ import (
 // „Eingangsrechnung erfassen …“ legt über die Beschaffung (SupplierInvoice.fromTemplate)
 // eine offene Rechnung mit den gewählten Vorlagen als Positionen an.
 
+// Seit 0.65.0 gelten die Vorlagen zum Leistungsbeginn (sonst zum Rechnungsdatum, sonst
+// zum Stichtag): Eine Beitragsrechnung vom Dezember für das Folgejahr nimmt die
+// Kondition des Folgejahrs. Der Wert trägt deshalb die Zeitscheibe mit
+// (Konditionsart|Objekt|Position|Gültig ab). Buchungsdatum, Zahlungsnummer und
+// Leistungszeitraum gehen an die Beschaffung weiter.
+
 // templateChoice ist eine Vorlage am Vertrag.
 type templateChoice struct{ Value, Label string }
 
-// templates: heute gültige Vorlagen eines Vertrags (Wert Konditionsart|Objekt|Position;
-// Position 1 und leeres Objekt entfallen am Ende).
-func (m *Module) templates(ctx context.Context, cc, contract string) ([]templateChoice, error) {
-	today := crud.KeyDate(ctx)
-	res, err := m.db.Query(ctx, `SELECT k.condition_type, COALESCE(k.object_id, ''), t.name, k.account_number, k.amount, k.note, k.position
+// templates: am Tag date gültige Vorlagen eines Vertrags (leer = Stichtag; Wert
+// Konditionsart|Objekt|Position|Gültig ab).
+func (m *Module) templates(ctx context.Context, cc, contract, date string) ([]templateChoice, error) {
+	if date = strings.TrimSpace(date); date == "" {
+		date = crud.KeyDate(ctx)
+	} else if d, err := crud.ParseDate(date); err == nil {
+		date = d
+	}
+	res, err := m.db.Query(ctx, `SELECT k.condition_type, COALESCE(k.object_id, ''), t.name, k.account_number, k.amount, k.note, k.position, k.valid_from
 		FROM contract__condition k JOIN contract__condition_type t ON t.company_code = k.company_code AND t.code = k.condition_type`+templateJoins+`
 		WHERE k.company_code = ? AND k.contract_id = ? AND `+templateSQL+` AND k.valid_from <= ? AND k.valid_to >= ?
-		ORDER BY t.sort_order, k.condition_type, k.object_id, k.position`, cc, contract, today, today)
+		ORDER BY t.sort_order, k.condition_type, k.object_id, k.position`, cc, contract, date, date)
 	if err != nil {
 		return nil, err
 	}
@@ -39,13 +49,8 @@ func (m *Module) templates(ctx context.Context, cc, contract string) ([]template
 	dec := m.currencyDecimals(ctx, co.Currency)
 	var out []templateChoice
 	for _, r := range res.Rows {
-		v := crud.Str(r[0])
-		if o, p := crud.Str(r[1]), toInt(r[6]); o != "" || p > 1 {
-			v += "|" + o
-			if p > 1 {
-				v += fmt.Sprintf("|%d", p)
-			}
-		}
+		from, _ := crud.ParseDate(r[7])
+		v := fmt.Sprintf("%s|%s|%d|%s", crud.Str(r[0]), crud.Str(r[1]), max(toInt(r[6]), 1), from)
 		label := firstNonEmpty(crud.Str(r[5]), crud.Str(r[2]))
 		if a := crud.Str(r[3]); a != "" {
 			label += " – Konto " + a
@@ -67,7 +72,7 @@ func (m *Module) templateFormState(ctx context.Context, req metamodel.FormStateR
 	if err != nil {
 		return st, nil
 	}
-	ts, err := m.templates(ctx, crud.Str(key["company_code"]), crud.Str(key["contract_id"]))
+	ts, err := m.templates(ctx, crud.Str(key["company_code"]), crud.Str(key["contract_id"]), templateDate(req.Values["inv_service_from"], req.Values["inv_date"]))
 	if err != nil {
 		return st, err
 	}
@@ -76,7 +81,14 @@ func (m *Module) templateFormState(ctx context.Context, req metamodel.FormStateR
 		opts[i] = metamodel.Option{Value: t.Value, Label: t.Label}
 	}
 	st.Fields["inv_template"] = metamodel.FieldState{Options: opts}
-	if len(ts) > 0 && req.Values["inv_template"] == "" {
+	cur := req.Values["inv_template"]
+	stale := false // anderes Datum, andere Zeitscheibe: die Auswahl gilt nicht mehr
+	for _, v := range strings.Split(cur, ",") {
+		if v = strings.TrimSpace(v); v != "" && !slices.ContainsFunc(ts, func(t templateChoice) bool { return t.Value == v }) {
+			stale = true
+		}
+	}
+	if len(ts) > 0 && (strings.TrimSpace(cur) == "" || stale) {
 		all := make([]string, len(ts)) // Vorschlag: alle Vorlagen (z. B. Entgelt und Material)
 		for i, t := range ts {
 			all[i] = t.Value
@@ -98,10 +110,14 @@ func (m *Module) invoiceFromTemplateAction(ctx context.Context, req sdk.Request)
 	var in struct {
 		ID   string `json:"id"`
 		Data struct {
-			Template  string `json:"inv_template"`
-			Reference string `json:"inv_reference"`
-			Date      string `json:"inv_date"`
-			Amount    string `json:"inv_amount"`
+			Template    string `json:"inv_template"`
+			Reference   string `json:"inv_reference"`
+			Date        string `json:"inv_date"`
+			Amount      string `json:"inv_amount"`
+			ServiceFrom string `json:"inv_service_from"`
+			ServiceTo   string `json:"inv_service_to"`
+			PostingDate string `json:"inv_posting_date"`
+			PaymentRef  string `json:"inv_payment_ref"`
 		} `json:"data"`
 	}
 	if err := sdk.Decode(req.Payload, &in); err != nil {
@@ -123,7 +139,7 @@ func (m *Module) invoiceFromTemplateAction(ctx context.Context, req sdk.Request)
 	if !ct.TemplateInvoices() {
 		return sdk.Response{}, crud.Invalid("Vertragsart %s rechnet über Sollstellungen ab (Abrechnungsweg an der Vertragsart: „Eingangsrechnung“ oder „beides“)", ct.Code)
 	}
-	ts, err := m.templates(ctx, cc, contract)
+	ts, err := m.templates(ctx, cc, contract, templateDate(in.Data.ServiceFrom, in.Data.Date))
 	if err != nil {
 		return sdk.Response{}, err
 	}
@@ -141,11 +157,19 @@ func (m *Module) invoiceFromTemplateAction(ctx context.Context, req sdk.Request)
 		return sdk.Response{}, crud.Invalid("Mindestens eine Vorlage wählen")
 	}
 	resp, err := m.services.Call(ctx, "SupplierInvoice", "fromTemplate", map[string]any{"company_code": cc, "contract_id": contract,
-		"template": strings.Join(chosen, ","), "supplier_reference": strings.TrimSpace(in.Data.Reference), "invoice_date": in.Data.Date, "amount": in.Data.Amount})
+		"template": strings.Join(chosen, ","), "supplier_reference": strings.TrimSpace(in.Data.Reference), "invoice_date": in.Data.Date, "amount": in.Data.Amount,
+		"posting_date": in.Data.PostingDate, "payment_reference": strings.TrimSpace(in.Data.PaymentRef),
+		"service_from": in.Data.ServiceFrom, "service_to": in.Data.ServiceTo})
 	if err != nil {
 		return sdk.Response{}, fmt.Errorf("Beschaffung: %w", err)
 	}
 	return resp, nil
+}
+
+// templateDate: Tag, zu dem die Vorlagen gelten – Leistungsbeginn, sonst Rechnungsdatum
+// (leer = Stichtag).
+func templateDate(serviceFrom, invoiceDate string) string {
+	return firstNonEmpty(strings.TrimSpace(serviceFrom), strings.TrimSpace(invoiceDate))
 }
 
 func firstNonEmpty(v ...string) string {
