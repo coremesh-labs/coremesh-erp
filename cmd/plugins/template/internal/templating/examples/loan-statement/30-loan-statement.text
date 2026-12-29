@@ -79,7 +79,7 @@ Gesamt & & << fmtMoney .totals.interest >> & \\
 {\small\setlength{\LTleft}{0pt}\setlength{\LTright}{0pt}\setlength{\tabcolsep}{4pt}
 \begin{longtable}{@{\extracolsep{\fill}}rrrrrrrr@{}}
 \toprule
-Rate & Fällig & Kapital & Rate & Zinsen & Tilgung & Rest & Zahlung \\
+Nr. & Fällig & Kapital & Rate & Zinsen & Tilgung & Rest & Zahlung \\
  & & in Euro & in Euro & in Euro & in Euro & in Euro & am \\
 \midrule
 \endhead
