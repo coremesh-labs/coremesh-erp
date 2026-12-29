@@ -39,7 +39,7 @@ func TestLoanStatementBullet(t *testing.T) {
 	e.basics()
 	c := e.loanContract("BULLET", 11, [][]any{{"2026-12-31", "DZ", 45000, "1000001532"}})
 	e.h.balances = map[string]int64{"356000": -1500000}
-	e.h.openItems = []any{map[string]any{"document_number": "1000001532", "open_minor": 0,
+	e.h.openItems = []any{map[string]any{"document_number": "1000001532", "posting_date": "2026-12-31", "open_minor": 0,
 		"clearings": []any{map[string]any{"against_payment": true, "against_posting_date": "2026-12-30"}}}}
 	r := e.must("Contract", loanStatementAction, map[string]any{"id": "1000|" + c,
 		"data": map[string]any{"yr_year": 2026, "yr_date": "2026-12-29", "yr_store": true}})
@@ -71,8 +71,10 @@ func TestLoanStatementAnnuity(t *testing.T) {
 		{"2026-02-01", "DZ", 10121, "D2"}, {"2026-02-01", "DT", 10879, "D2"}})
 	e.h.balances = map[string]int64{"356000": -6061961}
 	e.h.openItems = []any{
-		map[string]any{"document_number": "D1", "open_minor": 0, "clearings": []any{map[string]any{"against_payment": true, "against_posting_date": "2026-01-02"}}},
-		map[string]any{"document_number": "D2", "open_minor": 21000}}
+		map[string]any{"document_number": "D0", "posting_date": "2026-01-01", "open_minor": 0, "clearings": []any{map[string]any{"against_payment": false, "against_posting_date": "2026-01-01"}}},
+		map[string]any{"document_number": "D1", "posting_date": "2026-01-01", "open_minor": 0, "clearings": []any{map[string]any{"against_payment": true, "against_posting_date": "2026-01-02"}}},
+		map[string]any{"document_number": "D2", "posting_date": "2026-02-01", "open_minor": 21000},
+		map[string]any{"document_number": "Z1", "posting_date": "2026-01-02", "payment": true, "open_minor": 0}}
 	e.must("Contract", loanStatementAction, map[string]any{"id": "1000|" + c, "data": map[string]any{"yr_year": 2026}})
 	d := e.h.rendered["data"].(map[string]any)
 	loan, tot := d["loan"].(map[string]any), d["totals"].(map[string]any)

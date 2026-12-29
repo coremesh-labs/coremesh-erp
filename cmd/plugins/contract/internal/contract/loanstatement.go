@@ -66,7 +66,6 @@ func (m *Module) loanStmtTerm(ctx context.Context, cc, id, date string) (*loanSt
 type loanStmtRow struct {
 	Due, From, To, Paid               string
 	Interest, Principal, Special, Out int64
-	Docs                              []string
 }
 
 func (m *Module) loanStatementAction(ctx context.Context, req sdk.Request) (sdk.Response, error) {
@@ -246,9 +245,6 @@ func (m *Module) loanStatementData(ctx context.Context, c *contractRow, year int
 		default:
 			continue
 		}
-		if d := crud.Str(r[6]); d != "" && !slices.Contains(row.Docs, d) {
-			row.Docs = append(row.Docs, d)
-		}
 	}
 	if len(rows) == 0 {
 		msg := fmt.Sprintf("Vertrag %s: %d keine gebuchten Fälligkeiten", id, year)
@@ -293,7 +289,7 @@ func (m *Module) loanStatementData(ctx context.Context, c *contractRow, year int
 		r := rows[d]
 		capital := bal
 		bal = bal - r.Principal - r.Special + r.Out
-		r.Paid = paidOf(paid, r.Docs)
+		r.Paid = paid[r.Due]
 		if r.Paid == "" && r.Interest+r.Principal+r.Special > 0 {
 			open++
 		}
@@ -305,15 +301,18 @@ func (m *Module) loanStatementData(ctx context.Context, c *contractRow, year int
 		}
 		list = append(list, item)
 	}
-	recipient, err := m.statementRecipient(ctx, c, to)
-	if err != nil {
-		return nil, "", err
-	}
 	sender := map[string]any{}
 	if p, ok := reportapi.Company(ctx, m.services, cc)["partner"].(map[string]any); ok {
 		if bp := reportapi.Partner(ctx, m.services, crud.Str(p["id"])); bp != nil {
 			sender = bp
 		}
+	}
+	recipient, err := m.statementRecipient(ctx, c, to)
+	if err != nil {
+		return nil, "", err
+	}
+	if co := crud.Str(recipient["country"]); co == "" || co == crud.Str(sender["country"]) {
+		delete(recipient, "country")
 	}
 	signed := m.text(ctx, `SELECT signed_date FROM contract__contract WHERE company_code = ? AND contract_id = ?`, cc, id)
 	number0 := m.text(ctx, `SELECT COALESCE(external_number, '') FROM contract__contract WHERE company_code = ? AND contract_id = ?`, cc, id)
@@ -367,8 +366,9 @@ func (m *Module) loanBalance(ctx context.Context, cc, id, account, date string) 
 	return b.Balance, nil
 }
 
-// loanPaidDates: Beleg der Sollstellung → Tag der Zahlung, die ihn ganz ausgeglichen
-// hat (letzte Zahlung; leer = noch offen).
+// loanPaidDates: Buchungstag der Sollstellung (= Fälligkeit) → Tag der Zahlung, die ihre
+// Posten ganz ausgeglichen hat (letzte Zahlung); leer = noch offen. Posten, die nur
+// gegen ein Storno ausgeglichen sind (neu gebuchte Sollstellung), zählen nicht.
 func (m *Module) loanPaidDates(ctx context.Context, cc, id string) map[string]string {
 	out := map[string]string{}
 	resp, err := m.services.Call(ctx, "OpenItem", "list", map[string]any{"query": map[string]any{"company_code": cc, "contract_id": id}})
@@ -377,7 +377,8 @@ func (m *Module) loanPaidDates(ctx context.Context, cc, id string) map[string]st
 	}
 	var l struct {
 		Items []struct {
-			Doc       string `json:"document_number"`
+			Date      string `json:"posting_date"`
+			Payment   bool   `json:"payment"`
 			Open      int64  `json:"open_minor"`
 			Clearings []struct {
 				Payment bool   `json:"against_payment"`
@@ -388,36 +389,26 @@ func (m *Module) loanPaidDates(ctx context.Context, cc, id string) map[string]st
 	if sdk.Decode(resp.Payload, &l) != nil {
 		return out
 	}
-	openDoc := map[string]bool{}
+	open := map[string]bool{}
 	for _, it := range l.Items {
+		if it.Payment {
+			continue
+		}
+		d := dateOf(it.Date)
 		if it.Open != 0 {
-			openDoc[it.Doc] = true
+			open[d] = true
 			continue
 		}
 		for _, k := range it.Clearings {
-			if k.Payment && k.Date > out[it.Doc] {
-				out[it.Doc] = k.Date
+			if k.Payment && dateOf(k.Date) > out[d] {
+				out[d] = dateOf(k.Date)
 			}
 		}
 	}
-	for d := range openDoc {
+	for d := range open {
 		delete(out, d)
 	}
 	return out
-}
-
-func paidOf(paid map[string]string, docs []string) string {
-	last := ""
-	for _, d := range docs {
-		p := paid[d]
-		if p == "" {
-			return ""
-		}
-		if p > last {
-			last = p
-		}
-	}
-	return last
 }
 
 // statementRecipient: Partner des Vertrags in der Rolle der Vertragsart am Jahresende
