@@ -76,6 +76,12 @@ func (m *Module) loan() *crud.Entity {
 			crud.Field{Key: "principal_type", Label: "Konditionsart Tilgung", Type: tText, Group: "Buchung", Lookup: catalogLookup("ConditionType")},
 			crud.Field{Key: "special_type", Label: "Konditionsart Sondertilgung", Type: tText, Group: "Buchung", Lookup: catalogLookup("ConditionType")},
 			crud.Field{Key: "disbursement_type", Label: "Konditionsart Auszahlung", Type: tText, Group: "Buchung", Lookup: catalogLookup("ConditionType")},
+			crud.Field{Key: "original_amount", Label: "Betrag laut Vertrag", Help: "Für die Jahresaufstellung; bei Übernahme der ursprüngliche Darlehensbetrag. Leer = Darlehensbetrag",
+				Type: tText, Group: "Jahresaufstellung"},
+			crud.Field{Key: "prior_installments", Label: "Raten vor Übernahme", Help: "Zahl der Raten vor der ersten gebuchten Fälligkeit; die Jahresaufstellung zählt von dort weiter",
+				Type: tNum, Group: "Jahresaufstellung"},
+			crud.Field{Key: "purpose", Label: "Zweck", Help: "Erscheint im Brief nach dem Vertrag, z. B. „zur Kauffinanzierung des Objekts Musterstraße 1 in 12345 Musterstadt“",
+				Type: tText, Wide: true, Group: "Jahresaufstellung"},
 		),
 		Access:   &crud.Access{Object: "Contract", Records: true, CompanyCode: "company_code"},
 		Validate: m.checkLoan,
@@ -190,12 +196,25 @@ func (m *Module) checkLoan(ctx context.Context, rec, _ crud.Record) error {
 		}
 		rec[k] = code
 	}
+	if crud.Str(rec["original_amount"]) == "" {
+		rec["original_amount"] = nil
+	} else if v, err := parseAmount(crud.Str(rec["original_amount"]), decimals); err != nil || v <= 0 {
+		return crud.Invalid("Betrag laut Vertrag: Betrag größer 0")
+	} else {
+		rec["original_amount"] = v
+	}
+	if crud.Str(rec["prior_installments"]) == "" {
+		rec["prior_installments"] = nil
+	} else if toInt(rec["prior_installments"]) < 0 {
+		return crud.Invalid("Raten vor Übernahme: 0 oder mehr")
+	}
+	rec["purpose"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["purpose"])))
 	defaults(rec, map[string]any{"takeover": false})
 	return nil
 }
 
 func (m *Module) decorateLoan(ctx context.Context, rec crud.Record) error {
-	return m.decorateAmounts(ctx, rec, "principal", "installment")
+	return m.decorateAmounts(ctx, rec, "principal", "installment", "original_amount")
 }
 
 // decorateAmounts: Beträge (kleinste Einheit) als Dezimaltext in der Vertragswährung.

@@ -130,6 +130,13 @@ func (m *Module) contractType() *crud.Entity {
 			Lookup: &metamodel.Lookup{Object: "TaxCode", ValueField: "code", LabelFields: []string{"name"}}},
 		crud.Field{Key: "transfer_purpose", Label: "Verwendungszweck der Überweisung", Help: "{external} Vertragsnr. des Partners bzw. Kassenzeichen, {customer} Kundennr., {contract} eigene Nr., {designation} Bezeichnung, {mandate} Mandatsreferenz; [Text] entfällt, wenn ein Platzhalter darin leer ist; leer = {external}[ Kunde {customer}]",
 			Short: "Verwendungszweck", Type: tText, Group: "Zahlung"},
+		crud.Field{Key: "statement_template", Label: "Vorlage Jahresaufstellung", Help: "Brief an die Partner eines Darlehens mit Zinsen, Tilgung und Restschuld eines Jahres (Aktion „Jahresaufstellung …“); Verwendung LOAN_STATEMENT, leer = die erste",
+			Short: "Jahresaufstellung", Type: tText, Group: "Jahresaufstellung",
+			Lookup: &metamodel.Lookup{Object: "TemplateDefinition", ValueField: "code", LabelFields: []string{"name"},
+				Filters: map[string]string{"usage": "=" + usageLoanStatement}}},
+		crud.Field{Key: "statement_doc_type", Label: "Dokumentart im DMS", Help: "Damit legt „Jahresaufstellung …“ den Brief am Vertrag im DMS ab; leer = nur herunterladen",
+			Short: "Dokumentart", Type: tText, Group: "Jahresaufstellung",
+			Lookup: &metamodel.Lookup{Object: "DmsDocType", ValueField: "code", LabelFields: []string{"name"}}},
 	), m.checkContractType)
 	e.Events, e.CompanyCodeField = true, "company_code" // contract-billing hält eine Kopie
 	e.Actions = []crud.Action{{ActionConfig: metamodel.ActionConfig{Name: "setup", Label: "Buchungskreis einrichten …",
@@ -144,6 +151,9 @@ func (m *Module) checkContractType(ctx context.Context, rec crud.Record) error {
 	if err := m.checkBillingMode(ctx, rec); err != nil {
 		return err
 	}
+	// leerer Text (nicht NULL): bewusst keine – die Migration füllt nur NULL
+	rec["statement_template"] = strings.TrimSpace(crud.Str(rec["statement_template"]))
+	rec["statement_doc_type"] = trimUpper(rec["statement_doc_type"])
 	rec["invoice_type"] = nilIfEmpty(trimUpper(rec["invoice_type"]))
 	rec["default_tax_code"] = nilIfEmpty(trimUpper(rec["default_tax_code"]))
 	tol := strings.ReplaceAll(strings.TrimSpace(crud.Str(rec["settlement_tolerance"])), ",", ".")
@@ -840,11 +850,12 @@ func (m *Module) setupCompany(ctx context.Context, cc string) (roles, types, con
 		}
 		if _, err := m.db.Exec(ctx, `INSERT INTO contract__contract_type (company_code, code, name, direction, main_role, range_key, needs_object,
 			object_types, exclusive_objects, parent_types, credit_document_type, sort_order, is_active, without_conditions, partner_account_required,
-			template_invoices, billing_mode, partner_required, parent_required, tenant_app) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			template_invoices, billing_mode, partner_required, parent_required, tenant_app, statement_template, statement_doc_type)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			cc, t.code, t.name, t.direction, t.role, t.code, t.needsObject, nilIfEmpty(t.objects), t.exclusive, nilIfEmpty(t.parents),
 			nilIfEmpty(t.credit), (i+1)*10, true, withoutConditionsDefault[t.code], !noPartnerAccountDefault[t.code],
 			billingModeDefault[t.code] != "", firstNonEmpty(billingModeDefault[t.code], billPosting), !noPartnerDefault[t.code],
-			optionalParentDefault[t.code] == "", tenantAppDefault[t.code]); err != nil {
+			optionalParentDefault[t.code] == "", tenantAppDefault[t.code], statementDefault[t.code][0], statementDefault[t.code][1]); err != nil {
 			return roles, types, conds, missing, err
 		}
 		types++

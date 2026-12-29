@@ -452,7 +452,30 @@ func (m *Module) migratePartnerRequired(ctx context.Context) bool {
 			return false
 		}
 	}
-	return m.migrateParentRequired(ctx) && m.migrateClausesEnabled(ctx) && m.migrateTenantApp(ctx)
+	return m.migrateParentRequired(ctx) && m.migrateClausesEnabled(ctx) && m.migrateTenantApp(ctx) && m.migrateLoanStatement(ctx)
+}
+
+// statementDefault: Vorschlag für die Jahresaufstellung je Standard-Vertragsart
+// (Vorlage, Dokumentart im DMS); andere Vertragsarten ohne.
+var statementDefault = map[string][2]string{"DA": {"LOAN_STATEMENT", "LETTER"}, "DV": {"LOAN_STATEMENT", "LETTER"}}
+
+// migrateLoanStatement (0.66.0): Vorlage und Dokumentart der Jahresaufstellung nach dem
+// Vorschlag; nur Vertragsarten, die noch nicht umgestellt sind (NULL).
+func (m *Module) migrateLoanStatement(ctx context.Context) bool {
+	res, err := m.db.Query(ctx, `SELECT company_code, code FROM contract__contract_type WHERE statement_template IS NULL`)
+	if err != nil {
+		m.log.WarnContext(ctx, "Jahresaufstellung der Vertragsarten nicht übernommen", "err", err.Error())
+		return false
+	}
+	for _, r := range res.Rows {
+		d := statementDefault[crud.Str(r[1])]
+		if _, err := m.db.Exec(ctx, `UPDATE contract__contract_type SET statement_template = ?, statement_doc_type = ? WHERE company_code = ? AND code = ?`,
+			d[0], d[1], r[0], r[1]); err != nil {
+			m.log.WarnContext(ctx, "Jahresaufstellung der Vertragsarten nicht übernommen", "err", err.Error())
+			return false
+		}
+	}
+	return true
 }
 
 // migrateTenantApp (0.54.0): „in der Mieter-App“ der Vertragsarten nach dem Vorschlag

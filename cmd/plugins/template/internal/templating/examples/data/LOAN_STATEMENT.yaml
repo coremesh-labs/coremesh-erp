@@ -1,0 +1,47 @@
+# Jahresaufstellung eines Darlehens (Datenformat contract.loan_statement/1), Aktion „Jahresaufstellung …“
+# am Darlehensvertrag (Modul contract). sender: Geschäftspartner des Buchungskreises; recipient: Partner
+# des Vertrags in der Rolle der Vertragsart (hier die Darlehensgeber); rows: gebuchte Fälligkeiten des
+# Jahres mit Zahlungstag aus dem Hauptbuch. Beträge als Zahl.
+format: contract.loan_statement/1
+date: '2026-12-29'
+year: 2026
+period_from: '2026-01-01'
+period_to: '2026-12-31'
+currency: EUR
+sender:
+  name: Heinrich Faust
+  street: Am Stadttor 3
+  zip: '12345'
+  city: Musterstadt
+  contact: { PHONE: 0123 456789, EMAIL: heinrich.faust@example.org }
+  bank: { name: Beispielbank, iban: DE00 0000 0000 0000 0000 00, bic: BEISDEXXXXX }
+recipient:
+  persons:
+    - { title: Frau, first_name: Marthe, last_name: Schwerdtlein, letter_salutation: Sehr geehrte Frau Schwerdtlein }
+    - { title: Herr, first_name: Wagner, last_name: Famulus, letter_salutation: Sehr geehrter Herr Famulus }
+  street: Brockenstraße 1
+  zip: '12345'
+  city: Musterstadt
+contract:
+  id: DA-2026-0002
+  designation: Privatdarlehen Kauf Brockenstraße 1
+  external_number: ''
+  signed_date: '2018-05-10'
+  valid_from: '2025-01-01'
+  direction: PAYABLE
+loan:
+  amount: 70000
+  interest_rate: '2'
+  repayment_type: ANNUITY
+  interest_only: false
+  purpose: zur Kauffinanzierung des Objekts Brockenstraße 1 in 12345 Musterstadt
+  balance_start: 60837.00
+  balance_end: 60401.49
+rows:
+  - { no: 92, due: '2026-01-01', period_from: '2025-12-02', period_to: '2026-01-01', capital: 60837.00, payment: 210, interest: 101.40, principal: 108.60, special: 0, repayment: 108.60, disbursement: 0, balance: 60728.40, paid_on: '2026-01-02' }
+  - { no: 93, due: '2026-02-01', period_from: '2026-01-02', period_to: '2026-02-01', capital: 60728.40, payment: 210, interest: 101.21, principal: 108.79, special: 0, repayment: 108.79, disbursement: 0, balance: 60619.61, paid_on: '2026-02-02' }
+  - { no: 94, due: '2026-03-01', period_from: '2026-02-02', period_to: '2026-03-01', capital: 60619.61, payment: 210, interest: 101.03, principal: 108.97, special: 0, repayment: 108.97, disbursement: 0, balance: 60510.64, paid_on: '2026-03-02' }
+  - { no: 95, due: '2026-04-01', period_from: '2026-03-02', period_to: '2026-04-01', capital: 60510.64, payment: 210, interest: 100.85, principal: 109.15, special: 0, repayment: 109.15, disbursement: 0, balance: 60401.49, paid_on: '' }
+count: 4
+totals: { interest: 404.49, principal: 435.51, special: 0, repayment: 435.51, disbursement: 0, payment: 840 }
+open: 1

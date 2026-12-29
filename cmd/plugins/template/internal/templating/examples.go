@@ -75,6 +75,8 @@ var exampleBundles = []exampleBundle{
 		"Datenformat heatcost.info/1: je Nutzer ein Brief mit dem Verbrauch des Monats in kWh bzw. m³, Vormonat, Vorjahresmonat, Durchschnittsnutzer, Balken, Herleitung der Umrechnung und Kontakten"},
 	{"app-invitation", "Einladung zur App", kindTemplate, "letter",
 		"Datenformat export.invitation/1: je Brief Einladungscode (Text und QR-Code; Link per Mail oder getrennter Post) bzw. Einladungslink (Text und QR-Code), Schritte, Hinweis „ein Gerät“, gültig bis, Kontakt; Aktenfassung ohne Code"},
+	{"loan-statement", "Jahresaufstellung Darlehen (Brief)", kindTemplate, "letter",
+		"Datenformat contract.loan_statement/1: Zinsen, Tilgung und Restschuld eines Jahres an die Partner des Darlehens; endfällig als kurze Tabelle, sonst je Fälligkeit mit Zahlungstag"},
 	{"heatcost-statement", "Einzelabrechnung Heizkosten", kindTemplate, "letter",
 		"Datenformat heatcost.statement/2: je Nutzer ein Brief an die Mieter (ohne Mieter: Bezeichnung des Nutzers), Zeiträume mit Tagen und Gradtagen, Kosten auf einen Blick, Kostenaufstellung, Warmwasser, Aufteilung, Ihre Abrechnung mit Zeitfaktor, Verbrauchswerte, CO2-Kosten, Angaben nach § 6a, Erläuterungen mit Gradtagszahlen, Anlage Rechenweg; jeder Brief beginnt auf einer ungeraden Seite"},
 }
@@ -127,6 +129,8 @@ var exampleDefs = []exampleDef{
 		"Monatliche Verbrauchsinformation nach § 6a HeizkostenV (Modul heatcost, „Drucken …“ an der Verbrauchsinformation), je Nutzer ein Brief", false, usageHeatCostInfo, ""},
 	{"APP_INVITATION", "Einladung zur App (PDF)", targetPDF, "app-invitation", "", "Einladung.pdf",
 		"Einladung der Teilnehmer der Sichten (Modul export, „Einladen …“): Brief mit dem Einladungscode, bei zwei Briefen auch der Brief mit dem Link", false, usageAppInvitation, ""},
+	{"LOAN_STATEMENT", "Jahresaufstellung Darlehen (PDF)", targetPDF, "loan-statement", "", "Jahresaufstellung.pdf",
+		"Brief an die Partner eines Darlehens (Modul contract, „Jahresaufstellung …“ am Vertrag): Zinsen, Tilgung, Restschuld des Jahres", false, usageLoanStatement, ""},
 	{"HEATCOST_STATEMENT", "Einzelabrechnung Heizkosten (PDF)", targetPDF, "heatcost-statement", "", "Heizkostenabrechnung.pdf",
 		"Einzelabrechnungen der Heiz- und Hausnebenkosten (Modul heatcost, „Einzelabrechnungen drucken …“), mehrere Nutzer in einem Druck, doppelseitig", false, usageHeatCost, ""},
 }
@@ -136,6 +140,7 @@ const (
 	usageContractReport = "CONTRACT_REPORT"
 	usageJournal        = "JOURNAL"
 	usageLoanSchedule   = "LOAN_SCHEDULE"
+	usageLoanStatement  = "LOAN_STATEMENT"
 	usageLetter         = "LETTER"
 	usageSettlement     = "OPCOST_SETTLEMENT"
 	usageCosts          = "OPCOST_COSTS"

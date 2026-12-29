@@ -55,6 +55,8 @@ type testHost struct {
 	dmsRefs      []string                  // DmsDocument.addRef: "<Dokument>|<Object>|<Schlüssel>"
 	docLinks     map[string]bool           // Documents.list: "<Object>|<Schlüssel>" mit Dokument
 	suppress     map[string]bool           // Feldstatus: Felder SUPPRESS
+	balances     map[string]int64          // seit 0.66.0: LedgerReport.accountBalance je Konto
+	stored       []map[string]any          // seit 0.66.0: DmsDocument.store
 }
 
 type partnerRoleSlice struct{ role, from, to string }
@@ -286,6 +288,11 @@ func (h *testHost) Handle(_ context.Context, req sdk.Request) (sdk.Response, err
 			items = append(items, map[string]any{"id": "D1"})
 		}
 		return sdk.Response{Payload: map[string]any{"items": items}}, nil
+	case "LedgerReport.accountBalance":
+		return sdk.Response{Payload: map[string]any{"balance": h.balances[fmt.Sprint(p["account_number"])], "items": 1}}, nil
+	case "DmsDocument.store":
+		h.stored = append(h.stored, p)
+		return sdk.Response{Payload: map[string]any{"id": "DOC1", "name": "LETTER_DA"}}, nil
 	case "Template.render":
 		h.rendered = p
 		return sdk.Response{Payload: map[string]any{"job_number": "1000-2026-000001", "status": "DONE"}}, nil

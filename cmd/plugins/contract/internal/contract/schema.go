@@ -98,6 +98,14 @@ table "contract__contract_type" {
   column "transfer_purpose" {
     type = text` + opt + `
   }
+  # seit 0.66.0: Jahresaufstellung (Darlehen) – Vorlage (Code|Sprache) und Dokumentart im DMS;
+  # NULL = noch nicht umgestellt (s. migrateLoanStatement), leerer Text = bewusst keine
+  column "statement_template" {
+    type = text` + opt + `
+  }
+  column "statement_doc_type" {
+    type = text` + opt + `
+  }
   # bis 0.4.0: Abstimmkonto der Sollstellung; seit 0.5.0 aus den Buchungskreisdaten des Partners (ungenutzt)
   column "reconciliation_account" {
     type = text` + opt + `
@@ -886,6 +894,17 @@ table "contract__loan" {
   column "principal_type"    { type = text }
   column "special_type"      { type = text }
   column "disbursement_type" { type = text }
+  # seit 0.66.0 für die Jahresaufstellung an den Partner: Betrag laut Vertrag (kleinste
+  # Einheit; bei Übernahme der ursprüngliche Betrag), Raten vor der Übernahme, Zweck
+  column "original_amount" {
+    type = bigint` + opt + `
+  }
+  column "prior_installments" {
+    type = bigint` + opt + `
+  }
+  column "purpose" {
+    type = text` + opt + `
+  }
   primary_key { columns = [column.company_code, column.contract_id, column.valid_from] }
   foreign_key "contract__loan_contract_fk" {
     columns     = [column.company_code, column.contract_id]

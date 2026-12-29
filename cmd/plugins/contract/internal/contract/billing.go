@@ -57,8 +57,8 @@ var (
 		{Value: "FAILED", Label: "nicht ausgeführt (Meldungen)", Short: "fehlgeschl.", Tone: metamodel.ToneDanger}, {Value: "EMPTY", Label: "nichts fällig", Tone: metamodel.ToneMuted}}
 	postingStatusOptions = []metamodel.Option{{Value: postingDraft, Label: "vorerfasst", Tone: metamodel.ToneAttention}, {Value: postingPosted, Label: "gebucht", Tone: metamodel.ToneSuccess},
 		{Value: postingReversed, Label: "storniert (Beleg im Hauptbuch storniert)", Short: "storniert", Tone: metamodel.ToneMuted}}
-	postingKindOptions   = []metamodel.Option{{Value: kindOriginal, Label: "Sollstellung"}, {Value: kindCorrection, Label: "Nachberechnung"}}
-	lookupRun            = &metamodel.Lookup{Object: runObject, ValueField: "id", LabelFields: []string{"message"}}
+	postingKindOptions = []metamodel.Option{{Value: kindOriginal, Label: "Sollstellung"}, {Value: kindCorrection, Label: "Nachberechnung"}}
+	lookupRun          = &metamodel.Lookup{Object: runObject, ValueField: "id", LabelFields: []string{"message"}}
 )
 
 func (m *Module) postingRun() *crud.Entity {
@@ -138,6 +138,9 @@ func (m *Module) contractFormState(ctx context.Context, req metamodel.FormStateR
 	}
 	if req.Mode == "action" && req.Action == "invoiceFromTemplate" {
 		return m.templateFormState(ctx, req)
+	}
+	if req.Mode == "action" && req.Action == loanStatementAction {
+		return m.loanStatementFormState(ctx, req)
 	}
 	if req.Mode == "action" && req.Action == "loanSchedule" {
 		st.Fields["loan_template"] = metamodel.FieldState{Options: reportapi.Templates(ctx, m.services, usageLoanSchedule)}

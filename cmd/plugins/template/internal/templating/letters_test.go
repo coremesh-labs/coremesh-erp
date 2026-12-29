@@ -235,3 +235,17 @@ func TestAppInvitationExample(t *testing.T) {
 		`\setkomavar{subject}{Ihre App wurde eingerichtet}`, `am 10. November 2026 um 18:42~Uhr wurde unsere App mit Ihrer Einladung eingerichtet (Gerät: Handy).`,
 		`\textbf{Waren Sie es nicht}`)
 }
+
+// Jahresaufstellung Darlehen: Betreff, Vertrag mit Zweck, Raten mit Nummer und Zahlungstag,
+// offene Rate, Darlehensstand.
+func TestLoanStatementExample(t *testing.T) {
+	tex := exampleTex(t, "LOAN_STATEMENT")
+	mustContain(t, tex, `{scrlttr2}`, `\setkomavar{subject}{Aufstellung Zinsen und Tilgung 2026}`,
+		`\opening{Sehr geehrte Frau Schwerdtlein, sehr geehrter Herr Famulus,}`,
+		`entsprechend dem Darlehensvertrag vom 10.05.2018 über 70.000,00 Euro zur Kauffinanzierung des Objekts Brockenstraße 1 in 12345 Musterstadt ergeben sich für das Kalenderjahr 2026 folgende Zinsen:`,
+		`92 & 01.01.2026 & 60.837,00 & 210,00 & 101,40 & 108,60 & 60.728,40 & 02.01.2026 \\`,
+		`95 & 01.04.2026 & 60.510,64 & 210,00 & 100,85 & 109,15 & 60.401,49 & offen \\`,
+		`Gesamt & 31.12.2026 & & 840,00 & 404,49 & 435,51 & & \\`,
+		`Darlehensstand: am 01.01.2026 60.837,00 Euro, getilgt im Jahr 435,51 Euro, Restschuld am 31.12.2026 60.401,49 Euro.`,
+		`noch nicht gezahlt`)
+}
