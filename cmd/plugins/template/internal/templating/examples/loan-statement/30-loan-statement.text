@@ -1,0 +1,109 @@
+<<- /* Jahresaufstellung eines Darlehens (Kette loan-statement → letter → letter-class →
+       latex-basis), Datenformat contract.loan_statement/1 – Modul contract, Aktion
+       „Jahresaufstellung …“ am Darlehensvertrag. Brief an die Partner des Vertrags mit
+       Zinsen, Tilgung und Restschuld eines Kalenderjahres aus den gebuchten Sollstellungen.
+
+       Blöcke (zusätzlich zu letter):
+         BetreffText     Betreff: nur Zinsen bzw. Zinsen und Tilgung, Jahr
+         Einleitung      Satz mit Vertrag (Datum, Betrag, Zweck) und Jahr
+         NurZinsen       kurze Tabelle bei loan.interest_only (endfällig, keine Tilgung im Jahr)
+         Raten           Tabelle aller Fälligkeiten mit Kapital, Rate, Zins, Tilgung, Rest, Zahlung
+         Entwicklung     Darlehensstand am Jahresanfang und -ende
+         Offen           Hinweis auf noch nicht bezahlte Fälligkeiten
+
+       Daten (zusätzlich zu letter): year, period_from, period_to, currency,
+         contract {id, designation, external_number, signed_date, valid_from, direction
+         (PAYABLE = wir zahlen die Zinsen, RECEIVABLE = wir erhalten sie)},
+         loan {amount, interest_rate (Text, z. B. 3), repayment_type, interest_only, purpose,
+         balance_start, balance_end},
+         rows [{no, due, period_from, period_to, capital, payment, interest, principal,
+         special, repayment (Tilgung + Sondertilgung), disbursement, balance, paid_on}],
+         count, totals {interest, principal, special, repayment, disbursement, payment},
+         open (Zahl der unbezahlten Fälligkeiten). Beträge als Zahl. */ ->>
+<< define "LetterPreamble" >>
+\usepackage{longtable}
+<< end >>
+
+<< define "Betreff" >>\setkomavar{subject}{<< template "BetreffText" . >>}<< end >>
+
+<< define "BetreffText" >>
+<<- if .subject >><< tex .subject >>
+<<- else if .loan.interest_only >>Aufstellung Zinszahlung << .year >>
+<<- else >>Aufstellung Zinsen und Tilgung << .year >><< end >>
+<<- end >>
+
+<< define "Inhalt" >>
+<< template "Einleitung" . >>
+
+<< if .loan.interest_only >><< template "NurZinsen" . >><< else >><< template "Raten" . >><< end >>
+
+<< template "Entwicklung" . >>
+<< template "Offen" . >>
+<< end >>
+
+<< define "Vertrag" >>
+<<- "" >>Darlehensvertrag<< with .contract.signed_date >> vom << fmtDate . >><< end >> über << fmtMoney .loan.amount >> Euro
+<<- with .loan.purpose >> << tex . >><< end >>
+<<- end >>
+
+<< define "Einleitung" >>
+<<- if .open >>
+entsprechend dem << template "Vertrag" . >> ergeben sich für das Kalenderjahr << .year >> folgende Zinsen:
+<<- else if eq .contract.direction "RECEIVABLE" >>
+entsprechend dem << template "Vertrag" . >> haben Sie im Kalenderjahr << .year >> folgende Zinsen gezahlt:
+<<- else >>
+entsprechend dem << template "Vertrag" . >> haben Sie im Kalenderjahr << .year >> Zinserträge wie folgt erhalten:
+<<- end >>
+<<- end >>
+
+<< define "NurZinsen" >>
+\begin{center}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Kredit & Beschreibung & Zinsen in Euro & Zahlung \\
+\midrule
+<<- range .rows >>
+Darlehen << with $.contract.signed_date >>vom << fmtDate . >><< end >> & << tex $.loan.interest_rate >>\,\% von << fmtMoney $.loan.amount >> Euro & & \\
+ & << fmtDate .period_from >> bis << fmtDate .period_to >> & << fmtMoney .interest >> & << if .paid_on >><< fmtDate .paid_on >><< else >>offen<< end >> \\
+<<- end >>
+<<- if gt (int .count) 1 >>
+\midrule
+Gesamt & & << fmtMoney .totals.interest >> & \\
+<<- end >>
+\bottomrule
+\end{tabular}
+\end{center}
+<< end >>
+
+<< define "Raten" >>
+{\small\setlength{\LTleft}{0pt}\setlength{\LTright}{0pt}\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{\extracolsep{\fill}}rrrrrrrr@{}}
+\toprule
+Rate & Fällig & Kapital & Rate & Zinsen & Tilgung & Rest & Zahlung \\
+ & & in Euro & in Euro & in Euro & in Euro & in Euro & am \\
+\midrule
+\endhead
+<<- range .rows >>
+<< with .no >><< . >><< end >> & << fmtDate .due >> & << fmtMoney .capital >> & << fmtMoney .payment >> & << fmtMoney .interest >> & << fmtMoney .repayment >> & << fmtMoney .balance >> & << if .paid_on >><< fmtDate .paid_on >><< else >>offen<< end >> \\
+<<- end >>
+\midrule
+Gesamt & << fmtDate .period_to >> & & << fmtMoney .totals.payment >> & << fmtMoney .totals.interest >> & << fmtMoney .totals.repayment >> & & \\
+\bottomrule
+\end{longtable}}
+<< end >>
+
+<< define "Entwicklung" >>
+<<- if .loan.interest_only >>
+Das Darlehen besteht am << fmtDate .period_to >> unverändert in Höhe von << fmtMoney .loan.balance_end >> Euro.
+<<- else >>
+Darlehensstand: am << fmtDate .period_from >> << fmtMoney .loan.balance_start >> Euro, getilgt im Jahr << fmtMoney .totals.repayment >> Euro
+<<- if .totals.disbursement >>, ausgezahlt << fmtMoney .totals.disbursement >> Euro<< end >>, Restschuld am << fmtDate .period_to >> << fmtMoney .loan.balance_end >> Euro.
+<<- end >>
+<<- end >>
+
+<< define "Offen" >>
+<<- if .open >>
+
+Mit „offen“ gekennzeichnete Beträge sind zum Briefdatum noch nicht gezahlt.
+<<- end >>
+<<- end >>

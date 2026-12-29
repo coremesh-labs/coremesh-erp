@@ -39,6 +39,7 @@ const (
 	reportObject        = "ContractReport"
 	usageContractReport = "CONTRACT_REPORT"
 	usageLoanSchedule   = "LOAN_SCHEDULE"
+	usageLoanStatement  = "LOAN_STATEMENT"
 	reportFormState     = "formState"
 )
 
@@ -255,7 +256,7 @@ type rContract struct {
 
 type rCondition struct {
 	Contract, Type, Name, Object, From, To, Calc, Measure, Freq, Note, Due, TaxCode, Dependent, UnitPrice, Rounding string
-	Amount, Sort                                                                               int64
+	Amount, Sort                                                                                                    int64
 }
 
 type rObject struct {

@@ -95,6 +95,11 @@ func (m *Module) contract() *crud.Entity {
 			{Key: "inv_template", Label: "Vorlagen", Help: "Positionen der Rechnung", Type: tSel, Multiple: true, ActionOnly: true, Required: true},
 			{Key: "loan_template", Label: "Ausgabe als", Help: "Leer = Tabelle anzeigen", Type: tSel, ActionOnly: true},
 			{Key: "loan_until", Label: "Plan bis", Help: "Vorschlag: Vertragsende; unbefristet: 30 Jahre", Type: tDate, ActionOnly: true},
+			// Eingaben der Aktion „Jahresaufstellung …“ (Darlehen)
+			{Key: "yr_year", Label: "Jahr", Help: "Kalenderjahr der Aufstellung; im Januar das Vorjahr vorgeschlagen", Type: tNum, ActionOnly: true},
+			{Key: "yr_date", Label: "Briefdatum", Help: "Leer = heute", Type: tDate, ActionOnly: true},
+			{Key: "yr_template", Label: "Vorlage", Help: "Verwendung LOAN_STATEMENT; Vorschlag von der Vertragsart", Type: tSel, ActionOnly: true},
+			{Key: "yr_store", Label: "Im DMS ablegen", Help: "Mit Bezug zum Vertrag; Dokumentart an der Vertragsart. Aus = nur ansehen bzw. herunterladen", Type: tBool, ActionOnly: true},
 			// Eingaben der Auswertungen „Vertragskonto …“ und „Darlehensstand …“
 			{Key: "statement_from", Label: "Von", Help: "Leer = erster Posten", Type: tDate, ActionOnly: true},
 			{Key: "statement_to", Label: "Bis", Help: "Leer = heute", Type: tDate, ActionOnly: true},
@@ -205,6 +210,8 @@ func (m *Module) contract() *crud.Entity {
 				Unless: []string{"SupplierInvoice"}}, Handle: m.postInvoiceAction}, // seit 0.61.0: nur ohne Beschaffung
 			{ActionConfig: metamodel.ActionConfig{Name: "loanSchedule", Label: "Tilgungsplan …", Record: true, FormState: true,
 				Fields: []string{"loan_until", "loan_template"}}, Handle: m.loanScheduleAction},
+			{ActionConfig: metamodel.ActionConfig{Name: loanStatementAction, Label: "Jahresaufstellung …", Record: true, FormState: true,
+				Fields: []string{"yr_year", "yr_date", "yr_template", "yr_store"}}, Handle: m.loanStatementAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "loanStatus", Label: "Darlehensstand …", Record: true,
 				Fields: []string{"status_date"}}, Handle: m.loanStatusAction},
 			{ActionConfig: metamodel.ActionConfig{Name: "contractAccount", Label: "Vertragskonto …", Record: true,
