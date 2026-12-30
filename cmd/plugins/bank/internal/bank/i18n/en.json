@@ -162,6 +162,8 @@
   "bank.BankImportFormat.fields.skip_zero.help": "E.g. account closing without interest and fees, mandatory information of the bank",
   "bank.BankImportFormat.fields.skip_no_date": "Skip transactions without booking date",
   "bank.BankImportFormat.fields.skip_no_date.help": "Pending transactions the bank has not yet booked (e.g. open transfers) appear in some files without a booking date. On: such rows are skipped – they arrive with the next file once booked. Off: the file is rejected with an error.",
+  "bank.BankImportFormat.fields.pending_values": "Booking date of pending transactions",
+  "bank.BankImportFormat.fields.pending_values.help": "Values some banks put in the booking date column instead of a date while a transaction is only pending – e.g. offen (comdirect); separate several with commas. Such rows count as rows without a booking date (see “Skip transactions without booking date”).",
   "bank.BankImportFormat.fields.stop_pattern": "End of a transaction",
   "bank.BankImportFormat.fields.stop_pattern.help": "Regular expression for lines that no longer belong to the transaction (balance, page break, notes of the bank) – nothing counts until the next transaction line.",
   "bank.BankImportFormat.groups.datei": "File",
