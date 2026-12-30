@@ -23,7 +23,8 @@ var (
 		{Value: tgInvoice, Label: "Eingangsrechnung", Short: "Rechnung"}, {Value: tgAccount, Label: "Sachkonto (z. B. Entgelte, Zinsen)"}}
 	sourceOptions = []metamodel.Option{
 		{Value: "RULE", Label: "Regel"}, {Value: "MANDATE", Label: "Lastschriftmandat", Short: "Mandat"}, {Value: "REFERENCE", Label: "Nummer im Verwendungszweck"}, {Value: "INVOICE", Label: "Eingangsrechnung", Short: "Rechnung"},
-		{Value: "IBAN", Label: "IBAN"}, {Value: "NAME", Label: "Name"}, {Value: "MANUAL", Label: "von Hand"}}
+		{Value: "IBAN", Label: "IBAN"}, {Value: "NAME", Label: "Name"}, {Value: "MANUAL", Label: "von Hand"},
+		{Value: srcCash, Label: "Bargeldanteil (Einlesen)", Short: "Bargeld"}}
 	directionOptions = []metamodel.Option{{Value: "ANY", Label: "Eingang und Ausgang", Short: "beide"}, {Value: "IN", Label: "Eingang"}, {Value: "OUT", Label: "Ausgang"}}
 
 	showContract = &metamodel.Condition{Field: "target_type", Values: []string{tgContract, tgAccount}}

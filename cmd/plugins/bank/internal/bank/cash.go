@@ -29,6 +29,7 @@ const (
 	countCashAction = "countCash"
 	dirOut          = "OUT"
 	dirIn           = "IN"
+	srcCash         = "CASH" // seit 0.20.0: Bargeldanteil beim Einlesen abgetrennt
 )
 
 var cashDirectionOptions = []metamodel.Option{{Value: dirOut, Label: "Ausgabe"}, {Value: dirIn, Label: "Einnahme"}}

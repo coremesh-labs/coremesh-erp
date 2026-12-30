@@ -653,3 +653,48 @@ func TestSkipPendingValue(t *testing.T) {
 		t.Fatalf("Einlesen mit „offen“: %v", r)
 	}
 }
+
+// TestCashBack (0.20.0): Kartenzahlung mit Bargeldauszahlung – das Einlesen
+// trennt den Bargeldanteil laut Muster des Formats ab und ordnet ihn der
+// Geldbörse zu; der Einkauf bleibt zum Zuordnen. Erneutes Einlesen erkennt beide.
+func TestCashBack(t *testing.T) {
+	e := setup(t)
+	e.must(setupObject, "setupCompany", map[string]any{"company": "1000"})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "BAR", "designation": "Portemonnaie", "account_type": "CASH",
+		"currency": "EUR", "gl_account": "6855"})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "GIRO", "designation": "Girokonto", "iban": testIBAN,
+		"currency": "EUR", "gl_account": "1800", "format": "COBA", "cash_account": "bar"})
+	file := csvFile(
+		row("23.12.2026", "Lastschrift", "Auerbachs Keller", "-207,38", "", "Auerbachs Keller", "Kartenzahlung mit Bar-Ausz. Bargeldauszahlung: 200,00 EUR"),
+		row("24.12.2026", "Lastschrift", "Auerbachs Keller", "-200,00", "", "Auerbachs Keller", "Bargeldauszahlung: 200,00 EUR"),
+		row("24.12.2026", "Lastschrift", "Hexenküche", "-12,50", "", "Hexenküche", "Kartenzahlung"))
+	r := e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": file}})
+	if toInt(r["rows_new"]) != 3 || toInt(r["rows_cash"]) != 1 {
+		t.Fatalf("Einlesen: %v", r)
+	}
+	var cash, buy, withdraw int
+	for no := 1; no <= 4; no++ {
+		x := e.txn(no)
+		switch fmt.Sprint(x["amount"], "|", x["match_source"]) {
+		case "-7.38|<nil>":
+			buy++
+		case "-200.00|" + srcCash:
+			if x["status"] != stMatched || x["gl_account"] != "6855" {
+				t.Fatalf("Bargeldanteil: %v", x)
+			}
+			cash++
+		case "-200.00|<nil>": // reine Abhebung (Betrag = Bargeldanteil) bleibt ein Umsatz
+			withdraw++
+		}
+	}
+	if buy != 1 || cash != 1 || withdraw != 1 {
+		t.Fatalf("Einkauf %d, Bargeld %d, Abhebung %d", buy, cash, withdraw)
+	}
+	r = e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": file}})
+	if toInt(r["rows_new"]) != 0 {
+		t.Fatalf("erneut eingelesen: %v", r)
+	}
+	// Geldbörse muss eine Geldbörse sein
+	expect(t, e.try(accountObject, map[string]any{"company_code": "1000", "account_id": "GIRO2", "designation": "x", "iban": "DE02120300000000202051",
+		"currency": "EUR", "gl_account": "1800", "cash_account": "GIRO"}), sdk.ErrInvalidArgument, "Bankkonto als Geldbörse")
+}

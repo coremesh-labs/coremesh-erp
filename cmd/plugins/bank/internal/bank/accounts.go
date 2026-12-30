@@ -41,6 +41,11 @@ func (m *Module) account() *crud.Entity {
 			{Key: "document_type_gl", Label: "Belegart an Sachkonto", Help: "Entgelte, Zinsen", Type: tText, Group: "Buchung", Lookup: lookupDocType},
 			{Key: "post_out_of_order", Label: "Nicht zugeordnete Umsätze überspringen", Help: "Sonst hält die Buchung dort an", Type: tBool, Group: "Buchung"},
 			{Key: "format", Label: "Importformat (Vorschlag)", Short: "Format", Type: tText, Group: "Einlesen", Lookup: lookupFormat},
+			// seit 0.20.0
+			{Key: "cash_account", Label: "Bargeld an Geldbörse", Help: "Geldbörse (Kontoart Bargeld / Wallet) für den Bargeldanteil von " +
+				"Kartenzahlungen, z. B. Einkauf mit Bargeldauszahlung an der Kasse. Das Einlesen trennt den Anteil laut Muster des Importformats " +
+				"(„Bargeldanteil im Verwendungszweck“) ab und ordnet ihn dem Sachkonto der Geldbörse zu. Leer = nicht trennen.",
+				Type: tText, Group: "Einlesen", Lookup: lookupBankAccount},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 			// Eingaben der Aktion „Kontoauszug einlesen …“
 			{Key: "import_format", Label: "Importformat", Help: "Leer = Vorschlag des Bankkontos", Type: tText, ActionOnly: true, Lookup: lookupFormat},
@@ -128,6 +133,29 @@ func (m *Module) checkAccount(ctx context.Context, rec, old crud.Record) error {
 	} else {
 		rec["contract_id"] = nil
 	}
+	if c := trimUpper(rec["cash_account"]); c != "" {
+		if c == crud.Str(rec["account_id"]) {
+			return crud.Invalid("Bargeld an Geldbörse: nicht das Bankkonto selbst")
+		}
+		r, err := m.db.Query(ctx, `SELECT COALESCE(account_type, ''), currency FROM bank__account WHERE company_code = ? AND account_id = ?`, cc, c)
+		if err != nil {
+			return err
+		}
+		if len(r.Rows) == 0 {
+			return crud.Invalid("Bargeld an Geldbörse: Bankkonto %s gibt es nicht", c)
+		}
+		if isCash, err := m.isCashType(ctx, crud.Str(r.Rows[0][0])); err != nil {
+			return err
+		} else if !isCash {
+			return crud.Invalid("Bargeld an Geldbörse: %s ist keine Geldbörse (Kontoart Bargeld / Wallet)", c)
+		}
+		if cur := crud.Str(r.Rows[0][1]); cur != crud.Str(rec["currency"]) {
+			return crud.Invalid("Bargeld an Geldbörse: %s führt %s, das Bankkonto %s", c, cur, crud.Str(rec["currency"]))
+		}
+		rec["cash_account"] = c
+	} else {
+		rec["cash_account"] = nil
+	}
 	if f := trimUpper(rec["format"]); f != "" {
 		if _, err := m.loadFormat(ctx, cc, f); err != nil {
 			return err
@@ -143,11 +171,12 @@ func (m *Module) checkAccount(ctx context.Context, rec, old crud.Record) error {
 type accountRow struct {
 	CC, ID, IBAN, Currency, GLAccount, Format, DocIn, DocOut, DocGL string
 	OutOfOrder                                                      bool
+	CashAccount                                                     string // seit 0.20.0
 }
 
 func (m *Module) accountOf(ctx context.Context, cc, id string) (*accountRow, error) {
 	res, err := m.db.Query(ctx, `SELECT account_id, iban, currency, gl_account, format, document_type_in, document_type_out, document_type_gl,
-		post_out_of_order FROM bank__account WHERE company_code = ? AND account_id = ?`, cc, id)
+		post_out_of_order, COALESCE(cash_account, '') FROM bank__account WHERE company_code = ? AND account_id = ?`, cc, id)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +185,7 @@ func (m *Module) accountOf(ctx context.Context, cc, id string) (*accountRow, err
 	}
 	r := res.Rows[0]
 	return &accountRow{CC: cc, ID: crud.Str(r[0]), IBAN: crud.Str(r[1]), Currency: crud.Str(r[2]), GLAccount: crud.Str(r[3]), Format: crud.Str(r[4]),
-		DocIn: crud.Str(r[5]), DocOut: crud.Str(r[6]), DocGL: crud.Str(r[7]), OutOfOrder: crud.AsBool(r[8])}, nil
+		DocIn: crud.Str(r[5]), DocOut: crud.Str(r[6]), DocGL: crud.Str(r[7]), OutOfOrder: crud.AsBool(r[8]), CashAccount: crud.Str(r[9])}, nil
 }
 
 func (m *Module) accountOfRequest(ctx context.Context, payload any) (*accountRow, map[string]any, error) {
@@ -244,7 +273,8 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 	}
 	var rows []parsedRow
 	var rowErrs []string
-	pending := 0 // seit 0.18.0: vorgemerkte Umsätze ohne Buchungstag, ausgelassen
+	pending := 0          // seit 0.18.0: vorgemerkte Umsätze ohne Buchungstag, ausgelassen
+	var fmtDef *formatDef // seit 0.20.0: für den Bargeldanteil
 	var err error
 	decimals := m.currencyDecimals(ctx, a.Currency)
 	if isCamt(texts[0]) {
@@ -270,6 +300,11 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 			return sdk.Response{}, err
 		}
 		pending = f.Pending
+		fmtDef = f
+	}
+	cashGL, err := m.cashTarget(ctx, a)
+	if err != nil {
+		return sdk.Response{}, err
 	}
 	for _, r := range rows {
 		if own := strings.ReplaceAll(strings.ToUpper(r.Fields["own_iban"]), " ", ""); own != "" && own != a.IBAN {
@@ -301,6 +336,7 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 	}
 	var newRows []parsedRow
 	var prints []string
+	cashSplit := 0
 	seen := map[string]int{}
 	loose := map[string]int{}
 	for _, r := range rows {
@@ -350,6 +386,25 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 				nilIfEmpty(sdk.CallFromContext(ctx).UserID)); err != nil {
 				return err
 			}
+			// seit 0.20.0: Bargeldanteil als eigener, zugeordneter Umsatz
+			if bar := fmtDef.cashPart(r, decimals); bar > 0 && cashGL != "" {
+				first := no
+				if _, err := m.db.Exec(ctx, `UPDATE bank__transaction SET amount = ?, match_note = ? WHERE company_code = ? AND account_id = ? AND txn_no = ?`,
+					r.Amount+bar, fmt.Sprintf("Bargeldanteil %s abgetrennt", formatAmount(bar, decimals)), a.CC, a.ID, first); err != nil {
+					return err
+				}
+				no++
+				if _, err := m.db.Exec(ctx, `INSERT INTO bank__transaction (company_code, account_id, txn_no, booking_date, value_date, amount, currency,
+					counterparty_name, purpose, booking_text, transaction_type, import_id, fingerprint, status, target_type, gl_account, match_source,
+					match_note, changed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					a.CC, a.ID, no, r.BookingDate, nilIfEmpty(r.ValueDate), -bar, cur, nilIfEmpty(f["counterparty_name"]),
+					strings.TrimSpace("Bargeldauszahlung – "+f["purpose"]), nilIfEmpty(f["booking_text"]), nilIfEmpty(f["transaction_type"]), importID,
+					prints[i]+"#bar", stMatched, tgAccount, cashGL, srcCash, fmt.Sprintf("Bargeldanteil von Umsatz %d → Geldbörse %s", first, a.CashAccount),
+					now(), nilIfEmpty(sdk.CallFromContext(ctx).UserID)); err != nil {
+					return err
+				}
+				cashSplit++
+			}
 		}
 		var from, to any
 		if len(rows) > 0 {
@@ -373,8 +428,11 @@ func (m *Module) importTexts(ctx context.Context, a *accountRow, formatCode, fil
 	if pending > 0 {
 		skipped = fmt.Sprintf(" %d vorgemerkte(r) Umsatz/Umsätze ohne Buchungstag ausgelassen.", pending)
 	}
+	if cashSplit > 0 {
+		skipped += fmt.Sprintf(" %d Bargeldanteil(e) an %s abgetrennt.", cashSplit, a.CashAccount)
+	}
 	return sdk.Response{Payload: map[string]any{"import_id": importID, "rows_read": len(rows), "rows_new": len(newRows),
-		"rows_duplicate": len(rows) - len(newRows), "rows_pending": pending,
+		"rows_duplicate": len(rows) - len(newRows), "rows_pending": pending, "rows_cash": cashSplit,
 		"message": fmt.Sprintf("Einlesung %s: %d Umsätze gelesen, %d neu, %d schon vorhanden.%s %s", importID, len(rows), len(newRows),
 			len(rows)-len(newRows), skipped, matched.text())}}, nil
 }
@@ -441,9 +499,11 @@ var defaultFormats = []struct {
 	// Text (seit 0.17.0)
 	kind, record, stop, opening, closing string
 	skipZero                             bool
-	skipNoDate                           bool // seit 0.18.0
+	skipNoDate                           bool   // seit 0.18.0
+	cashPattern                          string // seit 0.20.0
 }{
 	{code: "COBA", name: "Commerzbank – Umsätze als CSV", delimiter: ";", dateFormat: "DD.MM.YYYY", decimal: ",", newestFirst: true, skipNoDate: true,
+		cashPattern: `Bargeldauszahlung: (?P<amount>[0-9.]+,[0-9]{2})`,
 		columns: []columnDef{
 			{Target: "booking_date", Source: "Buchungstag"}, {Target: "value_date", Source: "Wertstellung"},
 			{Target: "transaction_type", Source: "Umsatzart"}, {Target: "booking_text", Source: "Buchungstext", Transform: "TRIM"},
@@ -510,9 +570,9 @@ func (m *Module) setupCompanyAction(ctx context.Context, req sdk.Request) (sdk.R
 				kind = kindCSV
 			}
 			if _, err := m.db.Exec(ctx, `INSERT INTO bank__format (company_code, code, name, delimiter, skip_lines, no_header, date_format, decimal_separator,
-				newest_first, is_active, kind, record_pattern, stop_pattern, opening_pattern, closing_pattern, skip_zero, skip_no_date)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, f.code, f.name, f.delimiter, 0, false, f.dateFormat, f.decimal,
-				f.newestFirst, true, kind, nilIfEmpty(f.record), nilIfEmpty(f.stop), nilIfEmpty(f.opening), nilIfEmpty(f.closing), f.skipZero, f.skipNoDate); err != nil {
+				newest_first, is_active, kind, record_pattern, stop_pattern, opening_pattern, closing_pattern, skip_zero, skip_no_date, cash_pattern)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cc, f.code, f.name, f.delimiter, 0, false, f.dateFormat, f.decimal,
+				f.newestFirst, true, kind, nilIfEmpty(f.record), nilIfEmpty(f.stop), nilIfEmpty(f.opening), nilIfEmpty(f.closing), f.skipZero, f.skipNoDate, nilIfEmpty(f.cashPattern)); err != nil {
 				return err
 			}
 			for i, c := range f.columns {
@@ -591,4 +651,16 @@ func accountActive(rec, old crud.Record) bool {
 		}
 	}
 	return true
+}
+
+// cashTarget (seit 0.20.0): Sachkonto der Geldbörse für den Bargeldanteil; leer = nicht trennen.
+func (m *Module) cashTarget(ctx context.Context, a *accountRow) (string, error) {
+	if a.CashAccount == "" {
+		return "", nil
+	}
+	w, err := m.accountOf(ctx, a.CC, a.CashAccount)
+	if err != nil {
+		return "", crud.Invalid("Bargeld an Geldbörse %s: %v", a.CashAccount, err)
+	}
+	return w.GLAccount, nil
 }

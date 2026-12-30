@@ -77,6 +77,10 @@ table "bank__format" {
   column "pending_values" {
     type = text` + opt + `
   }
+  # seit 0.20.0: Muster für den Bargeldanteil einer Kartenzahlung (Gruppe amount)
+  column "cash_pattern" {
+    type = text` + opt + `
+  }
   column "is_active" {
     type    = boolean
     default = true
@@ -159,6 +163,10 @@ table "bank__account" {
   column "post_out_of_order" {
     type    = boolean
     default = false
+  }
+  # seit 0.20.0: Geldbörse für den Bargeldanteil von Kartenzahlungen
+  column "cash_account" {
+    type = text` + opt + `
   }
   column "is_active" {
     type    = boolean

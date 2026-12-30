@@ -311,5 +311,10 @@
   "bank.module.description": "Kontoumsätze einlesen, zuordnen und buchen",
   "bank.module.title": "Bank",
   "bank.navigation.bank": "Bank",
-  "bank.navigation.einstellungen": "Einstellungen"
+  "bank.navigation.einstellungen": "Einstellungen",
+  "bank.BankImportFormat.fields.cash_pattern": "Bargeldanteil im Verwendungszweck",
+  "bank.BankImportFormat.fields.cash_pattern.help": "Regulärer Ausdruck mit Gruppe (?P<amount>…) für den Betrag, den die Kasse bei einer Kartenzahlung bar ausgezahlt hat – z. B. Bargeldauszahlung: (?P<amount>[0-9.]+,[0-9]{2}). Ist am Bankkonto eine Geldbörse für Bargeld eingetragen, teilt das Einlesen solche Umsätze: der Einkauf bleibt zum Zuordnen, der Bargeldanteil geht als eigener Umsatz zugeordnet an die Geldbörse.",
+  "bank.BankAccount.fields.cash_account": "Bargeld an Geldbörse",
+  "bank.BankAccount.fields.cash_account.help": "Geldbörse (Kontoart Bargeld / Wallet) für den Bargeldanteil von Kartenzahlungen, z. B. Einkauf mit Bargeldauszahlung an der Kasse. Das Einlesen trennt den Anteil laut Muster des Importformats („Bargeldanteil im Verwendungszweck“) ab und ordnet ihn dem Sachkonto der Geldbörse zu. Leer = nicht trennen.",
+  "bank.BankTransaction.options.match_source.CASH": "Bargeldanteil (Einlesen)"
 }
