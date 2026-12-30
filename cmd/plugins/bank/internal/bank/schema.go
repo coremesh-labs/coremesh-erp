@@ -73,6 +73,10 @@ table "bank__format" {
     type    = boolean
     default = false
   }
+  # seit 0.19.0: Werte im Buchungstag, die „vorgemerkt“ bedeuten (comdirect: offen)
+  column "pending_values" {
+    type = text` + opt + `
+  }
   column "is_active" {
     type    = boolean
     default = true

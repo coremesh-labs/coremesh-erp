@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -123,6 +124,11 @@ func (m *Module) format() *crud.Entity {
 				"(z. B. offene Überweisungen), stehen in manchen Dateien ohne Buchungstag. Ein: Solche Zeilen werden übersprungen – sie kommen " +
 				"mit der nächsten Datei, sobald sie gebucht sind. Aus: Die Datei wird mit Fehler abgewiesen.",
 				Type: tBool, Group: "Werte"},
+			// seit 0.19.0
+			{Key: "pending_values", Label: "Buchungstag vorgemerkter Umsätze", Help: "Werte, die manche Banken statt eines Datums in die Spalte " +
+				"Buchungstag schreiben, solange ein Umsatz nur vorgemerkt ist – z. B. offen (comdirect); mehrere durch Komma getrennt. " +
+				"Solche Zeilen gelten wie Zeilen ohne Buchungstag (siehe „Umsätze ohne Buchungstag auslassen“).",
+				Type: tText, Group: "Werte"},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Sections: []metamodel.SectionDefinition{
@@ -150,6 +156,7 @@ func (m *Module) format() *crud.Entity {
 				return crud.Invalid("Zeilen überspringen: 0 oder mehr")
 			}
 			rec["debit_values"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["debit_values"])))
+			rec["pending_values"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["pending_values"])))
 			return checkTextFormat(rec)
 		},
 	}
@@ -339,6 +346,8 @@ type formatDef struct {
 	// seit 0.18.0: Zeilen ohne Buchungstag (vorgemerkt) auslassen; Pending zählt sie
 	SkipNoDate bool
 	Pending    int
+	// seit 0.19.0: Werte im Buchungstag, die „vorgemerkt“ bedeuten (groß geschrieben)
+	PendingValues []string
 }
 
 type columnDef struct {
@@ -350,7 +359,7 @@ type columnDef struct {
 func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, error) {
 	res, err := m.db.Query(ctx, `SELECT code, delimiter, skip_lines, no_header, date_format, decimal_separator, newest_first, debit_values,
 		COALESCE(kind, 'CSV'), COALESCE(record_pattern, ''), COALESCE(stop_pattern, ''), COALESCE(opening_pattern, ''), COALESCE(closing_pattern, ''),
-		COALESCE(skip_zero, ?), COALESCE(skip_no_date, ?) FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, false, cc, code, true)
+		COALESCE(skip_zero, ?), COALESCE(skip_no_date, ?), COALESCE(pending_values, '') FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, false, cc, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -374,6 +383,11 @@ func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, e
 	for _, v := range strings.Split(crud.Str(r[7]), ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			f.DebitValues = append(f.DebitValues, strings.ToUpper(v))
+		}
+	}
+	for _, v := range strings.Split(crud.Str(r[15]), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			f.PendingValues = append(f.PendingValues, strings.ToUpper(v))
 		}
 	}
 	cols, err := m.db.Query(ctx, `SELECT target, source, transform, pattern, fallback FROM bank__format_column WHERE company_code = ? AND format = ?
@@ -528,7 +542,7 @@ func (f *formatDef) mapRecords(records [][]string, index map[string]int, first, 
 			fields[c.Target] = v
 		}
 		row := parsedRow{Line: line, Fields: fields}
-		if f.SkipNoDate && strings.TrimSpace(fields["booking_date"]) == "" {
+		if f.SkipNoDate && f.pendingDate(fields["booking_date"]) {
 			f.Pending++ // vorgemerkt, noch nicht gebucht
 			continue
 		}
@@ -643,4 +657,10 @@ func ibanLengthOK(iban string) bool {
 		return len(iban) == n
 	}
 	return len(iban) >= 15 && len(iban) <= 34
+}
+
+// pendingDate: Buchungstag leer oder einer der Werte für vorgemerkte Umsätze (seit 0.19.0).
+func (f *formatDef) pendingDate(v string) bool {
+	v = strings.ToUpper(strings.TrimSpace(v))
+	return v == "" || slices.Contains(f.PendingValues, v)
 }

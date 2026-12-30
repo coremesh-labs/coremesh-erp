@@ -634,3 +634,22 @@ func TestSkipPending(t *testing.T) {
 	expect(t, err,
 		sdk.ErrInvalidArgument, "ohne Auslassen")
 }
+
+// TestSkipPendingValue (0.19.0): comdirect schreibt „offen“ statt eines Buchungstags –
+// Werte aus „Buchungstag vorgemerkter Umsätze“ gelten wie ein leerer Buchungstag.
+func TestSkipPendingValue(t *testing.T) {
+	e := setup(t)
+	e.must(setupObject, "setupCompany", map[string]any{"company": "1000"})
+	e.create(accountObject, map[string]any{"company_code": "1000", "account_id": "GIRO", "designation": "Girokonto", "iban": testIBAN,
+		"currency": "EUR", "gl_account": "1800", "format": "COBA"})
+	pending := strings.Join([]string{"offen", "--", "Kartenverfügung", "Auerbachs Keller", "-4,05", "EUR", testIBAN, "", "", "Auerbachs Keller", ""}, ";")
+	file := csvFile(pending, row("18.12.2026", "Überweisung", "Gretchen Miete", "460", "Gretchen", "", "Miete Dezember"))
+	// ohne Wert: „offen“ ist kein Datum → abgewiesen
+	_, err := e.call(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": file}})
+	expect(t, err, sdk.ErrInvalidArgument, "offen ohne Wert")
+	e.must(formatObject, "update", map[string]any{"id": "1000|COBA", "data": map[string]any{"pending_values": " Offen , vorgemerkt "}})
+	r := e.must(accountObject, "importFile", map[string]any{"id": "1000|GIRO", "data": map[string]any{"file": file}})
+	if r["rows_new"] != 1 || r["rows_pending"] != 1 {
+		t.Fatalf("Einlesen mit „offen“: %v", r)
+	}
+}
