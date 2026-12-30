@@ -311,5 +311,10 @@
   "bank.module.description": "Import, match and post bank transactions",
   "bank.module.title": "Bank",
   "bank.navigation.bank": "Bank",
-  "bank.navigation.einstellungen": "Settings"
+  "bank.navigation.einstellungen": "Settings",
+  "bank.BankImportFormat.fields.cash_pattern": "Cash portion in purpose",
+  "bank.BankImportFormat.fields.cash_pattern.help": "Regular expression with group (?P<amount>…) for the amount the till paid out in cash with a card payment – e.g. Bargeldauszahlung: (?P<amount>[0-9.]+,[0-9]{2}). If a cash wallet is set on the bank account, import splits such transactions: the purchase stays to be assigned, the cash portion becomes its own transaction assigned to the wallet.",
+  "bank.BankAccount.fields.cash_account": "Cash to wallet",
+  "bank.BankAccount.fields.cash_account.help": "Wallet (account type cash / wallet) for the cash portion of card payments, e.g. a purchase with cash back at the till. Import separates the portion using the import format’s pattern (“Cash portion in purpose”) and assigns it to the wallet’s G/L account. Empty = do not split.",
+  "bank.BankTransaction.options.match_source.CASH": "Cash portion (import)"
 }

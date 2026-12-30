@@ -311,5 +311,10 @@
   "bank.module.description": "导入、匹配并过账银行交易",
   "bank.module.title": "银行",
   "bank.navigation.bank": "银行",
-  "bank.navigation.einstellungen": "设置"
+  "bank.navigation.einstellungen": "设置",
+  "bank.BankImportFormat.fields.cash_pattern": "用途中的现金部分",
+  "bank.BankImportFormat.fields.cash_pattern.help": "带有分组 (?P<amount>…) 的正则表达式，用于识别刷卡付款时收银台以现金支付的金额——例如 Bargeldauszahlung: (?P<amount>[0-9.]+,[0-9]{2})。如果银行账户上设置了现金钱包，导入时会拆分此类交易：购物部分待分配，现金部分作为单独交易分配给钱包。",
+  "bank.BankAccount.fields.cash_account": "现金转入钱包",
+  "bank.BankAccount.fields.cash_account.help": "用于刷卡付款中现金部分的钱包（账户类型：现金/钱包），例如在收银台购物时提取现金。导入时按导入格式的模式（“用途中的现金部分”）拆分该部分，并分配到钱包的总账科目。留空 = 不拆分。",
+  "bank.BankTransaction.options.match_source.CASH": "现金部分（导入）"
 }

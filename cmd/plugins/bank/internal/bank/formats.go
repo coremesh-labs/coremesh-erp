@@ -129,6 +129,12 @@ func (m *Module) format() *crud.Entity {
 				"Buchungstag schreiben, solange ein Umsatz nur vorgemerkt ist – z. B. offen (comdirect); mehrere durch Komma getrennt. " +
 				"Solche Zeilen gelten wie Zeilen ohne Buchungstag (siehe „Umsätze ohne Buchungstag auslassen“).",
 				Type: tText, Group: "Werte"},
+			// seit 0.20.0
+			{Key: "cash_pattern", Label: "Bargeldanteil im Verwendungszweck", Help: "Regulärer Ausdruck mit Gruppe (?P<amount>…) für den Betrag, " +
+				"den die Kasse bei einer Kartenzahlung bar ausgezahlt hat – z. B. Bargeldauszahlung: (?P<amount>[0-9.]+,[0-9]{2}). Ist am Bankkonto " +
+				"eine Geldbörse für Bargeld eingetragen, teilt das Einlesen solche Umsätze: der Einkauf bleibt zum Zuordnen, der Bargeldanteil " +
+				"geht als eigener Umsatz zugeordnet an die Geldbörse.",
+				Type: tText, Group: "Werte"},
 			{Key: "is_active", Label: "Aktiv", Type: tBool, Listable: true, ReadOnly: true},
 		},
 		Sections: []metamodel.SectionDefinition{
@@ -157,6 +163,16 @@ func (m *Module) format() *crud.Entity {
 			}
 			rec["debit_values"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["debit_values"])))
 			rec["pending_values"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["pending_values"])))
+			rec["cash_pattern"] = nilIfEmpty(strings.TrimSpace(crud.Str(rec["cash_pattern"])))
+			if p := crud.Str(rec["cash_pattern"]); p != "" {
+				re, err := regexp.Compile(p)
+				if err != nil {
+					return crud.Invalid("Bargeldanteil: regulärer Ausdruck ungültig: %v", err)
+				}
+				if re.SubexpIndex("amount") < 0 {
+					return crud.Invalid("Bargeldanteil: Gruppe (?P<amount>…) fehlt")
+				}
+			}
 			return checkTextFormat(rec)
 		},
 	}
@@ -348,6 +364,8 @@ type formatDef struct {
 	Pending    int
 	// seit 0.19.0: Werte im Buchungstag, die „vorgemerkt“ bedeuten (groß geschrieben)
 	PendingValues []string
+	// seit 0.20.0: Bargeldanteil einer Kartenzahlung (Gruppe amount)
+	Cash *regexp.Regexp
 }
 
 type columnDef struct {
@@ -359,7 +377,7 @@ type columnDef struct {
 func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, error) {
 	res, err := m.db.Query(ctx, `SELECT code, delimiter, skip_lines, no_header, date_format, decimal_separator, newest_first, debit_values,
 		COALESCE(kind, 'CSV'), COALESCE(record_pattern, ''), COALESCE(stop_pattern, ''), COALESCE(opening_pattern, ''), COALESCE(closing_pattern, ''),
-		COALESCE(skip_zero, ?), COALESCE(skip_no_date, ?), COALESCE(pending_values, '') FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, false, cc, code, true)
+		COALESCE(skip_zero, ?), COALESCE(skip_no_date, ?), COALESCE(pending_values, ''), COALESCE(cash_pattern, '') FROM bank__format WHERE company_code = ? AND code = ? AND is_active = ?`, false, false, cc, code, true)
 	if err != nil {
 		return nil, err
 	}
@@ -383,6 +401,11 @@ func (m *Module) loadFormat(ctx context.Context, cc, code string) (*formatDef, e
 	for _, v := range strings.Split(crud.Str(r[7]), ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			f.DebitValues = append(f.DebitValues, strings.ToUpper(v))
+		}
+	}
+	if p := crud.Str(r[16]); p != "" {
+		if f.Cash, err = regexp.Compile(p); err != nil {
+			return nil, crud.Invalid("Importformat %s: Bargeldanteil %q: %v", code, p, err)
 		}
 	}
 	for _, v := range strings.Split(crud.Str(r[15]), ",") {
@@ -663,4 +686,31 @@ func ibanLengthOK(iban string) bool {
 func (f *formatDef) pendingDate(v string) bool {
 	v = strings.ToUpper(strings.TrimSpace(v))
 	return v == "" || slices.Contains(f.PendingValues, v)
+}
+
+// cashPart (seit 0.20.0): Bargeldanteil einer Kartenzahlung laut Muster des
+// Formats (Verwendungszweck, Buchungstext, Folgezeilen); 0 = keiner. Nur bei
+// Belastungen, die größer sind als der Bargeldanteil – eine reine Abhebung
+// bleibt ein Umsatz.
+func (f *formatDef) cashPart(r parsedRow, decimals int) int64 {
+	if f == nil || f.Cash == nil || r.Amount >= 0 {
+		return 0
+	}
+	text := strings.Join([]string{r.Fields["purpose"], r.Fields["booking_text"], r.Fields["detail"]}, " ")
+	m := f.Cash.FindStringSubmatch(text)
+	i := f.Cash.SubexpIndex("amount")
+	if m == nil || i < 0 || i >= len(m) {
+		return 0
+	}
+	amt, err := parseDecimal(m[i], f.DecimalSep, decimals)
+	if err != nil {
+		return 0
+	}
+	if amt < 0 {
+		amt = -amt
+	}
+	if amt == 0 || amt >= -r.Amount {
+		return 0
+	}
+	return amt
 }
